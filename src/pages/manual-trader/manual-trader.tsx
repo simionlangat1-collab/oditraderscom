@@ -148,7 +148,6 @@ const ManualTrader = () => {
         let watchdog: number | null = null;
         let reconnectTimer: number | null = null;
         let reconnectInFlight = false;
-        let hasEverConnected = false;
         const pending = new Map<number, {
             resolve: (value: any) => void;
             reject: (reason: Error) => void;
@@ -320,7 +319,7 @@ const ManualTrader = () => {
                 if (!subscriptionId) throw new Error('Deriv did not confirm the live tick subscription.');
                 if (subscriptionResponse?.tick) handleTick(subscriptionResponse.tick);
                 setTickError('');
-                hasEverConnected = true;
+                lastLiveTickAtRef.current = Date.now();
                 setTickConnection('connected');
             } catch (error: any) {
                 if (!active) return;
