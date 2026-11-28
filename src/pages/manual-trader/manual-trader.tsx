@@ -326,7 +326,18 @@ const ManualTrader = () => {
                 if (!active) return;
                 const detail = error?.message || error?.error?.message || String(error || '');
                 setTickError(detail || 'Unable to start the Manual Trader market-data feed.');
-                if (!hasEverConnected) setTickConnection('disconnected');
+                setTickConnection('connecting');
+
+                // A failed history/subscribe request does not always close a healthy
+                // WebSocket. Leaving it open makes the next reconnect attempt return
+                // early forever, with no live subscription. Always discard a socket
+                // whose bootstrap did not complete, then retry with a clean session.
+                subscriptionId = '';
+                const failedSocket = marketSocket;
+                marketSocket = null;
+                if (failedSocket && failedSocket.readyState !== WebSocket.CLOSED) {
+                    try { failedSocket.close(); } catch { /* already closing */ }
+                }
                 scheduleReconnect();
             } finally {
                 reconnectInFlight = false;
@@ -335,11 +346,16 @@ const ManualTrader = () => {
 
         void connectMarketFeed();
         watchdog = window.setInterval(() => {
-            if (!active || !marketSocket || marketSocket.readyState !== WebSocket.OPEN) return;
-            if (lastLiveTickAtRef.current && Date.now() - lastLiveTickAtRef.current > 8000) {
-                lastLiveTickAtRef.current = Date.now();
-                try { marketSocket.close(); } catch { /* already closed */ }
+            // Do not judge the feed while history and subscription setup are still
+            // in progress. The first live-tick deadline starts only after Deriv has
+            // confirmed the subscription, avoiding premature closes on slow startup.
+            if (!active || !subscriptionId || !marketSocket || marketSocket.readyState !== WebSocket.OPEN) return;
+            if (lastLiveTickAtRef.current && Date.now() - lastLiveTickAtRef.current > 15000) {
+                const staleSocket = marketSocket;
                 marketSocket = null;
+                subscriptionId = '';
+                try { staleSocket.close(); } catch { /* already closed */ }
+                setTickConnection('connecting');
                 scheduleReconnect();
             }
         }, 5000);
