@@ -16,6 +16,8 @@ const DIGITS = Array.from({ length: 10 }, (_, index) => index);
 const SuperAnalysisTool = () => {
     const [is_open, setIsOpen] = React.useState(false);
     const [market, setMarket] = React.useState('Volatility 100 Index');
+    const [selectedWindow, setSelectedWindow] = React.useState(30);
+    const analysisWindows = [30, 60, 120, 1000];
     const [position, setPosition] = React.useState({ x: 0, y: 0 });
     const panel_ref = React.useRef<HTMLDivElement | null>(null);
     const drag_ref = React.useRef({
@@ -132,6 +134,20 @@ const SuperAnalysisTool = () => {
                                 ))}
                             </select>
                         </label>
+
+                        <div className='super-analysis-tool__window-row' role='group' aria-label='Choose analysis tick window'>
+                            {analysisWindows.map(windowSize => (
+                                <button
+                                    key={windowSize}
+                                    type='button'
+                                    className={`super-analysis-tool__window-button ${selectedWindow === windowSize ? 'is-selected' : ''}`}
+                                    aria-pressed={selectedWindow === windowSize}
+                                    onClick={() => setSelectedWindow(windowSize)}
+                                >
+                                    {windowSize}
+                                </button>
+                            ))}
+                        </div>
 
                         <div className='super-analysis-tool__digits' aria-label='Digit analysis'>
                             {DIGITS.map(digit => (
