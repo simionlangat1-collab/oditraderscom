@@ -334,12 +334,11 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.45rem;
     min-width: 0;
 }
 
 .super-analysis-tool__digit {
-    width: min(7rem, 100%);
+    width: min(8rem, 100%);
     aspect-ratio: 1;
     display: flex;
     flex-direction: column;
@@ -371,12 +370,6 @@
     font-variant-numeric: tabular-nums;
 }
 
-.super-analysis-tool__digit-count {
-    color: #b8b8c2;
-    font-size: 0.9rem;
-    font-variant-numeric: tabular-nums;
-}
-
 @keyframes super-analysis-pulse {
     from { opacity: 0.55; }
     to { opacity: 1; }
@@ -389,22 +382,22 @@
 
     .super-analysis-tool__digits {
         grid-template-columns: repeat(5, minmax(0, 1fr));
-        gap: 0.9rem 0.45rem;
+        gap: 0.65rem 0.3rem;
     }
 
     .super-analysis-tool__digit {
-        width: min(5.2rem, 100%);
+        width: 100%;
+        min-width: 0;
+        gap: 0.12rem;
+        padding: 0.25rem;
     }
 
     .super-analysis-tool__digit-number {
-        font-size: 1.5rem;
+        font-size: clamp(1.25rem, 5vw, 1.65rem);
     }
 
     .super-analysis-tool__digit-percentage {
-        font-size: 0.82rem;
-    }
-
-    .super-analysis-tool__digit-count {
-        font-size: 0.75rem;
+        font-size: clamp(0.68rem, 2.8vw, 0.9rem);
+        letter-spacing: -0.025em;
     }
 }
