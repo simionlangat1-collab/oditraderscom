@@ -32,7 +32,7 @@ const ManualTrader = () => {
     const [stake, setStake] = useState('0.00');
     const [prediction, setPrediction] = useState(5);
     const [digitTicks, setDigitTicks] = useState<TDigitTick[]>([]);
-    const [selectedAnalysisWindow, setSelectedAnalysisWindow] = useState(30);
+    const [selectedAnalysisWindow, setSelectedAnalysisWindow] = useState(1000);
     const analysisTicks = useMemo(() => digitTicks.slice(-selectedAnalysisWindow), [digitTicks, selectedAnalysisWindow]);
     const [tickConnection, setTickConnection] = useState<'connecting' | 'connected' | 'disconnected'>('connecting');
     const [socketReady, setSocketReady] = useState(false);
