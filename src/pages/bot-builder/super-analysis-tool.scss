@@ -247,8 +247,9 @@
 }
 
 .super-analysis-tool__digit {
-    width: min(8.5rem, 100%);
-    height: auto;
+    width: 6.2rem;
+    height: 6.2rem;
+    flex: 0 0 6.2rem;
     aspect-ratio: 1 / 1;
     box-sizing: border-box;
     flex: 0 0 auto;
@@ -307,12 +308,13 @@
     }
 
     .super-analysis-tool__digit {
-        width: 100%;
-        max-width: 7.5rem;
-        height: auto;
+        width: 4.5rem;
+        height: 4.5rem;
+        max-width: none;
+        flex: 0 0 4.5rem;
         aspect-ratio: 1 / 1;
-        min-width: 0;
-        min-height: 0;
+        min-width: 4.5rem;
+        min-height: 4.5rem;
         padding: 0.15rem;
         justify-self: center;
     }
