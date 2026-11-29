@@ -372,7 +372,6 @@ const SuperAnalysisTool = () => {
                                             <span className='super-analysis-tool__digit-number'>{item.digit}</span>
                                             <strong className='super-analysis-tool__digit-percentage'>{item.percentage.toFixed(1)}%</strong>
                                         </div>
-                                        <span className='super-analysis-tool__digit-count'>{item.count} ticks</span>
                                     </div>
                                 ))}
                             </div>
