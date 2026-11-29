@@ -28,11 +28,11 @@
 }
 
 .super-analysis-tool__panel {
-    position: absolute;
-    z-index: 50;
-    top: 1.5rem;
-    right: 2rem;
-    width: min(58rem, calc(100% - 8rem));
+    position: fixed;
+    z-index: 100000;
+    top: 50%;
+    left: 50%;
+    width: min(58rem, calc(100vw - 2rem));
     min-width: 32rem;
     border: 0.2rem solid #f5b800;
     border-radius: 2rem;
@@ -44,6 +44,7 @@
         0 0 1.8rem rgba(245, 184, 0, 0.4),
         inset 0 0 2rem rgba(245, 184, 0, 0.05);
     will-change: transform;
+    pointer-events: auto;
 }
 
 .super-analysis-tool__header {
@@ -149,6 +150,8 @@
 .super-analysis-tool__digit {
     width: min(7rem, 100%);
     aspect-ratio: 1;
+    display: grid;
+    place-items: center;
     border: 0.15rem solid #f5b800;
     border-radius: 50%;
     background:
@@ -186,9 +189,7 @@
     }
 
     .super-analysis-tool__panel {
-        top: 1rem;
-        right: 0.8rem;
-        width: calc(100% - 5rem);
+        width: calc(100vw - 1.2rem);
         min-width: 0;
         border-radius: 1.4rem;
     }
