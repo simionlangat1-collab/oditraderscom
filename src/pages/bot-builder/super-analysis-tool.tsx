@@ -53,6 +53,30 @@ const SuperAnalysisTool = () => {
         const count = analysisTicks.filter(tick => tick.digit === digit).length;
         return { digit, count, percentage: analysisTicks.length ? count / analysisTicks.length * 100 : 0 };
     }), [analysisTicks]);
+    // Match Manual Trader: rank distinct frequency levels so tied digits share
+    // the same color, while the live cursor follows the latest tick.
+    const rankClassByDigit = React.useMemo(() => {
+        const distinctCounts = Array.from(new Set(frequencies.map(item => item.count))).sort((a, b) => b - a);
+        const highestCount = distinctCounts[0];
+        const secondHighestCount = distinctCounts[1];
+        const lowestCount = distinctCounts[distinctCounts.length - 1];
+        const secondLowestCount = distinctCounts[distinctCounts.length - 2];
+
+        return new Map(frequencies.map(item => {
+            let rankClass = '';
+            if (analysisTicks.length && item.count === highestCount) {
+                rankClass = 'is-leading';
+            } else if (analysisTicks.length && distinctCounts.length > 1 && item.count === secondHighestCount) {
+                rankClass = 'is-second';
+            } else if (analysisTicks.length && item.count === lowestCount) {
+                rankClass = 'is-lowest';
+            } else if (analysisTicks.length && distinctCounts.length > 2 && item.count === secondLowestCount) {
+                rankClass = 'is-second-lowest';
+            }
+            return [item.digit, rankClass];
+        }));
+    }, [frequencies, analysisTicks.length]);
+    const latestTick = analysisTicks.length ? analysisTicks[analysisTicks.length - 1] : null;
 
     React.useEffect(() => {
         if (!is_open) {
@@ -373,10 +397,14 @@ const SuperAnalysisTool = () => {
 
                             <div className='super-analysis-tool__digits' aria-label='Live digit frequency analysis'>
                                 {frequencies.map(item => (
-                                    <div key={item.digit} className='super-analysis-tool__digit-card'>
+                                    <div
+                                        key={item.digit}
+                                        className={['super-analysis-tool__digit-card', rankClassByDigit.get(item.digit) || '', latestTick?.digit === item.digit ? 'is-current' : ''].filter(Boolean).join(' ')}
+                                    >
                                         <div className='super-analysis-tool__digit' aria-label={`Digit ${item.digit}, ${item.percentage.toFixed(1)} percent`}>
                                             <span className='super-analysis-tool__digit-number'>{item.digit}</span>
                                             <strong className='super-analysis-tool__digit-percentage'>{item.percentage.toFixed(1)}%</strong>
+                                            {latestTick?.digit === item.digit && <span className='super-analysis-tool__tick-cursor' aria-label='Latest tick' />}
                                         </div>
                                     </div>
                                 ))}
