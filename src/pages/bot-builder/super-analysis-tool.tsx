@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import './super-analysis-tool.scss';
 
 const VOLATILITY_MARKETS = [
@@ -42,7 +43,6 @@ const SuperAnalysisTool = () => {
     const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
         if (!drag_ref.current.active || !panel_ref.current?.parentElement) return;
 
-        const parent = panel_ref.current.parentElement.getBoundingClientRect();
         const panel = panel_ref.current.getBoundingClientRect();
 
         const next_x =
@@ -50,10 +50,10 @@ const SuperAnalysisTool = () => {
         const next_y =
             drag_ref.current.origin_y + event.clientY - drag_ref.current.start_y;
 
-        const min_x = -panel.left + parent.left;
-        const max_x = parent.right - panel.right;
-        const min_y = -panel.top + parent.top;
-        const max_y = parent.bottom - panel.bottom;
+        const min_x = -window.innerWidth / 2 + panel.width / 2;
+        const max_x = window.innerWidth / 2 - panel.width / 2;
+        const min_y = -window.innerHeight / 2 + panel.height / 2;
+        const max_y = window.innerHeight / 2 - panel.height / 2;
 
         setPosition({
             x: Math.min(Math.max(next_x, min_x), max_x),
@@ -84,12 +84,15 @@ const SuperAnalysisTool = () => {
                 <span aria-hidden='true'>▥</span>
             </button>
 
-            {is_open && (
-                <div
-                    ref={panel_ref}
-                    className='super-analysis-tool__panel'
-                    style={{ transform: `translate3d(${position.x}px, ${position.y}px, 0)` }}
-                >
+            {is_open &&
+                createPortal(
+                    <div
+                        ref={panel_ref}
+                        className='super-analysis-tool__panel'
+                        style={{
+                            transform: `translate3d(calc(-50% + ${position.x}px), calc(-50% + ${position.y}px), 0)`,
+                        }}
+                    >
                     <div
                         className='super-analysis-tool__header'
                         onPointerDown={handlePointerDown}
@@ -143,8 +146,9 @@ const SuperAnalysisTool = () => {
                             ))}
                         </div>
                     </div>
-                </div>
-            )}
+                    </div>,
+                    document.body
+                )}
         </>
     );
 };
