@@ -15,7 +15,7 @@ const DIGITS = Array.from({ length: 10 }, (_, index) => index);
 
 const SuperAnalysisTool = () => {
     const [is_open, setIsOpen] = React.useState(false);
-    const [market, setMarket] = React.useState(VOLATILITY_MARKETS[0]);
+    const [market, setMarket] = React.useState('Volatility 100 Index');
     const [position, setPosition] = React.useState({ x: 0, y: 0 });
     const panel_ref = React.useRef<HTMLDivElement | null>(null);
     const drag_ref = React.useRef({
