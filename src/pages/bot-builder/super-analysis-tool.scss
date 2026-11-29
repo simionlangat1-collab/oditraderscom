@@ -188,96 +188,6 @@
 }
 
 .super-analysis-tool__digit {
-    width: min(7rem, 100%);
-    aspect-ratio: 1;
-    display: grid;
-    place-items: center;
-    border: 0.15rem solid #f5b800;
-    border-radius: 50%;
-    background:
-        radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.08), transparent 45%),
-        #11141d;
-    color: #fff;
-    font-size: clamp(1.5rem, 4vw, 2.3rem);
-    font-weight: 800;
-    cursor: pointer;
-    box-shadow:
-        0 0 0.6rem rgba(245, 184, 0, 0.2),
-        inset 0 0 0.8rem rgba(245, 184, 0, 0.06);
-    transition:
-        transform 120ms ease,
-        box-shadow 120ms ease;
-}
-
-.super-analysis-tool__digit:hover,
-.super-analysis-tool__digit:focus-visible {
-    transform: scale(1.04);
-    box-shadow:
-        0 0 1rem rgba(245, 184, 0, 0.65),
-        inset 0 0 1rem rgba(245, 184, 0, 0.1);
-    outline: none;
-}
-
-@media (max-width: 700px) {
-    .super-analysis-tool__trigger {
-        top: 6.5rem;
-        left: 0.5rem;
-        width: 3.7rem;
-        height: 3.7rem;
-        border-radius: 0.8rem;
-        font-size: 1.7rem;
-    }
-
-    .super-analysis-tool__panel {
-        width: calc(100vw - 1.2rem);
-        min-width: 0;
-        border-radius: 1.4rem;
-    }
-
-    .super-analysis-tool__header {
-        min-height: 5.2rem;
-        padding: 0.8rem 1rem;
-    }
-
-    .super-analysis-tool__title-wrap {
-        gap: 0.7rem;
-        font-size: 1.25rem;
-    }
-
-    .super-analysis-tool__title-icon {
-        width: 3rem;
-        height: 3rem;
-        flex-basis: 3rem;
-        font-size: 1.5rem;
-    }
-
-    .super-analysis-tool__close {
-        width: 3.3rem;
-        height: 3.3rem;
-        flex-basis: 3.3rem;
-        font-size: 2.5rem;
-    }
-
-    .super-analysis-tool__body {
-        padding: 1.1rem;
-    }
-
-    .super-analysis-tool__market {
-        grid-template-columns: 1fr;
-        gap: 0.5rem;
-        margin-bottom: 1.3rem;
-        font-size: 1rem;
-    }
-
-    .super-analysis-tool__market select {
-        min-height: 3.8rem;
-    }
-
-    .super-analysis-tool__digits {
-        gap: 0.9rem 0.8rem;
-    }
-
-    .super-analysis-tool__digit {
         width: min(5.2rem, 100%);
         font-size: 1.5rem;
     }
@@ -338,13 +248,20 @@
 }
 
 .super-analysis-tool__digit {
-    width: min(8rem, 100%);
-    aspect-ratio: 1;
+    width: min(8.5rem, 100%);
+    height: auto;
+    aspect-ratio: 1 / 1;
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 0.15rem;
+    gap: 0.12rem;
+    padding: 0.2rem;
     border: 0.15rem solid #f5b800;
     border-radius: 50%;
     background:
@@ -354,20 +271,25 @@
     box-shadow:
         0 0 0.6rem rgba(245, 184, 0, 0.2),
         inset 0 0 0.8rem rgba(245, 184, 0, 0.06);
+    container-type: inline-size;
 }
 
 .super-analysis-tool__digit-number {
-    font-size: clamp(1.5rem, 4vw, 2.3rem);
+    font-size: clamp(1.2rem, 30cqi, 2.3rem);
     line-height: 1;
     font-weight: 800;
+    flex: 0 0 auto;
 }
 
 .super-analysis-tool__digit-percentage {
+    max-width: 100%;
     color: #ffd84d;
-    font-size: clamp(0.85rem, 2.2vw, 1.15rem);
-    line-height: 1.1;
+    font-size: clamp(0.58rem, 15cqi, 0.95rem);
+    line-height: 1;
     font-weight: 800;
+    white-space: nowrap;
     font-variant-numeric: tabular-nums;
+    letter-spacing: -0.04em;
 }
 
 @keyframes super-analysis-pulse {
@@ -382,22 +304,26 @@
 
     .super-analysis-tool__digits {
         grid-template-columns: repeat(5, minmax(0, 1fr));
-        gap: 0.65rem 0.3rem;
+        gap: 0.65rem 0.2rem;
     }
 
     .super-analysis-tool__digit {
         width: 100%;
+        max-width: 7.5rem;
+        height: auto;
+        aspect-ratio: 1 / 1;
         min-width: 0;
-        gap: 0.12rem;
-        padding: 0.25rem;
+        min-height: 0;
+        padding: 0.15rem;
+        justify-self: center;
     }
 
     .super-analysis-tool__digit-number {
-        font-size: clamp(1.25rem, 5vw, 1.65rem);
+        font-size: clamp(1.2rem, 30cqi, 1.65rem);
     }
 
     .super-analysis-tool__digit-percentage {
-        font-size: clamp(0.68rem, 2.8vw, 0.9rem);
-        letter-spacing: -0.025em;
+        font-size: clamp(0.58rem, 15cqi, 0.82rem);
+        letter-spacing: -0.04em;
     }
 }
