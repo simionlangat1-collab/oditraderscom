@@ -138,10 +138,12 @@
     background: #11141d;
     color: #fff;
     font: inherit;
-    line-height: 1.2;
+    line-height: normal;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     text-align: center;
     text-align-last: center;
-    vertical-align: middle;
     cursor: pointer;
 }
 
