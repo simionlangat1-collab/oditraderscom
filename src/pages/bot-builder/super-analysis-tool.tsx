@@ -6,11 +6,17 @@ import './super-analysis-tool.scss';
 
 const VOLATILITY_MARKETS = [
     'Volatility 10 Index',
+    'Volatility 10 (1s) Index',
     'Volatility 25 Index',
+    'Volatility 25 (1s) Index',
     'Volatility 50 Index',
+    'Volatility 50 (1s) Index',
     'Volatility 75 Index',
+    'Volatility 75 (1s) Index',
     'Volatility 90 Index',
+    'Volatility 90 (1s) Index',
     'Volatility 100 Index',
+    'Volatility 100 (1s) Index',
 ];
 
 const DIGITS = Array.from({ length: 10 }, (_, index) => index);
