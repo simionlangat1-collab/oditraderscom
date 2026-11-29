@@ -14,7 +14,7 @@ type Props = {
     onTradeResultAnimationEnd?: (key: string) => void;
 };
 
-const TICK_WINDOWS = [15, 30, 60, 120, 1000];
+const TICK_WINDOWS = [30, 60, 100, 120, 1000];
 
 export const ManualTraderAnalysisDashboard = ({ ticks, selectedWindow, onWindowChange, marketName, tickConnection, tickError, tradeResultHighlight, barrierDigit, onTradeResultAnimationEnd }: Props) => {
     const frequencies = useMemo(
