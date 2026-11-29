@@ -282,3 +282,129 @@
         font-size: 1.5rem;
     }
 }
+
+
+.super-analysis-tool__stream-status {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    min-height: 2.8rem;
+    margin: -0.6rem 0 1.2rem;
+    color: #f5d77b;
+    font-size: 1.05rem;
+    font-weight: 700;
+}
+
+.super-analysis-tool__stream-dot {
+    width: 0.85rem;
+    height: 0.85rem;
+    flex: 0 0 0.85rem;
+    border-radius: 50%;
+    background: #a1a1aa;
+    box-shadow: 0 0 0.55rem currentColor;
+}
+
+.super-analysis-tool__stream-dot.is-connected {
+    background: #22c55e;
+    color: #22c55e;
+}
+
+.super-analysis-tool__stream-dot.is-connecting {
+    background: #f59e0b;
+    color: #f59e0b;
+    animation: super-analysis-pulse 1s ease-in-out infinite alternate;
+}
+
+.super-analysis-tool__stream-dot.is-disconnected {
+    background: #ef4444;
+    color: #ef4444;
+}
+
+.super-analysis-tool__error {
+    margin: 0 0 1rem;
+    padding: 0.8rem 1rem;
+    border: 1px solid rgba(248, 113, 113, 0.55);
+    border-radius: 0.7rem;
+    background: rgba(127, 29, 29, 0.2);
+    color: #fecaca;
+    font-size: 1rem;
+}
+
+.super-analysis-tool__digit-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+}
+
+.super-analysis-tool__digit {
+    width: min(7rem, 100%);
+    aspect-ratio: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.15rem;
+    border: 0.15rem solid #f5b800;
+    border-radius: 50%;
+    background:
+        radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.08), transparent 45%),
+        #11141d;
+    color: #fff;
+    box-shadow:
+        0 0 0.6rem rgba(245, 184, 0, 0.2),
+        inset 0 0 0.8rem rgba(245, 184, 0, 0.06);
+}
+
+.super-analysis-tool__digit-number {
+    font-size: clamp(1.5rem, 4vw, 2.3rem);
+    line-height: 1;
+    font-weight: 800;
+}
+
+.super-analysis-tool__digit-percentage {
+    color: #ffd84d;
+    font-size: clamp(0.85rem, 2.2vw, 1.15rem);
+    line-height: 1.1;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+
+.super-analysis-tool__digit-count {
+    color: #b8b8c2;
+    font-size: 0.9rem;
+    font-variant-numeric: tabular-nums;
+}
+
+@keyframes super-analysis-pulse {
+    from { opacity: 0.55; }
+    to { opacity: 1; }
+}
+
+@media (max-width: 700px) {
+    .super-analysis-tool__stream-status {
+        font-size: 0.9rem;
+    }
+
+    .super-analysis-tool__digits {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 0.9rem 0.45rem;
+    }
+
+    .super-analysis-tool__digit {
+        width: min(5.2rem, 100%);
+    }
+
+    .super-analysis-tool__digit-number {
+        font-size: 1.5rem;
+    }
+
+    .super-analysis-tool__digit-percentage {
+        font-size: 0.82rem;
+    }
+
+    .super-analysis-tool__digit-count {
+        font-size: 0.75rem;
+    }
+}
