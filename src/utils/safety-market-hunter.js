@@ -16,8 +16,8 @@ export const getVolatilityMarketCandidates = activeSymbols => {
             return (
                 Boolean(symbol) &&
                 VOLATILITY_NAME.test(displayName) &&
-                item?.exchange_is_open === true &&
-                item?.is_trading_suspended !== true
+                [true, 1, '1'].includes(item?.exchange_is_open) &&
+                ![true, 1, '1'].includes(item?.is_trading_suspended)
             );
         })
         .map(item => {
