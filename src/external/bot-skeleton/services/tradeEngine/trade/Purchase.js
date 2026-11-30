@@ -580,6 +580,7 @@ export default Engine =>
                             market: eligibleMarkets[0]?.displayName || '',
                             reason: 'checking_other_qualifying_markets',
                         });
+                        await waitBeforeRescan();
                     }
 
                     if (disabled || !getSafetyModeEnabled()) {
