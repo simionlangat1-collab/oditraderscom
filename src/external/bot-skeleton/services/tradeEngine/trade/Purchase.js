@@ -329,6 +329,19 @@ export default Engine =>
                 this.tradeOptions = { ...this.tradeOptions, symbol: nextSymbol };
             }
 
+            // Keep the Blockly controls aligned with the market hunter while it is
+            // analysing, and constrain Safety Mode's visible trade family to Over/Under.
+            this.syncSafetyControls({
+                symbol: nextSymbol,
+                marketCode: candidate.market,
+                marketDisplayName: candidate.marketDisplayName,
+                submarketCode: candidate.submarket,
+                submarketDisplayName: candidate.submarketDisplayName,
+                contractType: 'DIGITOVER',
+                duration: 1,
+                durationUnit: 't',
+            });
+
             return true;
         }
 
