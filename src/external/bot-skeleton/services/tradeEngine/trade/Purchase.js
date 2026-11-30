@@ -218,6 +218,7 @@ export default Engine =>
                 let settled = false;
                 let cancelled = false;
                 let disabled = false;
+                let switchInProgress = false;
                 let unsubscribeStore = () => {};
                 let wakeRescan = null;
 
@@ -239,7 +240,13 @@ export default Engine =>
                 const onModeChange = event => {
                     if (event?.detail?.enabled === false || !getSafetyModeEnabled()) {
                         disabled = true;
-                        finish(true);
+                        wakeRescan?.();
+                        if (!switchInProgress) {
+                            this.restoreSafetyBaseline().then(() => finish(true)).catch(error => {
+                                globalObserver.emit('Error', error);
+                                finish(false);
+                            });
+                        }
                     }
                 };
 
@@ -293,7 +300,20 @@ export default Engine =>
                             continue;
                         }
 
-                        const switched = await this.switchSafetyMarket(bestMarket);
+                        switchInProgress = true;
+                        let switched = false;
+                        try {
+                            switched = await this.switchSafetyMarket(bestMarket);
+                        } finally {
+                            switchInProgress = false;
+                        }
+
+                        if (disabled || !getSafetyModeEnabled()) {
+                            await this.restoreSafetyBaseline();
+                            finish(true);
+                            return;
+                        }
+
                         if (!switched) {
                             if (this.store.getState().scope !== BEFORE_PURCHASE) {
                                 finish(false);
@@ -336,8 +356,12 @@ export default Engine =>
                         await waitBeforeRescan();
                     }
 
-                    if (disabled) finish(true);
-                    else finish(false);
+                    if (disabled || !getSafetyModeEnabled()) {
+                        await this.restoreSafetyBaseline();
+                        finish(true);
+                    } else {
+                        finish(false);
+                    }
                 };
 
                 globalObserver.register('bot.stop', onStop);
