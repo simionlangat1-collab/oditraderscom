@@ -219,7 +219,7 @@ export default Engine =>
             };
 
             // Keep WebSocket history requests bounded to avoid flooding the trading connection.
-            await Promise.all(Array.from({ length: Math.min(4, candidates.length) }, () => worker()));
+            await Promise.all(Array.from({ length: Math.min(6, candidates.length) }, () => worker()));
             return rankVolatilityMarkets(candidates, histories);
         }
 
@@ -337,10 +337,12 @@ export default Engine =>
                     try {
                         const response = await Promise.race([
                             api_base.api.send(item.template),
+                            this.safetyDisabledPromise?.then(() => ({ safetyDisabled: true })) || new Promise(() => {}),
                             new Promise((_, reject) => {
                                 timeoutId = setTimeout(() => reject(new Error('Safety proposal request timed out')), 6000);
                             }),
                         ]);
+                        if (response?.safetyDisabled) return;
                         const payload = response?.data || response;
                         if (payload?.proposal) {
                             const exists = this.data.proposals.some(
@@ -367,6 +369,7 @@ export default Engine =>
                 }
             };
             await Promise.all(Array.from({ length: 4 }, () => requestWorker()));
+            if (!getSafetyModeEnabled()) return null;
             const ready = await this.waitForSafetyProposals(2500);
             if (!ready || !getSafetyModeEnabled()) return null;
 
@@ -428,10 +431,16 @@ export default Engine =>
                 let switchInProgress = false;
                 let unsubscribeStore = () => {};
                 let wakeRescan = null;
+                let resolveSafetyDisabled;
+                const safetyDisabledPromise = new Promise(disabledResolve => {
+                    resolveSafetyDisabled = disabledResolve;
+                });
+                this.safetyDisabledPromise = safetyDisabledPromise;
 
                 const finish = allowed => {
                     if (settled) return;
                     settled = true;
+                    if (this.safetyDisabledPromise === safetyDisabledPromise) this.safetyDisabledPromise = null;
                     unsubscribeStore();
                     if (typeof window !== 'undefined') {
                         window.removeEventListener('odt-safety-mode-change', onModeChange);
@@ -447,6 +456,7 @@ export default Engine =>
                 const onModeChange = event => {
                     if (event?.detail?.enabled === false || !getSafetyModeEnabled()) {
                         disabled = true;
+                        resolveSafetyDisabled?.({ safetyDisabled: true });
                         wakeRescan?.();
                         if (!switchInProgress) {
                             this.restoreSafetyBaseline().then(() => finish(true)).catch(error => {
