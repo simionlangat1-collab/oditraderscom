@@ -147,8 +147,18 @@ const ManualTrader = () => {
 
             setSymbols(orderedMarkets);
             setSymbol(current => orderedMarkets.some(item => item.symbol === current) ? current : orderedMarkets[0]?.symbol || '');
-        } catch {
+            if (orderedMarkets.length === 0) {
+                setTickError(`Deriv's public feed responded, but no tradable Volatility Index was found in its active-symbol list (received ${available.length} symbols). `);
+                setTickConnection('disconnected');
+            } else {
+                setTickError('');
+            }
+        } catch (error: any) {
             setSymbols([]);
+            setSymbol('');
+            const detail = error?.message || error?.error?.message || String(error || '');
+            setTickError(`Market discovery failed: ${detail || 'unknown connection error'}`);
+            setTickConnection('disconnected');
         }
     }, []);
 
