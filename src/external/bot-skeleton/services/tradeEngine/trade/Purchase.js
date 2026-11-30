@@ -505,8 +505,8 @@ export default Engine =>
 
                         if (settled || cancelled || disabled) return;
 
-                        const bestMarket = rankedMarkets.find(market => market.allowed);
-                        if (!bestMarket) {
+                        const eligibleMarkets = rankedMarkets.filter(market => market.allowed);
+                        if (!eligibleMarkets.length) {
                             const bestRejected = rankedMarkets[0];
                             this.emitSafetyStatus(bestRejected ? 'REJECTED' : 'WAITING', {
                                 market: bestRejected?.displayName || '',
@@ -517,86 +517,69 @@ export default Engine =>
                             continue;
                         }
 
-                        switchInProgress = true;
-                        let switched = false;
-                        try {
-                            switched = await this.switchSafetyMarket(bestMarket);
-                        } catch (error) {
-                            switchInProgress = false;
-                            throw error;
+                        let selected = null;
+                        for (const candidate of eligibleMarkets) {
+                            if (disabled || !getSafetyModeEnabled()) break;
+
+                            switchInProgress = true;
+                            try {
+                                const switched = await this.switchSafetyMarket(candidate);
+                                if (disabled || !getSafetyModeEnabled()) break;
+                                if (!switched) continue;
+
+                                this.emitSafetyStatus('ANALYSING', {
+                                    market: candidate.displayName,
+                                    score: candidate.score,
+                                    reason: 'checking_digit_contracts_and_recovery',
+                                });
+
+                                const latestTicks = await Promise.race([
+                                    this.getSafetyMarketSnapshot(candidate.symbol),
+                                    this.safetyDisabledPromise?.then(() => null) || new Promise(() => {}),
+                                ]);
+                                if (disabled || !getSafetyModeEnabled()) break;
+                                if (!latestTicks) continue;
+
+                                const assessment = assessSafetyEntry(latestTicks);
+                                globalObserver.emit('bot.safety_mode.decision', {
+                                    ...assessment,
+                                    symbol: candidate.symbol,
+                                    market: candidate.displayName,
+                                });
+                                if (!assessment.allowed || this.isRiskManagementStopped()) continue;
+
+                                selected = await this.prepareSafetyContract(candidate, latestTicks);
+                                if (disabled || !getSafetyModeEnabled()) break;
+                                if (selected) break;
+                            } catch (error) {
+                                globalObserver.emit('Error', error);
+                            } finally {
+                                switchInProgress = false;
+                            }
                         }
 
                         if (disabled || !getSafetyModeEnabled()) {
-                            switchInProgress = false;
                             await this.restoreSafetyBaseline();
                             finish(true);
                             return;
                         }
 
-                        if (!switched) {
-                            switchInProgress = false;
-                            if (this.store.getState().scope !== BEFORE_PURCHASE) {
-                                finish(false);
-                                return;
-                            }
-                            await waitBeforeRescan();
-                            continue;
-                        }
-
-                        this.emitSafetyStatus('ANALYSING', {
-                            market: bestMarket.displayName,
-                            score: bestMarket.score,
-                            reason: 'checking_digit_contracts_and_recovery',
-                        });
-                        try {
-                            const latestTicks = await Promise.race([
-                                this.getSafetyMarketSnapshot(bestMarket.symbol),
-                                this.safetyDisabledPromise?.then(() => null) || new Promise(() => {}),
-                            ]);
-                            if (disabled || !getSafetyModeEnabled() || !latestTicks) {
-                                switchInProgress = false;
-                                await this.restoreSafetyBaseline();
-                                finish(true);
-                                return;
-                            }
-
-                            const assessment = assessSafetyEntry(latestTicks);
-                            globalObserver.emit('bot.safety_mode.decision', {
-                                ...assessment,
-                                symbol: bestMarket.symbol,
-                                market: bestMarket.displayName,
+                        if (selected) {
+                            this.emitSafetyStatus('READY', {
+                                market: selected.market,
+                                contract: selected.contractLabel + ' ' + selected.barrier,
+                                recoveryDigit: selected.recoveryDigit,
+                                score: selected.score,
+                                reason: 'qualifying_digit_contract_ready',
                             });
-                            if (assessment.allowed && !this.isRiskManagementStopped()) {
-                                const selection = await this.prepareSafetyContract(bestMarket, latestTicks);
-                                if (disabled || !getSafetyModeEnabled()) {
-                                    switchInProgress = false;
-                                    await this.restoreSafetyBaseline();
-                                    finish(true);
-                                    return;
-                                }
-                                if (selection) {
-                                    switchInProgress = false;
-                                    this.emitSafetyStatus('READY', {
-                                        market: selection.market,
-                                        contract: selection.contractLabel + ' ' + selection.barrier,
-                                        recoveryDigit: selection.recoveryDigit,
-                                        score: selection.score,
-                                        reason: 'qualifying_digit_contract_ready',
-                                    });
-                                    finish(selection);
-                                    return;
-                                }
-                            }
-                        } catch (error) {
-                            globalObserver.emit('Error', error);
+                            finish(selected);
+                            return;
                         }
 
-                        switchInProgress = false;
                         this.emitSafetyStatus('WAITING', {
-                            market: bestMarket.displayName,
-                            reason: 'no_qualifying_digit_contract_yet',
+                            market: eligibleMarkets[0]?.displayName || '',
+                            reason: 'checking_other_qualifying_markets',
                         });
-                        await waitBeforeRescan();
                     }
 
                     if (disabled || !getSafetyModeEnabled()) {
