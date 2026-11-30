@@ -16,6 +16,11 @@ const BARRIER_CONTRACT_TYPES = new Set([
     'NOTOUCH',
     'RANGE',
     'EXPIRYRANGE',
+    'EXPIRYRANGEE',
+    'EXPIRYMISS',
+    'EXPIRYMISSE',
+    'CALLE',
+    'PUTE',
     'DIGITOVER',
     'DIGITUNDER',
     'DIGITMATCH',
@@ -23,7 +28,7 @@ const BARRIER_CONTRACT_TYPES = new Set([
     'RESETCALL',
     'RESETPUT',
 ]);
-const TWO_BARRIER_CONTRACT_TYPES = new Set(['RANGE', 'EXPIRYRANGE']);
+const TWO_BARRIER_CONTRACT_TYPES = new Set(['RANGE', 'EXPIRYRANGE', 'EXPIRYRANGEE']);
 
 const addContractPrediction = (parameters, contract_type, trade_option) => {
     if (['TICKHIGH', 'TICKLOW'].includes(contract_type)) {
