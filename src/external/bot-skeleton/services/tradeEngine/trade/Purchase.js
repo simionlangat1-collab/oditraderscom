@@ -75,6 +75,8 @@ export default Engine =>
                     contractOptions: contractField?.getOptions?.(false),
                     barrier: readNumericInput('PREDICTION'),
                     recoveryDigit: readNumericInput('RECOVERY_DIGIT'),
+                    durationUnit: tradeOptionsBlock?.getFieldValue('DURATIONTYPE_LIST'),
+                    duration: readNumericInput('DURATION'),
                 },
             };
         }
@@ -110,6 +112,8 @@ export default Engine =>
                 contractOptions: baseline.ui?.contractOptions,
                 barrier: baseline.ui?.barrier,
                 recoveryDigit: baseline.ui?.recoveryDigit,
+                durationUnit: baseline.ui?.durationUnit,
+                duration: baseline.ui?.duration,
                 restoreNormalOptions: true,
             });
             this.safetyNormalConfiguration = null;
@@ -188,6 +192,9 @@ export default Engine =>
                 };
                 setNumericInput('PREDICTION', selection.barrier);
                 setNumericInput('RECOVERY_DIGIT', selection.recoveryDigit);
+                setNumericInput('DURATION', selection.duration);
+                const durationField = tradeOptionsBlock?.getField('DURATIONTYPE_LIST');
+                if (durationField && selection.durationUnit) durationField.setValue(selection.durationUnit);
             } catch (error) {
                 globalObserver.emit('Error', error);
             } finally {
@@ -321,6 +328,8 @@ export default Engine =>
                     symbol: candidate.symbol,
                     contractTypes: [choice.contractType],
                     prediction: choice.barrier,
+                    duration: 1,
+                    duration_unit: 't',
                     barrierOffset: undefined,
                     secondBarrierOffset: undefined,
                     recoveryDigit,
@@ -398,6 +407,8 @@ export default Engine =>
                     ...this.tradeOptions,
                     symbol: candidate.symbol,
                     prediction: item.choice.barrier,
+                    duration: 1,
+                    duration_unit: 't',
                     barrierOffset: undefined,
                     secondBarrierOffset: undefined,
                     recoveryDigit,
@@ -414,6 +425,8 @@ export default Engine =>
                     contractLabel: item.choice.contractType === 'DIGITOVER' ? 'Over' : 'Under',
                     barrier: item.choice.barrier,
                     recoveryDigit,
+                    duration: 1,
+                    durationUnit: 't',
                     score: candidate.score,
                     hitRate: hitRate(item.choice),
                 };
