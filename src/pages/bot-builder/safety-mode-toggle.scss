@@ -3,11 +3,11 @@
     z-index: 20;
     top: 12.1rem;
     left: 0.75rem;
-    width: 4.4rem;
+    width: 9.2rem;
 }
 
 .safety-mode-toggle__button {
-    width: 4.4rem;
+    width: 9.2rem;
     min-height: 4.4rem;
     display: flex;
     flex-direction: column;
@@ -50,7 +50,11 @@
 }
 
 .safety-mode-toggle__copy small {
-    display: none;
+    display: block;
+    max-width: 8.4rem;
+    font-size: 0.48rem;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
 }
 
 .safety-mode-toggle__track {
