@@ -549,8 +549,11 @@ export default Engine =>
                             reason: 'checking_digit_contracts_and_recovery',
                         });
                         try {
-                            const latestTicks = await this.getSafetyMarketSnapshot(bestMarket.symbol);
-                            if (disabled || !getSafetyModeEnabled()) {
+                            const latestTicks = await Promise.race([
+                                this.getSafetyMarketSnapshot(bestMarket.symbol),
+                                this.safetyDisabledPromise?.then(() => null) || new Promise(() => {}),
+                            ]);
+                            if (disabled || !getSafetyModeEnabled() || !latestTicks) {
                                 switchInProgress = false;
                                 await this.restoreSafetyBaseline();
                                 finish(true);
