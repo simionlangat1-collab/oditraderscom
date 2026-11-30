@@ -83,6 +83,7 @@ export default Engine =>
                     barrier: readNumericInput('PREDICTION'),
                     recoveryDigit: readNumericInput('RECOVERY_DIGIT'),
                     durationUnit: tradeOptionsBlock?.getFieldValue('DURATIONTYPE_LIST'),
+                    durationOptions: tradeOptionsBlock?.getField('DURATIONTYPE_LIST')?.getOptions?.(false),
                     duration: readNumericInput('DURATION'),
                 },
             };
@@ -124,6 +125,7 @@ export default Engine =>
                 barrier: baseline.ui?.barrier,
                 recoveryDigit: baseline.ui?.recoveryDigit,
                 durationUnit: baseline.ui?.durationUnit,
+                durationOptions: baseline.ui?.durationOptions,
                 duration: baseline.ui?.duration,
                 restoreNormalOptions: true,
             });
@@ -195,11 +197,15 @@ export default Engine =>
                     tradeTypeCategoryField.updateOptions(selection.tradeTypeCategoryOptions, {
                         default_value: selection.tradeTypeCategory,
                     });
+                } else if (tradeTypeCategoryField && selection.restoreNormalOptions && selection.tradeTypeCategory) {
+                    tradeTypeCategoryField.setValue(selection.tradeTypeCategory);
                 } else if (tradeTypeCategoryField && !selection.restoreNormalOptions) {
                     tradeTypeCategoryField.setValue('digits');
                 }
                 if (tradeTypeField && selection.tradeTypeOptions) {
                     tradeTypeField.updateOptions(selection.tradeTypeOptions, { default_value: selection.tradeType });
+                } else if (tradeTypeField && selection.restoreNormalOptions && selection.tradeType) {
+                    tradeTypeField.setValue(selection.tradeType);
                 } else if (tradeTypeField && !selection.restoreNormalOptions) {
                     tradeTypeField.updateOptions([['Over/Under', 'overunder']], { default_value: 'overunder' });
                 }
@@ -224,6 +230,8 @@ export default Engine =>
                 if (durationField && selection.durationUnit) {
                     if (!selection.restoreNormalOptions) {
                         durationField.updateOptions([['Ticks', 't']], { default_value: 't' });
+                    } else if (selection.durationOptions) {
+                        durationField.updateOptions(selection.durationOptions, { default_value: selection.durationUnit });
                     } else {
                         durationField.setValue(selection.durationUnit);
                     }
