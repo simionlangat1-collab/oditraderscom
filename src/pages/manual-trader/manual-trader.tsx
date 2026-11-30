@@ -198,7 +198,6 @@ const ManualTrader = () => {
         const handleMessage = (event: MessageEvent) => {
             let data: any;
             try { data = JSON.parse(String(event.data)); } catch { return; }
-
             if (data?.msg_type === 'tick') handleTick(data.tick);
 
             if (data?.req_id && pending.has(Number(data.req_id))) {
@@ -232,7 +231,7 @@ const ManualTrader = () => {
                 // Use the dedicated public market-data endpoint directly. Do not use
                 // getSocketURL(): that helper may return the authenticated OTP/API URL.
                 // Manual Trader must have its own market-data transport.
-                const wsUrl = isProduction() ? WS_SERVERS.PRODUCTION : WS_SERVERS.STAGING;
+                const wsUrl = (isProduction() ? WS_SERVERS.PRODUCTION : WS_SERVERS.STAGING).replace(/^https:/i, 'wss:');
                 if (!active) return;
                 const connectingSocket = new WebSocket(wsUrl);
                 marketSocket = connectingSocket;
@@ -397,8 +396,7 @@ const ManualTrader = () => {
         const types = quoteTypes[group] || quoteTypes.DIGITOVER;
         const options = (side: TradeSide) => ({
             symbol,
-            contractType: types[side],
-            amount,
+            contractType: types[side],            amount,
             currency,
             duration,
             prediction,
@@ -597,8 +595,7 @@ const ManualTrader = () => {
                                 // Once the single recovery contract settles, restore the
                                 // original contract and barrier selected for the manual trade.
                                 if (recoveryStatus === 'won' || recoveryStatus === 'lost') {
-                                    setContractType(selectedContract);
-                                    setPrediction(prediction);
+                                    setContractType(selectedContract);                                    setPrediction(prediction);
                                 }
 
                                 const recoveryProfit = Number(recoveryContract.profit);
