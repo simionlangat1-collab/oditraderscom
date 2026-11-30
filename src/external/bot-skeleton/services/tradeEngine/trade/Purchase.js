@@ -472,6 +472,7 @@ export default Engine =>
                     secondBarrierOffset: undefined,
                     recoveryDigit,
                 };
+                this.trade_option = { ...this.options, ...this.tradeOptions };
 
                 const selection = {
                     symbol: candidate.symbol,
