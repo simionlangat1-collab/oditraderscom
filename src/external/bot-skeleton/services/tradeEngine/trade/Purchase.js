@@ -469,7 +469,18 @@ export default Engine =>
                                 market: bestMarket.displayName,
                             });
                             if (assessment.allowed && !this.isRiskManagementStopped()) {
-                                const selection = await this.prepareSafetyContract(bestMarket, latestTicks);
+                                switchInProgress = true;
+                                let selection = null;
+                                try {
+                                    selection = await this.prepareSafetyContract(bestMarket, latestTicks);
+                                } finally {
+                                    switchInProgress = false;
+                                }
+                                if (disabled || !getSafetyModeEnabled()) {
+                                    await this.restoreSafetyBaseline();
+                                    finish(true);
+                                    return;
+                                }
                                 if (selection && !disabled && getSafetyModeEnabled()) {
                                     this.emitSafetyStatus('READY', {
                                         market: selection.market,
