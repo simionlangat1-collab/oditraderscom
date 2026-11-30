@@ -17,17 +17,8 @@ export default Engine =>
                 const previousSymbol = this.symbol;
                 const previousListenerKey = this.tickListenerKey;
 
-                // Stop the monitor using the symbol/key that actually created it.
-                // The previous implementation assigned this.symbol first, then tried
-                // to stop the new symbol with the old listener key.
-                if (previousSymbol && previousListenerKey) {
-                    await ticksService.stopMonitor({
-                        symbol: previousSymbol,
-                        key: previousListenerKey,
-                    });
-                }
-
-                this.symbol = symbol;
+                // Start the new stream first. Keep the old stream alive until the
+                // replacement has delivered its initial history and registered a listener.
                 const callback = ticks => {
                     if (this.is_proposal_subscription_required) {
                         this.checkProposalReady();
@@ -38,6 +29,15 @@ export default Engine =>
                 };
 
                 const key = await ticksService.monitor({ symbol, callback });
+
+                if (previousSymbol && previousListenerKey) {
+                    await ticksService.stopMonitor({
+                        symbol: previousSymbol,
+                        key: previousListenerKey,
+                    });
+                }
+
+                this.symbol = symbol;
                 this.tickListenerKey = key;
             }
         }
