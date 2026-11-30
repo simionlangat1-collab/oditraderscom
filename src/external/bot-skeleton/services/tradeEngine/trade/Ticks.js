@@ -44,19 +44,32 @@ export default Engine =>
 
         async getSafetyMarketSnapshot(symbol) {
             if (!symbol || !api_base.api) return [];
-            const response = await api_base.api.send({
-                ticks_history: symbol,
-                end: 'latest',
-                count: 100,
-                style: 'ticks',
-                subscribe: 0,
-            });
-            if (response?.error) {
-                throw Object.assign(new Error(response.error.message || 'Unable to inspect market ticks'), {
-                    code: response.error.code,
-                });
+            let timeout;
+            try {
+                const response = await Promise.race([
+                    api_base.api.send({
+                        ticks_history: symbol,
+                        end: 'latest',
+                        count: 100,
+                        style: 'ticks',
+                        subscribe: 0,
+                    }),
+                    new Promise((_, reject) => {
+                        timeout = setTimeout(
+                            () => reject(new Error('Safety market tick history request timed out')),
+                            8000
+                        );
+                    }),
+                ]);
+                if (response?.error) {
+                    throw Object.assign(new Error(response.error.message || 'Unable to inspect market ticks'), {
+                        code: response.error.code,
+                    });
+                }
+                return response?.history ? historyToTicks(response.history) : [];
+            } finally {
+                clearTimeout(timeout);
             }
-            return response?.history ? historyToTicks(response.history) : [];
         }
 
         checkTicksPromiseExists() {
