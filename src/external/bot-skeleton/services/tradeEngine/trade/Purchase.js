@@ -270,12 +270,13 @@ export default Engine =>
 
         async prepareSafetyContract(candidate, ticks) {
             const digitCounts = Array(10).fill(0);
-            const recentDigits = (Array.isArray(ticks) ? ticks.slice(-100) : []).map(tick => {
+            const allRecentDigits = (Array.isArray(ticks) ? ticks.slice(-100) : []).map(tick => {
                 const quote = String(tick?.quote ?? '');
                 const decimals = quote.split('.')[1];
                 const digit = Number((decimals || quote).slice(-1));
-                return Number.isInteger(digit) && digit >= 1 && digit <= 8 ? digit : null;
+                return Number.isInteger(digit) && digit >= 0 && digit <= 9 ? digit : null;
             }).filter(digit => digit !== null);
+            const recentDigits = allRecentDigits.filter(digit => digit >= 1 && digit <= 8);
             recentDigits.forEach(digit => { digitCounts[digit]++; });
 
             const isRecoveryTrade = Boolean(this.riskManagementState?.recoveryActive);
@@ -303,11 +304,11 @@ export default Engine =>
                 }
             }
             const hitRate = choice => {
-                if (!recentDigits.length) return 0;
-                const hits = recentDigits.filter(digit =>
+                if (!allRecentDigits.length) return 0;
+                const hits = allRecentDigits.filter(digit =>
                     choice.contractType === 'DIGITOVER' ? digit > choice.barrier : digit < choice.barrier
                 ).length;
-                return hits / recentDigits.length;
+                return hits / allRecentDigits.length;
             };
             contractChoices.sort((a, b) => Math.abs(hitRate(a) - 0.5) - Math.abs(hitRate(b) - 0.5));
 
