@@ -1,29 +1,14 @@
 import React from 'react';
 import './safety-mode-toggle.scss';
-
-const STORAGE_KEY = 'oditraders:safety-mode';
-
-const readSafetyMode = () => {
-    if (typeof window === 'undefined') return false;
-    try {
-        return window.localStorage.getItem(STORAGE_KEY) === 'true';
-    } catch {
-        return false;
-    }
-};
+import { getSafetyModeEnabled, setSafetyModeEnabled } from '../../utils/safety-mode';
 
 const SafetyModeToggle = () => {
-    const [enabled, setEnabled] = React.useState(readSafetyMode);
+    const [enabled, setEnabled] = React.useState(getSafetyModeEnabled);
 
     const toggleSafetyMode = () => {
         const nextValue = !enabled;
+        setSafetyModeEnabled(nextValue);
         setEnabled(nextValue);
-        try {
-            window.localStorage.setItem(STORAGE_KEY, String(nextValue));
-            window.dispatchEvent(new CustomEvent('odt-safety-mode-change', { detail: { enabled: nextValue } }));
-        } catch {
-            // The in-memory toggle remains usable when browser storage is unavailable.
-        }
     };
 
     return (
