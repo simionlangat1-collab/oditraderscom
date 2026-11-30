@@ -5,6 +5,44 @@ import { localize } from '@deriv-com/translations';
 import { observer as globalObserver } from '../../../utils/observer';
 import { error as logError } from './broadcast';
 
+// Only these contracts accept a single barrier. Even/Odd and ordinary Rise/Fall
+// contracts must not inherit a stale digit prediction as a barrier.
+const BARRIER_CONTRACT_TYPES = new Set([
+    'CALL',
+    'PUT',
+    'HIGHER',
+    'LOWER',
+    'ONETOUCH',
+    'NOTOUCH',
+    'RANGE',
+    'EXPIRYRANGE',
+    'DIGITOVER',
+    'DIGITUNDER',
+    'DIGITMATCH',
+    'DIGITDIFF',
+    'RESETCALL',
+    'RESETPUT',
+]);
+const TWO_BARRIER_CONTRACT_TYPES = new Set(['RANGE', 'EXPIRYRANGE']);
+
+const addContractPrediction = (parameters, contract_type, trade_option) => {
+    if (['TICKHIGH', 'TICKLOW'].includes(contract_type)) {
+        if (trade_option.prediction !== undefined) {
+            parameters.selected_tick = Number(trade_option.prediction);
+        }
+        return;
+    }
+
+    if (!BARRIER_CONTRACT_TYPES.has(contract_type)) return;
+
+    const barrier = trade_option.prediction ?? trade_option.barrierOffset;
+    if (barrier !== undefined) parameters.barrier = String(barrier);
+
+    if (TWO_BARRIER_CONTRACT_TYPES.has(contract_type) && trade_option.secondBarrierOffset !== undefined) {
+        parameters.barrier2 = String(trade_option.secondBarrierOffset);
+    }
+};
+
 export const tradeOptionToProposal = (trade_option, purchase_reference) =>
     trade_option.contractTypes.map(type => {
         const proposal = {
@@ -22,17 +60,7 @@ export const tradeOptionToProposal = (trade_option, purchase_reference) =>
             proposal: 1,
             underlying_symbol: trade_option.symbol,
         };
-        if (trade_option.prediction !== undefined) {
-            proposal.selected_tick = trade_option.prediction;
-        }
-        if (!['TICKLOW', 'TICKHIGH'].includes(type) && trade_option.prediction !== undefined) {
-            proposal.barrier = trade_option.prediction;
-        } else if (trade_option.barrierOffset !== undefined) {
-            proposal.barrier = trade_option.barrierOffset;
-        }
-        if (trade_option.secondBarrierOffset !== undefined) {
-            proposal.barrier2 = trade_option.secondBarrierOffset;
-        }
+        addContractPrediction(proposal, type, trade_option);
         if (['MULTUP', 'MULTDOWN'].includes(type)) {
             proposal.duration = undefined;
             proposal.duration_unit = undefined;
@@ -58,17 +86,7 @@ export const tradeOptionToBuy = (contract_type, trade_option) => {
             underlying_symbol: trade_option.symbol,
         },
     };
-    if (trade_option.prediction !== undefined) {
-        buy.parameters.selected_tick = trade_option.prediction;
-    }
-    if (!['TICKLOW', 'TICKHIGH'].includes(contract_type) && trade_option.prediction !== undefined) {
-        buy.parameters.barrier = trade_option.prediction;
-    } else if (trade_option.barrierOffset !== undefined) {
-        buy.parameters.barrier = trade_option.barrierOffset;
-    }
-    if (trade_option.secondBarrierOffset !== undefined) {
-        buy.parameters.barrier2 = trade_option.secondBarrierOffset;
-    }
+    addContractPrediction(buy.parameters, contract_type, trade_option);
     if (!isEmptyObject(trade_option.app_markup_percentage)) {
         buy.parameters.app_markup_percentage = trade_option.app_markup_percentage;
     }
