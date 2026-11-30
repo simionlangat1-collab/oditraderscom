@@ -2,7 +2,7 @@
 import debounce from 'lodash.debounce';
 import { getLocalizedErrorMessage } from '@/constants/backend-error-messages';
 import { localize } from '@deriv-com/translations';
-import { getLast } from '../../../utils/binary-utils';
+import { getLast, historyToTicks } from '../../../utils/binary-utils';
 import { observer as globalObserver } from '../../../utils/observer';
 import { api_base } from '../../api/api-base';
 import { getDirection, getLastDigit } from '../utils/helpers';
@@ -40,6 +40,23 @@ export default Engine =>
                 const key = await ticksService.monitor({ symbol, callback });
                 this.tickListenerKey = key;
             }
+        }
+
+        async getSafetyMarketSnapshot(symbol) {
+            if (!symbol || !api_base.api) return [];
+            const response = await api_base.api.send({
+                ticks_history: symbol,
+                end: 'latest',
+                count: 100,
+                style: 'ticks',
+                subscribe: 0,
+            });
+            if (response?.error) {
+                throw Object.assign(new Error(response.error.message || 'Unable to inspect market ticks'), {
+                    code: response.error.code,
+                });
+            }
+            return response?.history ? historyToTicks(response.history) : [];
         }
 
         checkTicksPromiseExists() {
