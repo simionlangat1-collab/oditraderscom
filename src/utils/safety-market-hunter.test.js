@@ -34,6 +34,16 @@ describe('Safety Mode Volatility market hunter', () => {
         expect(getVolatilityMarketCandidates([{ symbol: 'R_10', display_name: 'Volatility 10 Index' }])).toEqual([]);
     });
 
+    test('accepts numeric availability flags returned by market metadata', () => {
+        const candidates = getVolatilityMarketCandidates([
+            active('R_10', 'Volatility 10 Index', { exchange_is_open: 1, is_trading_suspended: 0 }),
+            active('R_25', 'Volatility 25 Index', { exchange_is_open: 0, is_trading_suspended: 0 }),
+            active('R_50', 'Volatility 50 Index', { exchange_is_open: 1, is_trading_suspended: 1 }),
+        ]);
+
+        expect(candidates.map(item => item.symbol)).toEqual(['R_10']);
+    });
+
     test('ranks eligible markets by data quality and activity without selected-market preference', () => {
         const candidates = [
             { symbol: 'R_10', displayName: 'Volatility 10 Index', family: 'standard' },
