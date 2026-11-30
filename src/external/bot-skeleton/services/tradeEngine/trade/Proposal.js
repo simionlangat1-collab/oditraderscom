@@ -177,6 +177,7 @@ export default Engine =>
                 'duration_unit',
                 'prediction',
                 'secondBarrierOffset',
+                'symbol',
                 'underlying_symbol',
             ].some(value => this.trade_option[value] !== trade_option[value]);
         }
