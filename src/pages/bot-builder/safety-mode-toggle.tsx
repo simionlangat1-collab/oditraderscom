@@ -2,13 +2,24 @@ import React from 'react';
 import './safety-mode-toggle.scss';
 import { getSafetyModeEnabled, setSafetyModeEnabled } from '../../utils/safety-mode';
 
+type SafetyStatus = {
+    status: string;
+    market?: string;
+    reason?: string;
+    contract?: string;
+    recoveryDigit?: number;
+    barrier?: number;
+    score?: number;
+    scanProgress?: { completed: number; total: number; activeMarkets?: string[] };
+};
+
 const SafetyModeToggle = () => {
     const [enabled, setEnabled] = React.useState(getSafetyModeEnabled);
-    const [status, setStatus] = React.useState<{ status: string; market?: string; reason?: string; contract?: string; recoveryDigit?: number }>({ status: 'IDLE' });
+    const [status, setStatus] = React.useState<SafetyStatus>({ status: 'IDLE' });
 
     React.useEffect(() => {
         const onStatus = (event: Event) =>
-            setStatus((event as CustomEvent<{ status: string; market?: string; reason?: string; contract?: string; recoveryDigit?: number }>).detail || { status: 'IDLE' });
+            setStatus((event as CustomEvent<SafetyStatus>).detail || { status: 'IDLE' });
         window.addEventListener('odt-safety-mode-status', onStatus);
         return () => window.removeEventListener('odt-safety-mode-status', onStatus);
     }, []);
@@ -18,7 +29,11 @@ const SafetyModeToggle = () => {
         setSafetyModeEnabled(nextValue);
         setEnabled(nextValue);
         if (nextValue) setStatus({ status: 'SEARCHING' });
+        else setStatus({ status: 'RESTORING' });
     };
+
+    const progress = status.scanProgress;
+    const isScanning = enabled && ['SEARCHING', 'SCANNING_MARKET', 'MARKET_CHECKED', 'ANALYSING', 'SWITCHING', 'REJECTED', 'WAITING'].includes(status.status);
 
     return (
         <div className={`safety-mode-toggle ${enabled ? 'is-enabled' : ''}`}>
@@ -39,6 +54,34 @@ const SafetyModeToggle = () => {
                     <span className='safety-mode-toggle__thumb' />
                 </span>
             </button>
+            {enabled && (
+                <section className='safety-mode-toggle__monitor' aria-live='polite'>
+                    <div className='safety-mode-toggle__monitor-heading'>
+                        <strong>MARKET HUNTER</strong>
+                        <span>{isScanning ? 'LIVE SCAN' : status.status}</span>
+                    </div>
+                    {progress && (
+                        <>
+                            <div className='safety-mode-toggle__progress-label'>
+                                <span>Markets checked</span>
+                                <b>{Math.min(progress.completed, progress.total)} / {progress.total}</b>
+                            </div>
+                            <div className='safety-mode-toggle__progress-track'>
+                                <span style={{ width: `${progress.total ? Math.min(100, (progress.completed / progress.total) * 100) : 0}%` }} />
+                            </div>
+                            {progress.activeMarkets?.length ? (
+                                <small className='safety-mode-toggle__active-market'>
+                                    Checking: {progress.activeMarkets.join(' · ')}
+                                </small>
+                            ) : null}
+                        </>
+                    )}
+                    {status.market && <div className='safety-mode-toggle__current-market'>Current market: <b>{status.market}</b></div>}
+                    {status.contract && <div className='safety-mode-toggle__contract'>Selected entry: <b>{status.contract}</b></div>}
+                    {status.reason && <small className='safety-mode-toggle__reason'>{status.reason.replaceAll('_', ' ')}</small>}
+                    {typeof status.score === 'number' && <small className='safety-mode-toggle__score'>Data suitability score: {status.score}/100</small>}
+                </section>
+            )}
         </div>
     );
 };
