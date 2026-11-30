@@ -134,6 +134,7 @@ export default Engine =>
                 let cancelled = false;
                 let disabled = false;
                 let unsubscribeStore = () => {};
+                let wakeRescan = null;
 
                 const finish = allowed => {
                     if (settled) return;
@@ -159,21 +160,23 @@ export default Engine =>
 
                 const waitBeforeRescan = () =>
                     new Promise(waitResolve => {
-                        const timeout = setTimeout(() => {
-                            unsubscribeStore();
-                            waitResolve();
-                        }, 2500);
-                        const unsubscribe = this.store.subscribe(() => {
-                            if (cancelled || this.store.getState().scope !== BEFORE_PURCHASE) {
-                                clearTimeout(timeout);
-                                unsubscribe();
-                                waitResolve();
-                            }
-                        });
-                        unsubscribeStore = () => {
+                        let completed = false;
+                        let timeout;
+                        let unsubscribe = () => {};
+                        const complete = () => {
+                            if (completed) return;
+                            completed = true;
                             clearTimeout(timeout);
                             unsubscribe();
+                            if (wakeRescan === complete) wakeRescan = null;
+                            waitResolve();
                         };
+                        unsubscribe = this.store.subscribe(() => {
+                            if (cancelled || this.store.getState().scope !== BEFORE_PURCHASE) complete();
+                        });
+                        wakeRescan = complete;
+                        unsubscribeStore = complete;
+                        timeout = setTimeout(complete, 2500);
                     });
 
                 const runHunter = async () => {
