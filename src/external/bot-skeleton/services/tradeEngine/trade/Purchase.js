@@ -276,7 +276,7 @@ export default Engine =>
                             this.safetyDisabledPromise?.then(() => ({ safetyDisabled: true })) ||
                                 new Promise(() => {}),
                         ]);
-                        if (result?.safetyDisabled || !getSafetyModeEnabled()) return;
+                        if (result?.safetyDisabled || result?.cancelled || !getSafetyModeEnabled()) return;
                         histories[candidate.symbol] = result;
                     } catch (error) {
                         histories[candidate.symbol] = [];
@@ -681,7 +681,7 @@ export default Engine =>
                         if (selected) {
                             this.emitSafetyStatus('READY', {
                                 market: selected.market,
-                                contract: selected.contractLabel + ' ' + selected.barrier,
+                                contract: selected.contractLabel + ' · Barrier ' + selected.barrier,
                                 recoveryDigit: selected.recoveryDigit,
                                 score: selected.score,
                                 reason: 'qualifying_digit_contract_ready',
@@ -739,7 +739,7 @@ export default Engine =>
                 if (getSafetyModeEnabled() && this.safetySelection) {
                     this.emitSafetyStatus('TRADE_OPEN', {
                         market: this.safetySelection.market,
-                        contract: this.safetySelection.contractLabel + ' ' + this.safetySelection.barrier,
+                        contract: this.safetySelection.contractLabel + ' · Barrier ' + this.safetySelection.barrier,
                         barrier: this.safetySelection.barrier,
                         score: this.safetySelection.score,
                         reason: 'safety_trade_purchased',
