@@ -28,6 +28,7 @@ export default Engine =>
                 multiplier: 1,
                 recoveryActive: false,
                 recoveryDigit: null,
+                consecutiveLosses: 0,
                 stopped: false,
             };
 
@@ -52,6 +53,7 @@ export default Engine =>
                 multiplier: 1,
                 recoveryActive: false,
                 recoveryDigit: null,
+                consecutiveLosses: 0,
                 stopped: false,
             };
         }
@@ -113,7 +115,9 @@ export default Engine =>
                 if (win) {
                     risk_state.multiplier = 1;
                     risk_state.recoveryActive = false;
+                    risk_state.consecutiveLosses = 0;
                 } else {
+                    risk_state.consecutiveLosses = (risk_state.consecutiveLosses || 0) + 1;
                     if (this.riskManagement.martingale > 1) {
                         risk_state.multiplier *= this.riskManagement.martingale;
                     }
@@ -128,14 +132,21 @@ export default Engine =>
                 const reached_stop_loss =
                     this.riskManagement.stopLoss > 0 &&
                     this.sessionProfit <= -this.riskManagement.stopLoss;
+                const reached_consecutive_loss_limit = risk_state.consecutiveLosses >= 2;
 
-                if (!risk_state.stopped && (reached_target || reached_stop_loss)) {
+                if (!risk_state.stopped && (reached_target || reached_stop_loss || reached_consecutive_loss_limit)) {
                     risk_state.stopped = true;
                     globalObserver.emit('bot.risk_limit_reached', {
-                        limit: reached_target ? 'target_profit' : 'stop_loss',
+                        limit: reached_target
+                            ? 'target_profit'
+                            : reached_stop_loss
+                              ? 'stop_loss'
+                              : 'consecutive_losses',
                         limitValue: reached_target
                             ? this.riskManagement.targetProfit
-                            : this.riskManagement.stopLoss,
+                            : reached_stop_loss
+                              ? this.riskManagement.stopLoss
+                              : 2,
                         sessionProfit: this.sessionProfit,
                         currency,
                     });
