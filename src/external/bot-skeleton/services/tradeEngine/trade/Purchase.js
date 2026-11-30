@@ -266,9 +266,24 @@ export default Engine =>
 
             const histories = {};
             let nextIndex = 0;
+            let completed = 0;
+            const activeMarkets = new Set();
+            const publishScanProgress = (status, candidate) => {
+                this.emitSafetyStatus(status, {
+                    market: candidate?.displayName || [...activeMarkets].join(', '),
+                    reason: 'scanning_all_volatility_markets',
+                    scanProgress: {
+                        completed,
+                        total: candidates.length,
+                        activeMarkets: [...activeMarkets],
+                    },
+                });
+            };
             const worker = async () => {
                 while (nextIndex < candidates.length && getSafetyModeEnabled()) {
                     const candidate = candidates[nextIndex++];
+                    activeMarkets.add(candidate.displayName);
+                    publishScanProgress('SCANNING_MARKET', candidate);
                     try {
                         // Cancel the scan on mode-off and keep socket pressure low.
                         const result = await Promise.race([
@@ -280,6 +295,10 @@ export default Engine =>
                         histories[candidate.symbol] = result;
                     } catch (error) {
                         histories[candidate.symbol] = [];
+                    } finally {
+                        activeMarkets.delete(candidate.displayName);
+                        completed += 1;
+                        if (getSafetyModeEnabled()) publishScanProgress('MARKET_CHECKED', candidate);
                     }
                 }
             };
