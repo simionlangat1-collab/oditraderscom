@@ -108,9 +108,7 @@ const ManualTrader = () => {
             // Market discovery belongs to Manual Trader; do not depend on APIBase.
             const publicUrl = (isProduction() ? WS_SERVERS.PRODUCTION : WS_SERVERS.STAGING)
                 .replace(/^https:/i, 'wss:');
-            const available = api_base.active_symbols?.length
-                ? api_base.active_symbols
-                : await fetchPublicActiveSymbols(publicUrl);
+            const available = await fetchPublicActiveSymbols(publicUrl);
             const orderedMarkets = (available || [])
                 // Manual Trader is intentionally restricted to Volatility Indices.
                 // Do not load/display Forex, Crypto, Commodities, Boom/Crash, etc.
