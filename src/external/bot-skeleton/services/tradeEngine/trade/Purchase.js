@@ -25,7 +25,9 @@ export default Engine =>
 
             // OFF restores the configuration captured before Safety Mode took control.
             if (!getSafetyModeEnabled()) {
-                return this.restoreSafetyBaseline().then(() => this.executePurchase(contract_type));
+                return this.restoreSafetyBaseline().then(restored =>
+                    restored === false ? Promise.resolve() : this.executePurchase(contract_type)
+                );
             }
 
             return this.waitForSafetyEntry().then(selection => {
@@ -91,7 +93,8 @@ export default Engine =>
 
         async restoreSafetyBaseline() {
             const baseline = this.safetyNormalConfiguration;
-            if (!baseline || this.contractId) return;
+            if (!baseline) return true;
+            if (this.contractId) return false;
 
             const originalSymbol = baseline.symbol;
             if (originalSymbol && originalSymbol !== this.symbol) {
@@ -106,7 +109,11 @@ export default Engine =>
 
             if (this.is_proposal_subscription_required) {
                 this.makeProposals({ ...this.options, ...this.tradeOptions });
-                await this.waitForSafetyProposals(12000);
+                const proposalsReady = await this.waitForSafetyProposals(12000);
+                if (!proposalsReady) {
+                    this.emitSafetyStatus('WAITING', { reason: 'restoring_normal_trade_proposals' });
+                    return false;
+                }
             }
 
             this.syncSafetyControls({
@@ -131,6 +138,7 @@ export default Engine =>
             });
             this.safetyNormalConfiguration = null;
             this.emitSafetyStatus('OFF', { reason: 'normal_trading_restored' });
+            return true;
         }
 
         syncSafetyControls(selection) {
@@ -516,7 +524,7 @@ export default Engine =>
                         resolveSafetyDisabled?.({ safetyDisabled: true });
                         wakeRescan?.();
                         if (!switchInProgress) {
-                            this.restoreSafetyBaseline().then(() => finish(true)).catch(error => {
+                            this.restoreSafetyBaseline().then(restored => finish(restored !== false)).catch(error => {
                                 globalObserver.emit('Error', error);
                                 finish(false);
                             });
@@ -616,8 +624,8 @@ export default Engine =>
                         }
 
                         if (disabled || !getSafetyModeEnabled()) {
-                            await this.restoreSafetyBaseline();
-                            finish(true);
+                            const restored = await this.restoreSafetyBaseline();
+                            finish(restored !== false);
                             return;
                         }
 
@@ -641,8 +649,8 @@ export default Engine =>
                     }
 
                     if (disabled || !getSafetyModeEnabled()) {
-                        await this.restoreSafetyBaseline();
-                        finish(true);
+                        const restored = await this.restoreSafetyBaseline();
+                        finish(restored !== false);
                     } else {
                         finish(false);
                     }
