@@ -9,19 +9,25 @@ import { getDirection, getLastDigit } from '../utils/helpers';
 import { expectPositiveInteger } from '../utils/sanitize';
 import * as constants from './state/constants';
 
-let tickListenerKey;
-
 export default Engine =>
     class Ticks extends Engine {
         async watchTicks(symbol) {
             if (symbol && this.symbol !== symbol) {
-                this.symbol = symbol;
                 const { ticksService } = this.$scope;
+                const previousSymbol = this.symbol;
+                const previousListenerKey = this.tickListenerKey;
 
-                await ticksService.stopMonitor({
-                    symbol,
-                    key: tickListenerKey,
-                });
+                // Stop the monitor using the symbol/key that actually created it.
+                // The previous implementation assigned this.symbol first, then tried
+                // to stop the new symbol with the old listener key.
+                if (previousSymbol && previousListenerKey) {
+                    await ticksService.stopMonitor({
+                        symbol: previousSymbol,
+                        key: previousListenerKey,
+                    });
+                }
+
+                this.symbol = symbol;
                 const callback = ticks => {
                     if (this.is_proposal_subscription_required) {
                         this.checkProposalReady();
@@ -32,7 +38,7 @@ export default Engine =>
                 };
 
                 const key = await ticksService.monitor({ symbol, callback });
-                tickListenerKey = key;
+                this.tickListenerKey = key;
             }
         }
 
