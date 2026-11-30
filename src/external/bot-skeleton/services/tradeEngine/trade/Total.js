@@ -51,6 +51,7 @@ export default Engine =>
             this.sessionRuns = 0;
             this.sessionProfit = 0;
             this.safetyRecoveryDigit = null;
+            this.safetyNormalConfiguration = null;
             this.riskManagementState = {
                 initialStake: null,
                 multiplier: 1,
