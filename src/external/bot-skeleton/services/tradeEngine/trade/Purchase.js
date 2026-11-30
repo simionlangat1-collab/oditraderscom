@@ -45,11 +45,29 @@ export default Engine =>
 
         captureSafetyBaseline() {
             if (this.safetyNormalConfiguration) return;
+            const root = window.Blockly?.derivWorkspace?.getAllBlocks(true)?.find(
+                block => block.type === 'trade_definition'
+            );
+            const marketBlock = root?.getChildByType('trade_definition_market');
+            const contractBlock = root?.getChildByType('trade_definition_contracttype');
+            const tradeOptionsBlock = root?.getChildByType('trade_definition_tradeoptions');
+            const readNumericInput = name =>
+                tradeOptionsBlock?.getInput(name)?.connection?.targetBlock()?.getFieldValue('NUM');
+            const marketField = marketBlock?.getField('SYMBOL_LIST');
+            const contractField = contractBlock?.getField('TYPE_LIST');
             this.safetyNormalConfiguration = {
                 options: { ...this.options },
                 tradeOptions: { ...this.tradeOptions },
                 symbol: this.symbol || this.options?.symbol,
                 proposalSubscriptionRequired: Boolean(this.is_proposal_subscription_required),
+                ui: {
+                    symbol: marketField?.getValue?.(),
+                    symbolOptions: marketField?.getOptions?.(false),
+                    contractType: contractField?.getValue?.(),
+                    contractOptions: contractField?.getOptions?.(false),
+                    barrier: readNumericInput('PREDICTION'),
+                    recoveryDigit: readNumericInput('RECOVERY_DIGIT'),
+                },
             };
         }
 
@@ -72,10 +90,13 @@ export default Engine =>
             }
 
             this.syncSafetyControls({
-                symbol: originalSymbol,
-                contractType: baseline.options.contractTypes?.[0],
-                barrier: baseline.tradeOptions.prediction,
-                recoveryDigit: baseline.tradeOptions.recoveryDigit,
+                symbol: baseline.ui?.symbol || originalSymbol,
+                symbolOptions: baseline.ui?.symbolOptions,
+                contractType: baseline.ui?.contractType,
+                contractOptions: baseline.ui?.contractOptions,
+                barrier: baseline.ui?.barrier,
+                recoveryDigit: baseline.ui?.recoveryDigit,
+                restoreNormalOptions: true,
             });
             this.safetyNormalConfiguration = null;
             this.emitSafetyStatus('OFF', { reason: 'normal_trading_restored' });
@@ -99,13 +120,21 @@ export default Engine =>
                         item.displayName,
                         item.symbol,
                     ]);
-                    symbolField.updateOptions(volatilityOptions, { default_value: selection.symbol });
+                    const normalOptions = Array.isArray(api_base.active_symbols)
+                        ? api_base.active_symbols
+                              .filter(item => item?.symbol && (item.display_name || item.name))
+                              .map(item => [item.display_name || item.name, item.symbol])
+                        : volatilityOptions;
+                    symbolField.updateOptions(
+                        selection.symbolOptions || (selection.restoreNormalOptions ? normalOptions : volatilityOptions),
+                        { default_value: selection.symbol }
+                    );
                 }
 
                 const contractField = contractBlock?.getField('TYPE_LIST');
                 if (contractField && selection.contractType) {
                     contractField.updateOptions(
-                        [['Over', 'DIGITOVER'], ['Under', 'DIGITUNDER']],
+                        selection.contractOptions || [['Over', 'DIGITOVER'], ['Under', 'DIGITUNDER']],
                         { default_value: selection.contractType }
                     );
                 }
