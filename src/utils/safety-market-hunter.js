@@ -62,12 +62,36 @@ export const rankVolatilityMarkets = (candidates, tickHistoryBySymbol, nowSecond
                 assessment.score * 0.65 + movementActivityScore * 0.2 + stabilityScore * 0.15
             );
 
+            const reasonDetail = (() => {
+                const metrics = assessment.metrics || {};
+                if (assessment.reason === 'insufficient_tick_history') {
+                    return `Need at least 30 ticks; received ${metrics.sampleSize || 0}.`;
+                }
+                if (assessment.reason === 'stale_tick_data') {
+                    return `Latest tick is ${Number(metrics.ageSeconds || 0).toFixed(1)}s old (limit 10s).`;
+                }
+                if (assessment.reason === 'invalid_tick_data') {
+                    return 'Tick history contains an invalid quote or timestamp.';
+                }
+                if (assessment.reason === 'invalid_tick_timestamp') {
+                    return 'Latest tick timestamp is invalid or from the future.';
+                }
+                if (assessment.reason === 'market_data_ready' && rankingScore < 87) {
+                    return `Data is ready, but combined suitability is ${rankingScore}/100; entry threshold is 87.`;
+                }
+                if (assessment.reason === 'market_conditions_need_recheck') {
+                    return `Data readiness score ${assessment.score}/100; latest movement/stability still needs recheck.`;
+                }
+                return assessment.reason;
+            })();
+
             return {
                 ...candidate,
                 score: rankingScore,
                 allowed: assessment.allowed && rankingScore >= 87,
                 band: assessment.allowed && rankingScore >= 87 ? 'READY' : 'WAITING',
                 reason: assessment.reason,
+                reasonDetail,
                 metrics: {
                     ...assessment.metrics,
                     movementActivityScore,

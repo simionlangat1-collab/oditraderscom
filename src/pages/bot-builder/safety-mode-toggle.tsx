@@ -11,6 +11,15 @@ type SafetyStatus = {
     barrier?: number;
     score?: number;
     scanProgress?: { completed: number; total: number; activeMarkets?: string[] };
+    reasonDetail?: string;
+    decisionHistory?: Array<{
+        market: string;
+        status: string;
+        score?: number;
+        reason?: string;
+        reasonDetail?: string;
+        contract?: string;
+    }>;
 };
 
 const SafetyModeToggle = () => {
@@ -33,6 +42,7 @@ const SafetyModeToggle = () => {
     };
 
     const progress = status.scanProgress;
+    const decisionHistory = Array.isArray(status.decisionHistory) ? status.decisionHistory.slice(-8) : [];
     const isScanning = enabled && ['SEARCHING', 'SCANNING_MARKET', 'MARKET_CHECKED', 'ANALYSING', 'SWITCHING', 'REJECTED', 'WAITING'].includes(status.status);
 
     return (
@@ -78,8 +88,20 @@ const SafetyModeToggle = () => {
                     )}
                     {status.market && <div className='safety-mode-toggle__current-market'>Current market: <b>{status.market}</b></div>}
                     {status.contract && <div className='safety-mode-toggle__contract'>Selected entry: <b>{status.contract}</b></div>}
-                    {status.reason && <small className='safety-mode-toggle__reason'>{status.reason.replaceAll('_', ' ')}</small>}
+                    {status.reason && <small className='safety-mode-toggle__reason'>{status.reason.replaceAll('_', ' ')}{status.reasonDetail ? ` · ${status.reasonDetail}` : ''}</small>}
                     {typeof status.score === 'number' && <small className='safety-mode-toggle__score'>Data suitability score: {status.score}/100</small>}
+                    {decisionHistory.length > 0 && (
+                        <div className='safety-mode-toggle__history'>
+                            <strong>Recent market decisions</strong>
+                            {decisionHistory.map((decision, index) => (
+                                <div className='safety-mode-toggle__history-row' key={`${decision.market}-${index}`}>
+                                    <b>{decision.market}</b>
+                                    <span>{decision.status}{typeof decision.score === 'number' ? ` · ${decision.score}/100` : ''}</span>
+                                    <small>{decision.reasonDetail || decision.reason?.replaceAll('_', ' ') || 'No decision reason reported'}</small>
+                                </div>
+                            ))}
+                        </div>
+                    )}
                 </section>
             )}
         </div>
