@@ -194,25 +194,85 @@ export default Engine =>
                 this.tradeOptions = { ...this.tradeOptions, symbol: nextSymbol };
             }
 
-            if (this.is_proposal_subscription_required && (changedMarket || !this.store.getState().proposalsReady)) {
-                // Rebuild proposals against the selected underlying symbol before any buy can proceed.
-                // If a previous request timed out for this same symbol, force a fresh reference/request.
-                if (!changedMarket && !this.store.getState().proposalsReady) this.trade_option = null;
-                this.makeProposals({ ...this.options, ...this.tradeOptions, symbol: nextSymbol });
-                const ready = await this.waitForSafetyProposals();
-                if (!ready) {
-                    this.emitSafetyStatus('WAITING', {
-                        market: candidate.displayName,
-                        reason: 'waiting_for_market_proposals',
-                    });
-                    return false;
-                }
-            }
             return true;
+        }
+
+        getSafetyRecoveryDigit(ticks) {
+            const counts = Array(10).fill(0);
+            (Array.isArray(ticks) ? ticks.slice(-100) : []).forEach(tick => {
+                const quote = String(tick?.quote ?? '');
+                const decimals = quote.split('.')[1];
+                const digit = Number((decimals || quote).slice(-1));
+                if (Number.isInteger(digit) && digit >= 0 && digit <= 9) counts[digit]++;
+            });
+            return counts.reduce((best, count, digit) => (count < counts[best] ? digit : best), 0);
+        }
+
+        async prepareSafetyContract(candidate, ticks) {
+            const recoveryDigit = this.getSafetyRecoveryDigit(ticks);
+            const contractChoices = [];
+            for (let barrier = 1; barrier <= 8; barrier++) {
+                contractChoices.push({ contractType: 'DIGITOVER', barrier });
+            }
+            for (let barrier = 8; barrier >= 1; barrier--) {
+                contractChoices.push({ contractType: 'DIGITUNDER', barrier });
+            }
+
+            // Use a fresh, market-specific proposal for each candidate so only a
+            // Deriv-accepted Over/Under contract can pass the Safety Mode gate.
+            this.is_proposal_subscription_required = true;
+            for (const choice of contractChoices) {
+                if (
+                    !getSafetyModeEnabled() ||
+                    this.isRiskManagementStopped() ||
+                    this.store.getState().scope !== BEFORE_PURCHASE
+                ) return null;
+
+                this.options = { ...this.options, symbol: candidate.symbol, contractTypes: [choice.contractType] };
+                this.tradeOptions = {
+                    ...this.tradeOptions,
+                    symbol: candidate.symbol,
+                    prediction: choice.barrier,
+                    barrierOffset: undefined,
+                    secondBarrierOffset: undefined,
+                    recoveryDigit,
+                };
+                this.trade_option = null;
+                this.makeProposals({
+                    ...this.options,
+                    ...this.tradeOptions,
+                    symbol: candidate.symbol,
+                    contractTypes: [choice.contractType],
+                });
+
+                const ready = await this.waitForSafetyProposals(4500);
+                if (!ready) continue;
+
+                const proposal = this.data.proposals.find(
+                    item =>
+                        item.contract_type === choice.contractType &&
+                        item.purchase_reference === this.getPurchaseReference()
+                );
+                if (!proposal || proposal.error) continue;
+
+                const selection = {
+                    symbol: candidate.symbol,
+                    market: candidate.displayName,
+                    contractType: choice.contractType,
+                    contractLabel: choice.contractType === 'DIGITOVER' ? 'Over' : 'Under',
+                    barrier: choice.barrier,
+                    recoveryDigit,
+                    score: candidate.score,
+                };
+                this.syncSafetyControls(selection);
+                return selection;
+            }
+            return null;
         }
 
         waitForSafetyEntry() {
             if (!getSafetyModeEnabled()) return Promise.resolve(true);
+            this.captureSafetyBaseline();
 
             return new Promise(resolve => {
                 let settled = false;
@@ -326,7 +386,7 @@ export default Engine =>
                         this.emitSafetyStatus('ANALYSING', {
                             market: bestMarket.displayName,
                             score: bestMarket.score,
-                            reason: 'verifying_selected_market_live_ticks',
+                            reason: 'checking_digit_contracts_and_recovery',
                         });
                         try {
                             const latestTicks = await this.getSafetyMarketSnapshot(bestMarket.symbol);
@@ -337,13 +397,18 @@ export default Engine =>
                                 market: bestMarket.displayName,
                             });
                             if (assessment.allowed && !this.isRiskManagementStopped()) {
-                                this.emitSafetyStatus('READY', {
-                                    market: bestMarket.displayName,
-                                    score: bestMarket.score,
-                                    reason: 'market_data_ready',
-                                });
-                                finish(true);
-                                return;
+                                const selection = await this.prepareSafetyContract(bestMarket, latestTicks);
+                                if (selection && !disabled && getSafetyModeEnabled()) {
+                                    this.emitSafetyStatus('READY', {
+                                        market: selection.market,
+                                        contract: selection.contractLabel + ' ' + selection.barrier,
+                                        recoveryDigit: selection.recoveryDigit,
+                                        score: selection.score,
+                                        reason: 'qualifying_digit_contract_ready',
+                                    });
+                                    finish(selection);
+                                    return;
+                                }
                             }
                         } catch (error) {
                             globalObserver.emit('Error', error);
