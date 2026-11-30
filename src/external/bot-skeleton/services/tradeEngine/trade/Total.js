@@ -116,7 +116,7 @@ export default Engine =>
                     risk_state.multiplier = 1;
                     risk_state.recoveryActive = false;
                     risk_state.consecutiveLosses = 0;
-                } else {
+                } else if (profit < 0) {
                     risk_state.consecutiveLosses = (risk_state.consecutiveLosses || 0) + 1;
                     if (this.riskManagement.martingale > 1) {
                         risk_state.multiplier *= this.riskManagement.martingale;
@@ -124,6 +124,9 @@ export default Engine =>
                     if (risk_state.recoveryDigit !== null) {
                         risk_state.recoveryActive = true;
                     }
+                } else {
+                    // A break-even contract is not a loss and breaks the losing streak.
+                    risk_state.consecutiveLosses = 0;
                 }
 
                 const reached_target =
