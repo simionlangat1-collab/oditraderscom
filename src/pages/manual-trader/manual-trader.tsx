@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
-import { WS_SERVERS, isProduction } from '@/components/shared/utils/config';
+import { WS_SERVERS } from '@/components/shared/utils/config';
 import { CONNECTION_STATUS, connectionStatus$ } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
 import { manualTradeService } from './services/manual-trade-service';
 import { TradeControls } from './components/trade-controls';
@@ -106,21 +106,12 @@ const ManualTrader = () => {
     const loadSymbols = useCallback(async () => {
         try {
             // Market discovery belongs to Manual Trader; do not depend on APIBase.
-            const publicUrls = Array.from(new Set([
-                isProduction() ? WS_SERVERS.PRODUCTION : WS_SERVERS.STAGING,
-                WS_SERVERS.PRODUCTION,
-            ].map(url => url.replace(/^https:/i, 'wss:'))));
-            let available: any[] = [];
-            let lastMarketError: Error | null = null;
-            for (const publicUrl of publicUrls) {
-                try {
-                    available = await fetchPublicActiveSymbols(publicUrl);
-                    if (available.length) break;
-                } catch (error: any) {
-                    lastMarketError = error instanceof Error ? error : new Error(String(error));
-                }
-            }
-            if (!available.length && lastMarketError) throw lastMarketError;
+            // Public market data is served by Deriv's production public feed.
+            // Do not select the staging host from app preview/hostname detection:
+            // that can leave the market list empty while the app's own account
+            // connection still reports Connected.
+            const publicUrl = WS_SERVERS.PRODUCTION.replace(/^https:/i, 'wss:');
+            const available = await fetchPublicActiveSymbols(publicUrl);
             const orderedMarkets = (available || [])
                 // Manual Trader is intentionally restricted to Volatility Indices.
                 // Do not load/display Forex, Crypto, Commodities, Boom/Crash, etc.
@@ -285,7 +276,10 @@ const ManualTrader = () => {
                 // Use the dedicated public market-data endpoint directly. Do not use
                 // getSocketURL(): that helper may return the authenticated OTP/API URL.
                 // Manual Trader must have its own market-data transport.
-                const wsUrl = (isProduction() ? WS_SERVERS.PRODUCTION : WS_SERVERS.STAGING).replace(/^https:/i, 'wss:');
+                // Keep the live subscription on the same production public feed
+                // used for market discovery. The staging host is not a reliable
+                // source for this deployed Manual Trader market-data stream.
+                const wsUrl = WS_SERVERS.PRODUCTION.replace(/^https:/i, 'wss:');
                 if (!active) return;
                 const connectingSocket = new WebSocket(wsUrl);
                 marketSocket = connectingSocket;
