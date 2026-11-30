@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
-import { CONNECTION_STATUS, connectionStatus$ } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
+
 import { manualTradeService } from './services/manual-trade-service';
 import { TradeControls } from './components/trade-controls';
 import { TradeHistory } from './components/trade-history';
@@ -47,6 +47,8 @@ const ManualTrader = () => {
     const recoveryStartedContracts = useRef(new Set<number>());
     const latestDigitTickRef = useRef<TDigitTick | null>(null);
     const lastLiveTickAtRef = useRef(0);
+    const loadingSymbolsRef = useRef(false);
+    const lastSocketRef = useRef<{ api: any; ready: boolean }>({ api: null, ready: false });
     const buyLock = useRef(false);
     const accountKey = String((api_base.account_info as any)?.loginid || 'guest');
     const historyStorageKey = `gtraders_manual_trader_history_${accountKey}`;
@@ -61,20 +63,21 @@ const ManualTrader = () => {
     const currency = String((api_base.account_info as any)?.currency || 'USD');
 
     const loadSymbols = useCallback(async () => {
+        if (loadingSymbolsRef.current) return;
+        loadingSymbolsRef.current = true;
         try {
-            // Match the stable GTraders pattern: use APIBase's shared Deriv
-            // connection for symbol discovery instead of opening a second socket.
-            if (!api_base.api || api_base.api.connection.readyState !== 1) {
-                throw new Error('Waiting for the shared Deriv connection to become ready.');
-            }
+            // The shared API can be created/replaced asynchronously. Only
+            // discover symbols once its current socket is actually open.
+            const currentApi = api_base.api;
+            if (!currentApi || currentApi.connection?.readyState !== 1) return;
+
             const available = api_base.has_active_symbols && api_base.active_symbols.length
                 ? api_base.active_symbols
                 : await api_base.getActiveSymbols();
 
             const orderedMarkets = (available || [])
-                // Manual Trader remains restricted to Volatility Indices.
                 .filter((item: any) =>
-                    /^Volatility\b/i.test(String(item.display_name || '')) &&
+                    /^Volatility\\b/i.test(String(item.display_name || '')) &&
                     item.exchange_is_open !== false &&
                     item.is_trading_suspended !== true
                 )
@@ -90,146 +93,50 @@ const ManualTrader = () => {
                 );
 
             if (!orderedMarkets.length) {
-                throw new Error(`The shared Deriv connection returned ${available?.length || 0} symbols, but none matched the tradable Volatility Index list.`);
+                throw new Error(`The Deriv connection returned ${available?.length || 0} symbols, but none matched the tradable Volatility Index list.`);
             }
 
             setSymbols(orderedMarkets);
             setSymbol(current => orderedMarkets.some(item => item.symbol === current) ? current : orderedMarkets[0].symbol);
             setTickError('');
         } catch (error: any) {
-            setSymbols([]);
-            setSymbol('');
-            setTickConnection('disconnected');
-            setTickError(error?.message || 'Unable to load Volatility markets from the shared Deriv connection.');
+            setTickError(error?.message || 'Unable to load Volatility markets from the Deriv connection.');
+        } finally {
+            loadingSymbolsRef.current = false;
         }
     }, []);
 
+    // Track the actual API object, not only the global status event. APIBase
+    // can replace its socket during reconnect; this polling detects that
+    // replacement and restarts this page's own tick subscription.
     useEffect(() => {
-        const refresh = () => setConnection(api_base.getConnectionStatus());
-        refresh();
-        const interval = window.setInterval(refresh, 1500);
-        void loadSymbols();
+        const syncConnection = () => {
+            const currentApi = api_base.api;
+            const ready = currentApi?.connection?.readyState === 1;
+            const previous = lastSocketRef.current;
+            setConnection(api_base.getConnectionStatus());
+            setSocketReady(ready);
+
+            if (ready && (!previous.ready || previous.api !== currentApi)) {
+                setSocketGeneration(generation => generation + 1);
+            }
+            lastSocketRef.current = { api: currentApi, ready };
+
+            if (ready && symbols.length === 0) {
+                void loadSymbols();
+            }
+        };
+
+        syncConnection();
+        const interval = window.setInterval(syncConnection, 500);
         return () => window.clearInterval(interval);
-    }, [loadSymbols]);
+    }, [loadSymbols, symbols.length]);
 
     useEffect(() => {
-        const updateSocketReady = (status: string) => {
-            const isOpen = status === CONNECTION_STATUS.OPENED;
-            setSocketReady(isOpen);
-            if (isOpen) setSocketGeneration(previous => previous + 1);
-        };
-        const statusSubscription = connectionStatus$.subscribe(updateSocketReady);
-        updateSocketReady(connectionStatus$.value);
-        if (api_base.api?.connection?.readyState === 1) setSocketReady(true);
-        return () => statusSubscription.unsubscribe();
-    }, []);
-
-    useEffect(() => {
-        if (connection === CONNECTION_STATUS.OPENED && symbols.length === 0) {
-            void loadSymbols();
-        }
-    }, [connection, symbols.length, loadSymbols]);
-
-    useEffect(() => {
-        if (!symbol || !socketReady || !api_base.api || api_base.api.connection.readyState !== 1) {
+        if (!socketReady) {
             setTickConnection(symbol ? 'connecting' : 'disconnected');
-            if (!symbol) setDigitTicks([]);
-            return undefined;
         }
-
-        // Follow GTraders' proven TicksService transport pattern: one shared
-        // APIBase socket, one ticks_history request with subscribe: 1, and
-        // live ticks received from that socket's onMessage observable.
-        let active = true;
-        const sharedApi = api_base.api as any;
-        let subscriptionId = '';
-        const precision = (api_base.pip_sizes as Record<string, number>)?.[symbol];
-        latestDigitTickRef.current = null;
-        lastLiveTickAtRef.current = Date.now();
-        setDigitTicks([]);
-        setTickError('');
-        setTickConnection('connecting');
-
-        const handleTick = (tick: any) => {
-            if (!active || tick?.symbol !== symbol) return;
-            const quote = Number(tick.quote);
-            const epoch = Number(tick.epoch);
-            if (!Number.isFinite(quote) || !Number.isFinite(epoch)) return;
-
-            const nextTick = { quote, epoch, digit: getLastDigit(tick.quote, precision) };
-            latestDigitTickRef.current = nextTick;
-            lastLiveTickAtRef.current = Date.now();
-            setTickConnection('connected');
-            setDigitTicks(previous => {
-                const last = previous[previous.length - 1];
-                if (last?.epoch === nextTick.epoch && last?.quote === nextTick.quote) return previous;
-                return [...previous, nextTick].slice(-TICK_WINDOW);
-            });
-        };
-
-        const messageSubscription = sharedApi.onMessage().subscribe(({ data }: { data: any }) => {
-            if (data?.msg_type === 'tick') handleTick(data.tick);
-        });
-
-        const startSubscription = async () => {
-            try {
-                const response = await sharedApi.send({
-                    ticks_history: symbol,
-                    end: 'latest',
-                    count: TICK_WINDOW,
-                    style: 'ticks',
-                    subscribe: 1,
-                });
-                if (!active) return;
-
-                if (response?.error) {
-                    throw new Error(response.error.message || response.error.code || 'Deriv rejected the tick request.');
-                }
-
-                const history = response?.history;
-                const prices: (number | string)[] = history?.prices || [];
-                const times: number[] = history?.times || [];
-                const historicalTicks = prices.map((price, index) => ({
-                    quote: Number(price),
-                    epoch: Number(times[index] || 0),
-                    digit: getLastDigit(price, precision),
-                })).filter(tick => Number.isFinite(tick.quote) && Number.isFinite(tick.epoch));
-
-                if (historicalTicks.length) {
-                    setDigitTicks(historicalTicks.slice(-TICK_WINDOW));
-                    latestDigitTickRef.current = historicalTicks[historicalTicks.length - 1];
-                }
-
-                subscriptionId = String(response?.subscription?.id || '');
-                if (!subscriptionId) {
-                    throw new Error('Deriv returned history but did not confirm a live tick subscription.');
-                }
-
-                if (response?.tick) handleTick(response.tick);
-                setTickError('');
-                setTickConnection('connected');
-                lastLiveTickAtRef.current = Date.now();
-            } catch (error: any) {
-                if (!active) return;
-                setTickError(error?.message || 'Unable to subscribe to live ticks through the shared Deriv connection.');
-                setTickConnection('disconnected');
-            }
-        };
-
-        void startSubscription();
-
-        return () => {
-            active = false;
-            messageSubscription?.unsubscribe?.();
-            if (subscriptionId && sharedApi?.connection?.readyState === 1) {
-                try {
-                    void sharedApi.send({ forget: subscriptionId });
-                } catch {
-                    // The shared API connection may already be reconnecting.
-                }
-            }
-        };
-    }, [symbol, socketReady, socketGeneration]);
+    }, [socketReady, symbol]);
 
     useEffect(() => {
         let active = true;
