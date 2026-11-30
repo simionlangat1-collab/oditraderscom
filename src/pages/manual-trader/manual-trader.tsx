@@ -148,6 +148,8 @@ const ManualTrader = () => {
 
         let active = true;
         let subscriptionId = '';
+        let retryTimer: number | null = null;
+        let subscriptionInFlight = false;
         const precision = (api_base.pip_sizes as Record<string, number>)?.[symbol];
         latestDigitTickRef.current = null;
         lastLiveTickAtRef.current = Date.now();
@@ -178,6 +180,8 @@ const ManualTrader = () => {
         });
 
         const startSubscription = async () => {
+            if (!active || subscriptionInFlight || api_base.api !== sharedApi || sharedApi.connection?.readyState !== 1) return;
+            subscriptionInFlight = true;
             try {
                 const response = await sharedApi.send({
                     ticks_history: symbol,
@@ -218,13 +222,33 @@ const ManualTrader = () => {
                 if (!active) return;
                 setTickError(error?.message || 'Unable to subscribe to live ticks through the shared Deriv connection.');
                 setTickConnection('disconnected');
+                retryTimer = window.setTimeout(() => {
+                    void startSubscription();
+                }, 2000);
+            } finally {
+                subscriptionInFlight = false;
             }
         };
 
         void startSubscription();
+        const watchdog = window.setInterval(() => {
+            if (!active || subscriptionInFlight || Date.now() - lastLiveTickAtRef.current < 15000) return;
+            if (subscriptionId && sharedApi.connection?.readyState === 1) {
+                try {
+                    void sharedApi.send({ forget: subscriptionId });
+                } catch {
+                    // A reconnect will be detected by the API-object watcher.
+                }
+            }
+            subscriptionId = '';
+            lastLiveTickAtRef.current = Date.now();
+            void startSubscription();
+        }, 5000);
 
         return () => {
             active = false;
+            window.clearInterval(watchdog);
+            if (retryTimer !== null) window.clearTimeout(retryTimer);
             messageSubscription?.unsubscribe?.();
             if (subscriptionId && sharedApi?.connection?.readyState === 1) {
                 try {
