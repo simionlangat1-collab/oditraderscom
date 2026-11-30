@@ -326,10 +326,20 @@ export default Engine =>
 
         async prepareSafetyContract(candidate, ticks) {
             const digitCounts = Array(10).fill(0);
+            const symbolMetadata = Array.isArray(api_base.active_symbols)
+                ? api_base.active_symbols.find(
+                      item => item?.symbol === candidate.symbol || item?.underlying_symbol === candidate.symbol
+                  )
+                : null;
+            const pip = Number(symbolMetadata?.pip);
+            const pipSize = Number.isFinite(pip) && pip > 0 && pip < 1
+                ? Math.max(0, Math.round(-Math.log10(pip)))
+                : 2;
             const allRecentDigits = (Array.isArray(ticks) ? ticks.slice(-100) : []).map(tick => {
-                const quote = String(tick?.quote ?? '');
-                const decimals = quote.split('.')[1];
-                const digit = Number((decimals || quote).slice(-1));
+                const quote = Number(tick?.quote);
+                if (!Number.isFinite(quote)) return null;
+                const formattedQuote = quote.toFixed(pipSize);
+                const digit = Number(formattedQuote.slice(-1));
                 return Number.isInteger(digit) && digit >= 0 && digit <= 9 ? digit : null;
             }).filter(digit => digit !== null);
             const recentDigits = allRecentDigits.filter(digit => digit >= 1 && digit <= 8);
