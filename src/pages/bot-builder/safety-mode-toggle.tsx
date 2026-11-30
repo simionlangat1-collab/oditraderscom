@@ -39,7 +39,7 @@ const SafetyModeToggle = () => {
                 <span className='safety-mode-toggle__icon' aria-hidden='true'>盾</span>
                 <span className='safety-mode-toggle__copy'>
                     <strong>SAFETY MODE</strong>
-                    <small>{enabled ? 'ON · protection enabled' : 'OFF · standard trading'}</small>
+                    <small>{enabled ? 'ON · safety mode selected' : 'OFF · standard trading'}</small>
                 </span>
                 <span className='safety-mode-toggle__track' aria-hidden='true'>
                     <span className='safety-mode-toggle__thumb' />
