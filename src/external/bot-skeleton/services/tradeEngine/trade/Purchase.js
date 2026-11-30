@@ -4,6 +4,7 @@ import { observer as globalObserver } from '../../../utils/observer';
 import { contractStatus, info, log } from '../utils/broadcast';
 import { doUntilDone, getUUID, recoverFromError, tradeOptionToBuy } from '../utils/helpers';
 import { assessSafetyEntry, getSafetyModeEnabled } from '../../../../../utils/safety-mode';
+import { getVolatilityMarketCandidates, rankVolatilityMarkets } from '../../../../../utils/safety-market-hunter';
 import { purchaseSuccessful } from './state/actions';
 import { BEFORE_PURCHASE } from './state/constants';
 
@@ -40,20 +41,94 @@ export default Engine =>
             });
         }
 
-        waitForSafetyEntry() {
-            const getTicks = () => this.$scope?.ticksService?.ticks?.get(this.symbol) || [];
-            const initialTicks = getTicks();
-            const initialAssessment = assessSafetyEntry(initialTicks);
-            globalObserver.emit('bot.safety_mode.decision', initialAssessment);
-
-            if (initialAssessment.allowed) {
-                return Promise.resolve(true);
+        emitSafetyStatus(status, details = {}) {
+            const payload = { status, symbol: this.symbol, ...details };
+            globalObserver.emit('bot.safety_mode.status', payload);
+            if (typeof window !== 'undefined' && typeof window.CustomEvent === 'function') {
+                window.dispatchEvent(new window.CustomEvent('odt-safety-mode-status', { detail: payload }));
             }
+        }
+
+        async scanSafetyMarkets() {
+            const candidates = getVolatilityMarketCandidates(api_base.active_symbols);
+            if (!candidates.length) return [];
+
+            const histories = {};
+            let nextIndex = 0;
+            const worker = async () => {
+                while (nextIndex < candidates.length) {
+                    const candidate = candidates[nextIndex++];
+                    try {
+                        histories[candidate.symbol] = await this.getSafetyMarketSnapshot(candidate.symbol);
+                    } catch (error) {
+                        histories[candidate.symbol] = [];
+                    }
+                }
+            };
+
+            // Keep WebSocket history requests bounded to avoid flooding the trading connection.
+            await Promise.all(Array.from({ length: Math.min(4, candidates.length) }, () => worker()));
+            return rankVolatilityMarkets(candidates, histories);
+        }
+
+        waitForSafetyProposals() {
+            if (!this.is_proposal_subscription_required) return Promise.resolve(true);
+            if (this.store.getState().proposalsReady) return Promise.resolve(true);
+
+            return new Promise(resolve => {
+                let completed = false;
+                const finish = ready => {
+                    if (completed) return;
+                    completed = true;
+                    clearTimeout(timeout);
+                    unsubscribe();
+                    resolve(ready);
+                };
+                const unsubscribe = this.store.subscribe(() => {
+                    if (this.store.getState().proposalsReady) finish(true);
+                    if (this.store.getState().scope !== BEFORE_PURCHASE) finish(false);
+                });
+                const timeout = setTimeout(() => finish(false), 12000);
+            });
+        }
+
+        async switchSafetyMarket(candidate) {
+            if (!candidate || candidate.symbol === this.symbol) return true;
+            if (this.store.getState().scope !== BEFORE_PURCHASE || this.contractId) return false;
+
+            this.emitSafetyStatus('SWITCHING', {
+                market: candidate.displayName,
+                reason: 'switching_to_best_qualified_market',
+                score: candidate.score,
+            });
+
+            const nextSymbol = candidate.symbol;
+            this.options = { ...this.options, symbol: nextSymbol };
+            this.tradeOptions = { ...this.tradeOptions, symbol: nextSymbol };
+            await this.watchTicks(nextSymbol);
+
+            if (this.is_proposal_subscription_required) {
+                // Rebuild proposals against the new underlying symbol before any buy can proceed.
+                this.makeProposals({ ...this.options, ...this.tradeOptions, symbol: nextSymbol });
+                const ready = await this.waitForSafetyProposals();
+                if (!ready) {
+                    this.emitSafetyStatus('WAITING', {
+                        market: candidate.displayName,
+                        reason: 'waiting_for_market_proposals',
+                    });
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        waitForSafetyEntry() {
+            if (!getSafetyModeEnabled()) return Promise.resolve(true);
 
             return new Promise(resolve => {
                 let settled = false;
-                let lastEvaluatedEpoch =
-                    initialTicks.length > 0 ? Number(initialTicks[initialTicks.length - 1].epoch) : null;
+                let cancelled = false;
+                let disabled = false;
                 let unsubscribeStore = () => {};
 
                 const finish = allowed => {
@@ -67,45 +142,123 @@ export default Engine =>
                     resolve(allowed);
                 };
 
-                const evaluate = () => {
-                    if (this.$scope?.stopped) {
-                        finish(false);
-                        return;
-                    }
-
-                    if (!getSafetyModeEnabled()) {
-                        finish(true);
-                        return;
-                    }
-
-                    const ticks = getTicks();
-                    const latestTick = ticks.length > 0 ? ticks[ticks.length - 1] : null;
-                    const latestEpoch = latestTick ? Number(latestTick.epoch) : null;
-
-                    if (latestEpoch === lastEvaluatedEpoch) return;
-                    lastEvaluatedEpoch = latestEpoch;
-
-                    const assessment = assessSafetyEntry(ticks);
-                    globalObserver.emit('bot.safety_mode.decision', assessment);
-                    if (assessment.allowed) finish(true);
+                const onStop = () => {
+                    cancelled = true;
+                    finish(false);
                 };
-
                 const onModeChange = event => {
                     if (event?.detail?.enabled === false || !getSafetyModeEnabled()) {
+                        disabled = true;
                         finish(true);
-                    } else {
-                        evaluate();
                     }
                 };
 
-                const onStop = () => finish(false);
+                const waitBeforeRescan = () =>
+                    new Promise(waitResolve => {
+                        const timeout = setTimeout(() => {
+                            unsubscribeStore();
+                            waitResolve();
+                        }, 2500);
+                        const unsubscribe = this.store.subscribe(() => {
+                            if (cancelled || this.store.getState().scope !== BEFORE_PURCHASE) {
+                                clearTimeout(timeout);
+                                unsubscribe();
+                                waitResolve();
+                            }
+                        });
+                        unsubscribeStore = () => {
+                            clearTimeout(timeout);
+                            unsubscribe();
+                        };
+                    });
+
+                const runHunter = async () => {
+                    while (!settled && !cancelled && !disabled && getSafetyModeEnabled()) {
+                        if (this.isRiskManagementStopped() || this.store.getState().scope !== BEFORE_PURCHASE) {
+                            finish(false);
+                            return;
+                        }
+
+                        this.emitSafetyStatus('SEARCHING', { reason: 'scanning_all_volatility_markets' });
+                        let rankedMarkets = [];
+                        try {
+                            rankedMarkets = await this.scanSafetyMarkets();
+                        } catch (error) {
+                            globalObserver.emit('Error', error);
+                        }
+
+                        if (settled || cancelled || disabled) return;
+
+                        const bestMarket = rankedMarkets.find(market => market.allowed);
+                        if (!bestMarket) {
+                            const bestRejected = rankedMarkets[0];
+                            this.emitSafetyStatus(bestRejected ? 'REJECTED' : 'WAITING', {
+                                market: bestRejected?.displayName || '',
+                                score: bestRejected?.score ?? 0,
+                                reason: bestRejected?.reason || 'no_eligible_volatility_markets',
+                            });
+                            await waitBeforeRescan();
+                            continue;
+                        }
+
+                        const switched = await this.switchSafetyMarket(bestMarket);
+                        if (!switched) {
+                            if (this.store.getState().scope !== BEFORE_PURCHASE) {
+                                finish(false);
+                                return;
+                            }
+                            await waitBeforeRescan();
+                            continue;
+                        }
+
+                        this.emitSafetyStatus('ANALYSING', {
+                            market: bestMarket.displayName,
+                            score: bestMarket.score,
+                            reason: 'verifying_selected_market_live_ticks',
+                        });
+                        try {
+                            const latestTicks = await this.getSafetyMarketSnapshot(bestMarket.symbol);
+                            const assessment = assessSafetyEntry(latestTicks);
+                            globalObserver.emit('bot.safety_mode.decision', {
+                                ...assessment,
+                                symbol: bestMarket.symbol,
+                                market: bestMarket.displayName,
+                            });
+                            if (assessment.allowed && !this.isRiskManagementStopped()) {
+                                this.emitSafetyStatus('READY', {
+                                    market: bestMarket.displayName,
+                                    score: bestMarket.score,
+                                    reason: 'market_data_ready',
+                                });
+                                finish(true);
+                                return;
+                            }
+                        } catch (error) {
+                            globalObserver.emit('Error', error);
+                        }
+
+                        this.emitSafetyStatus('WAITING', {
+                            market: bestMarket.displayName,
+                            reason: 'selected_market_needs_fresh_ticks',
+                        });
+                        await waitBeforeRescan();
+                    }
+
+                    if (disabled) finish(true);
+                    else finish(false);
+                };
 
                 globalObserver.register('bot.stop', onStop);
                 if (typeof window !== 'undefined') {
                     window.addEventListener('odt-safety-mode-change', onModeChange);
                 }
-                unsubscribeStore = this.store.subscribe(evaluate);
-                evaluate();
+                unsubscribeStore = this.store.subscribe(() => {
+                    if (this.store.getState().scope !== BEFORE_PURCHASE) finish(false);
+                });
+                runHunter().catch(error => {
+                    globalObserver.emit('Error', error);
+                    finish(false);
+                });
             });
         }
 
