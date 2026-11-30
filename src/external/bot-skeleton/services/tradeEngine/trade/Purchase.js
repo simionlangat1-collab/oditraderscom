@@ -97,7 +97,8 @@ export default Engine =>
             if (this.store.getState().scope !== BEFORE_PURCHASE || this.contractId) return false;
 
             const nextSymbol = candidate.symbol;
-            if (nextSymbol !== this.symbol) {
+            const changedMarket = nextSymbol !== this.symbol;
+            if (changedMarket) {
                 this.emitSafetyStatus('SWITCHING', {
                     market: candidate.displayName,
                     reason: 'switching_to_best_qualified_market',
@@ -110,7 +111,7 @@ export default Engine =>
                 this.tradeOptions = { ...this.tradeOptions, symbol: nextSymbol };
             }
 
-            if (this.is_proposal_subscription_required && !this.store.getState().proposalsReady) {
+            if (this.is_proposal_subscription_required && (changedMarket || !this.store.getState().proposalsReady)) {
                 // Rebuild proposals against the selected underlying symbol before any buy can proceed.
                 this.makeProposals({ ...this.options, ...this.tradeOptions, symbol: nextSymbol });
                 const ready = await this.waitForSafetyProposals();
