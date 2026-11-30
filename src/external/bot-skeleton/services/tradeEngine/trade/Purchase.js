@@ -104,6 +104,7 @@ export default Engine =>
             this.tradeOptions = { ...baseline.tradeOptions, symbol: originalSymbol || baseline.tradeOptions.symbol };
             this.is_proposal_subscription_required = baseline.proposalSubscriptionRequired;
             this.safetyRecoveryDigit = baseline.safetyRecoveryDigit ?? null;
+            this.safetySelection = null;
             if (this.riskManagementState) this.riskManagementState.recoveryDigit = baseline.riskRecoveryDigit ?? null;
             this.trade_option = null;
 
@@ -266,18 +267,25 @@ export default Engine =>
             const histories = {};
             let nextIndex = 0;
             const worker = async () => {
-                while (nextIndex < candidates.length) {
+                while (nextIndex < candidates.length && getSafetyModeEnabled()) {
                     const candidate = candidates[nextIndex++];
                     try {
-                        histories[candidate.symbol] = await this.getSafetyMarketSnapshot(candidate.symbol);
+                        // Cancel the scan on mode-off and keep socket pressure low.
+                        const result = await Promise.race([
+                            this.getSafetyMarketSnapshot(candidate.symbol),
+                            this.safetyDisabledPromise?.then(() => ({ safetyDisabled: true })) ||
+                                new Promise(() => {}),
+                        ]);
+                        if (result?.safetyDisabled || !getSafetyModeEnabled()) return;
+                        histories[candidate.symbol] = result;
                     } catch (error) {
                         histories[candidate.symbol] = [];
                     }
                 }
             };
 
-            // Keep WebSocket history requests bounded to avoid flooding the trading connection.
-            await Promise.all(Array.from({ length: Math.min(6, candidates.length) }, () => worker()));
+            await Promise.all(Array.from({ length: Math.min(2, candidates.length) }, () => worker()));
+            if (!getSafetyModeEnabled()) return [];
             return rankVolatilityMarkets(candidates, histories);
         }
 
@@ -490,6 +498,7 @@ export default Engine =>
                     score: candidate.score,
                     hitRate: hitRate(item.choice),
                 };
+                this.safetySelection = selection;
                 this.syncSafetyControls(selection);
                 return selection;
             }
@@ -535,12 +544,8 @@ export default Engine =>
                         disabled = true;
                         resolveSafetyDisabled?.({ safetyDisabled: true });
                         wakeRescan?.();
-                        if (!switchInProgress) {
-                            this.restoreSafetyBaseline().then(restored => finish(restored !== false)).catch(error => {
-                                globalObserver.emit('Error', error);
-                                finish(false);
-                            });
-                        }
+                        // The hunter performs one orderly restore after its in-flight
+                        // scan or market switch has unwound; do not race two restorations.
                     }
                 };
 
@@ -580,11 +585,22 @@ export default Engine =>
                             globalObserver.emit('Error', error);
                         }
 
-                        if (settled || cancelled || disabled) return;
+                        if (settled || cancelled) return;
+                        if (disabled || !getSafetyModeEnabled()) {
+                            const restored = await this.restoreSafetyBaseline();
+                            finish(restored !== false);
+                            return;
+                        }
 
                         const eligibleMarkets = rankedMarkets.filter(market => market.allowed);
                         if (!eligibleMarkets.length) {
                             const bestRejected = rankedMarkets[0];
+                            if (bestRejected) await this.switchSafetyMarket(bestRejected);
+                            if (disabled || !getSafetyModeEnabled()) {
+                                const restored = await this.restoreSafetyBaseline();
+                                finish(restored !== false);
+                                return;
+                            }
                             this.emitSafetyStatus(bestRejected ? 'REJECTED' : 'WAITING', {
                                 market: bestRejected?.displayName || '',
                                 score: bestRejected?.score ?? 0,
@@ -699,6 +715,15 @@ export default Engine =>
 
                 delayIndex = 0;
                 log(LogTypes.PURCHASE, { transaction_id: buy.transaction_id });
+                if (getSafetyModeEnabled() && this.safetySelection) {
+                    this.emitSafetyStatus('TRADE_OPEN', {
+                        market: this.safetySelection.market,
+                        contract: this.safetySelection.contractLabel + ' ' + this.safetySelection.barrier,
+                        barrier: this.safetySelection.barrier,
+                        score: this.safetySelection.score,
+                        reason: 'safety_trade_purchased',
+                    });
+                }
                 info({
                     accountID: this.accountInfo.loginid,
                     totalRuns: this.updateAndReturnTotalRuns(),
