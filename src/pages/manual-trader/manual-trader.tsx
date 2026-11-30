@@ -24,6 +24,48 @@ const getLastDigit = (quote: number | string, precision?: number) => {
     return Number((decimals || quoteText).slice(-1));
 };
 
+const fetchPublicActiveSymbols = (url: string): Promise<any[]> => new Promise((resolve, reject) => {
+    let socket: WebSocket;
+    let settled = false;
+    const timeout = window.setTimeout(() => finish(new Error('Public market list request timed out.')), 12000);
+    const finish = (error?: Error, symbols: any[] = []) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timeout);
+        try { socket?.close(); } catch { /* already closed */ }
+        if (error) reject(error);
+        else resolve(symbols);
+    };
+
+    try {
+        socket = new WebSocket(url);
+        socket.addEventListener('open', () => {
+            try {
+                socket.send(JSON.stringify({ active_symbols: 'brief', req_id: 1 }));
+            } catch (error: any) {
+                finish(new Error(error?.message || 'Unable to request the public market list.'));
+            }
+        });
+        socket.addEventListener('message', event => {
+            let data: any;
+            try { data = JSON.parse(String(event.data)); } catch { return; }
+            if (data?.error) {
+                finish(new Error(data.error.message || 'Deriv rejected the public market-list request.'));
+                return;
+            }
+            if (data?.msg_type === 'active_symbols' && Array.isArray(data.active_symbols)) {
+                finish(undefined, data.active_symbols);
+            }
+        });
+        socket.addEventListener('error', () => finish(new Error('Could not connect to Deriv public market data.')));
+        socket.addEventListener('close', () => {
+            if (!settled) finish(new Error('Deriv closed the public market-list connection.'));
+        });
+    } catch (error: any) {
+        finish(new Error(error?.message || 'Could not open the public market-list connection.'));
+    }
+});
+
 const ManualTrader = () => {
     const [symbols, setSymbols] = useState<ManualMarketSymbol[]>([]);
     const [symbol, setSymbol] = useState('');
@@ -63,17 +105,20 @@ const ManualTrader = () => {
 
     const loadSymbols = useCallback(async () => {
         try {
-            if (!api_base.api) return;
-            const available = api_base.active_symbols.length ? api_base.active_symbols : await api_base.getActiveSymbols();
+            // Market discovery belongs to Manual Trader; do not depend on APIBase.
+            const publicUrl = (isProduction() ? WS_SERVERS.PRODUCTION : WS_SERVERS.STAGING)
+                .replace(/^https:/i, 'wss:');
+            const available = api_base.active_symbols?.length
+                ? api_base.active_symbols
+                : await fetchPublicActiveSymbols(publicUrl);
             const orderedMarkets = (available || [])
                 // Manual Trader is intentionally restricted to Volatility Indices.
                 // Do not load/display Forex, Crypto, Commodities, Boom/Crash, etc.
                 .filter(
                     (item: any) =>
-                        item.market === 'synthetic_index' &&
                         /^Volatility\b/i.test(String(item.display_name || '')) &&
-                        item.exchange_is_open &&
-                        !item.is_trading_suspended
+                        item.exchange_is_open !== false &&
+                        item.is_trading_suspended !== true
                 )
                 .map((item: any) => ({
                     symbol: item.symbol,
@@ -217,8 +262,7 @@ const ManualTrader = () => {
             if (!active || reconnectTimer !== null) return;
             reconnectTimer = window.setTimeout(() => {
                 reconnectTimer = null;
-                void connectMarketFeed();
-            }, 1000);
+                void connectMarketFeed();            }, 1000);
         };
 
         const connectMarketFeed = async () => {
@@ -437,8 +481,7 @@ const ManualTrader = () => {
         buyLock.current = true;
         setBuyingSide(side);
         setTradeError('');
-        const amount = Number(stake);
-        let tradeStage: 'proposal' | 'purchase' | 'monitoring' = 'proposal';
+        const amount = Number(stake);        let tradeStage: 'proposal' | 'purchase' | 'monitoring' = 'proposal';
 
         try {
             if (!api_base.api || !api_base.is_authorized) {
@@ -657,8 +700,7 @@ const ManualTrader = () => {
                 error?.message ||
                 error?.data?.message ||
                 (error?.code ? `${error.code}: ${error?.message || 'Request rejected'}` : '');
-            const fallback = 'Deriv returned an unexpected response. Please try again.';
-            setTradeError(`${tradeStage === 'proposal' ? 'Quote request' : tradeStage === 'purchase' ? 'Purchase request' : 'Contract monitoring'} failed: ${apiMessage || fallback}`);
+            const fallback = 'Deriv returned an unexpected response. Please try again.';            setTradeError(`${tradeStage === 'proposal' ? 'Quote request' : tradeStage === 'purchase' ? 'Purchase request' : 'Contract monitoring'} failed: ${apiMessage || fallback}`);
         } finally {
             buyLock.current = false;
             setBuyingSide(null);
