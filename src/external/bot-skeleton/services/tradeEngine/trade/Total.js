@@ -4,6 +4,7 @@ import { LogTypes } from '../../../constants/messages';
 import { createError } from '../../../utils/error';
 import { observer as globalObserver } from '../../../utils/observer';
 import { info, log } from '../utils/broadcast';
+import { getSafetyModeEnabled } from '../../../../../utils/safety-mode';
 
 const skeleton = {
     totalProfit: 0,
@@ -22,6 +23,7 @@ export default Engine =>
             super();
             this.sessionRuns = 0;
             this.sessionProfit = 0;
+            this.safetyRecoveryDigit = null;
             this.riskManagement = { targetProfit: 0, stopLoss: 0, martingale: 0 };
             this.riskManagementState = {
                 initialStake: null,
@@ -48,6 +50,7 @@ export default Engine =>
             };
             this.sessionRuns = 0;
             this.sessionProfit = 0;
+            this.safetyRecoveryDigit = null;
             this.riskManagementState = {
                 initialStake: null,
                 multiplier: 1,
@@ -69,7 +72,11 @@ export default Engine =>
             if (!Number.isFinite(amount) || amount <= 0) return tradeOptions;
             if (state.initialStake === null) state.initialStake = amount;
 
-            const recoveryDigit = Number(tradeOptions.recoveryDigit);
+            const configuredRecoveryDigit =
+                getSafetyModeEnabled() && this.safetyRecoveryDigit !== null && this.safetyRecoveryDigit !== undefined
+                    ? this.safetyRecoveryDigit
+                    : tradeOptions.recoveryDigit;
+            const recoveryDigit = Number(configuredRecoveryDigit);
             state.recoveryDigit =
                 Number.isInteger(recoveryDigit) && recoveryDigit >= 0 && recoveryDigit <= 9
                     ? recoveryDigit
