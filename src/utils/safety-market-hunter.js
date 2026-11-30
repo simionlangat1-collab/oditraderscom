@@ -25,6 +25,10 @@ export const getVolatilityMarketCandidates = activeSymbols => {
             return {
                 symbol: item.underlying_symbol || item.symbol,
                 displayName,
+                market: item.market,
+                marketDisplayName: item.market_display_name || item.market,
+                submarket: item.submarket,
+                submarketDisplayName: item.submarket_display_name || item.submarket,
                 family: /\(\s*1s\s*\)/i.test(displayName) ? '1-second' : 'standard',
             };
         });
