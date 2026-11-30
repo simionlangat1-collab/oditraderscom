@@ -106,9 +106,21 @@ const ManualTrader = () => {
     const loadSymbols = useCallback(async () => {
         try {
             // Market discovery belongs to Manual Trader; do not depend on APIBase.
-            const publicUrl = (isProduction() ? WS_SERVERS.PRODUCTION : WS_SERVERS.STAGING)
-                .replace(/^https:/i, 'wss:');
-            const available = await fetchPublicActiveSymbols(publicUrl);
+            const publicUrls = Array.from(new Set([
+                isProduction() ? WS_SERVERS.PRODUCTION : WS_SERVERS.STAGING,
+                WS_SERVERS.PRODUCTION,
+            ].map(url => url.replace(/^https:/i, 'wss:'))));
+            let available: any[] = [];
+            let lastMarketError: Error | null = null;
+            for (const publicUrl of publicUrls) {
+                try {
+                    available = await fetchPublicActiveSymbols(publicUrl);
+                    if (available.length) break;
+                } catch (error: any) {
+                    lastMarketError = error instanceof Error ? error : new Error(String(error));
+                }
+            }
+            if (!available.length && lastMarketError) throw lastMarketError;
             const orderedMarkets = (available || [])
                 // Manual Trader is intentionally restricted to Volatility Indices.
                 // Do not load/display Forex, Crypto, Commodities, Boom/Crash, etc.
