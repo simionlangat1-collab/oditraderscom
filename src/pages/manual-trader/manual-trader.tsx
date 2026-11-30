@@ -139,6 +139,104 @@ const ManualTrader = () => {
     }, [socketReady, symbol]);
 
     useEffect(() => {
+        const sharedApi = api_base.api as any;
+        if (!symbol || !socketReady || !sharedApi || sharedApi.connection?.readyState !== 1) {
+            setTickConnection(symbol ? 'connecting' : 'disconnected');
+            if (!symbol) setDigitTicks([]);
+            return undefined;
+        }
+
+        let active = true;
+        let subscriptionId = '';
+        const precision = (api_base.pip_sizes as Record<string, number>)?.[symbol];
+        latestDigitTickRef.current = null;
+        lastLiveTickAtRef.current = Date.now();
+        setDigitTicks([]);
+        setTickError('');
+        setTickConnection('connecting');
+
+        const handleTick = (tick: any) => {
+            if (!active || tick?.symbol !== symbol) return;
+            const quote = Number(tick.quote);
+            const epoch = Number(tick.epoch);
+            if (!Number.isFinite(quote) || !Number.isFinite(epoch)) return;
+
+            const nextTick = { quote, epoch, digit: getLastDigit(tick.quote, precision) };
+            latestDigitTickRef.current = nextTick;
+            lastLiveTickAtRef.current = Date.now();
+            setTickConnection('connected');
+            setTickError('');
+            setDigitTicks(previous => {
+                const last = previous[previous.length - 1];
+                if (last?.epoch === nextTick.epoch && last?.quote === nextTick.quote) return previous;
+                return [...previous, nextTick].slice(-TICK_WINDOW);
+            });
+        };
+
+        const messageSubscription = sharedApi.onMessage().subscribe(({ data }: { data: any }) => {
+            if (data?.msg_type === 'tick') handleTick(data.tick);
+        });
+
+        const startSubscription = async () => {
+            try {
+                const response = await sharedApi.send({
+                    ticks_history: symbol,
+                    adjust_start_time: 1,
+                    count: TICK_WINDOW,
+                    end: 'latest',
+                    style: 'ticks',
+                    subscribe: 1,
+                });
+                if (!active) return;
+                if (response?.error) {
+                    throw new Error(response.error.message || response.error.code || 'Deriv rejected the tick request.');
+                }
+
+                const history = response?.history;
+                const prices: (number | string)[] = history?.prices || [];
+                const times: number[] = history?.times || [];
+                const historicalTicks = prices.map((price, index) => ({
+                    quote: Number(price),
+                    epoch: Number(times[index] || 0),
+                    digit: getLastDigit(price, precision),
+                })).filter(tick => Number.isFinite(tick.quote) && Number.isFinite(tick.epoch));
+
+                if (historicalTicks.length) {
+                    setDigitTicks(historicalTicks.slice(-TICK_WINDOW));
+                    latestDigitTickRef.current = historicalTicks[historicalTicks.length - 1];
+                }
+
+                subscriptionId = String(response?.subscription?.id || '');
+                if (!subscriptionId) {
+                    throw new Error('Deriv returned history but did not confirm a live tick subscription.');
+                }
+                if (response?.tick) handleTick(response.tick);
+                setTickError('');
+                setTickConnection('connected');
+                lastLiveTickAtRef.current = Date.now();
+            } catch (error: any) {
+                if (!active) return;
+                setTickError(error?.message || 'Unable to subscribe to live ticks through the shared Deriv connection.');
+                setTickConnection('disconnected');
+            }
+        };
+
+        void startSubscription();
+
+        return () => {
+            active = false;
+            messageSubscription?.unsubscribe?.();
+            if (subscriptionId && sharedApi?.connection?.readyState === 1) {
+                try {
+                    void sharedApi.send({ forget: subscriptionId });
+                } catch {
+                    // The shared API may already be reconnecting.
+                }
+            }
+        };
+    }, [symbol, socketReady, socketGeneration]);
+
+    useEffect(() => {
         let active = true;
         const amount = Number(stake);
         if (!socketReady || !api_base.api || !api_base.is_authorized || !symbol || !Number.isFinite(amount) || amount <= 0) {
