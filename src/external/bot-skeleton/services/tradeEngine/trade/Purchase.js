@@ -135,22 +135,24 @@ export default Engine =>
                     : null;
                 const marketCategoryField = marketBlock?.getField('MARKET_LIST');
                 const submarketField = marketBlock?.getField('SUBMARKET_LIST');
-                if (marketCategoryField && (selection.marketCode || selection.marketOptions)) {
+                const marketCode = selection.marketCode || selectedSymbol?.market;
+                const submarketCode = selection.submarketCode || selectedSymbol?.submarket;
+                if (marketCategoryField && (marketCode || selection.marketOptions)) {
                     marketCategoryField.updateOptions(
                         selection.marketOptions || [[
-                            selectedSymbol?.market_display_name || selection.marketDisplayName || selection.marketCode,
-                            selection.marketCode,
+                            selectedSymbol?.market_display_name || selection.marketDisplayName || marketCode,
+                            marketCode,
                         ]],
-                        { default_value: selection.marketCode }
+                        { default_value: marketCode }
                     );
                 }
-                if (submarketField && (selection.submarketCode || selection.submarketOptions)) {
+                if (submarketField && (submarketCode || selection.submarketOptions)) {
                     submarketField.updateOptions(
                         selection.submarketOptions || [[
-                            selectedSymbol?.submarket_display_name || selection.submarketDisplayName || selection.submarketCode,
-                            selection.submarketCode,
+                            selectedSymbol?.submarket_display_name || selection.submarketDisplayName || submarketCode,
+                            submarketCode,
                         ]],
-                        { default_value: selection.submarketCode }
+                        { default_value: submarketCode }
                     );
                 }
 
