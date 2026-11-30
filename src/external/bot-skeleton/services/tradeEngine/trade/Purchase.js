@@ -23,22 +23,105 @@ export default Engine =>
                 return Promise.resolve();
             }
 
-            // Safety Mode OFF follows the existing purchase path without additional work.
+            // OFF restores the configuration captured before Safety Mode took control.
             if (!getSafetyModeEnabled()) {
-                return this.executePurchase(contract_type);
+                return this.restoreSafetyBaseline().then(() => this.executePurchase(contract_type));
             }
 
-            return this.waitForSafetyEntry().then(allowed => {
+            return this.waitForSafetyEntry().then(selection => {
                 if (
-                    !allowed ||
+                    !selection ||
                     this.isRiskManagementStopped() ||
                     this.store.getState().scope !== BEFORE_PURCHASE
                 ) {
                     return Promise.resolve();
                 }
 
-                return this.executePurchase(contract_type);
+                // A boolean true means the user switched Safety Mode off before selection.
+                const selectedContract = selection === true ? contract_type : selection.contractType;
+                return this.executePurchase(selectedContract);
             });
+        }
+
+        captureSafetyBaseline() {
+            if (this.safetyNormalConfiguration) return;
+            this.safetyNormalConfiguration = {
+                options: { ...this.options },
+                tradeOptions: { ...this.tradeOptions },
+                symbol: this.symbol || this.options?.symbol,
+                proposalSubscriptionRequired: Boolean(this.is_proposal_subscription_required),
+            };
+        }
+
+        async restoreSafetyBaseline() {
+            const baseline = this.safetyNormalConfiguration;
+            if (!baseline || this.contractId) return;
+
+            const originalSymbol = baseline.symbol;
+            if (originalSymbol && originalSymbol !== this.symbol) {
+                await this.watchTicks(originalSymbol);
+            }
+            this.options = { ...baseline.options, symbol: originalSymbol || baseline.options.symbol };
+            this.tradeOptions = { ...baseline.tradeOptions, symbol: originalSymbol || baseline.tradeOptions.symbol };
+            this.is_proposal_subscription_required = baseline.proposalSubscriptionRequired;
+            this.trade_option = null;
+
+            if (this.is_proposal_subscription_required) {
+                this.makeProposals({ ...this.options, ...this.tradeOptions });
+                await this.waitForSafetyProposals(12000);
+            }
+
+            this.syncSafetyControls({
+                symbol: originalSymbol,
+                contractType: baseline.options.contractTypes?.[0],
+                barrier: baseline.tradeOptions.prediction,
+                recoveryDigit: baseline.tradeOptions.recoveryDigit,
+            });
+            this.safetyNormalConfiguration = null;
+            this.emitSafetyStatus('OFF', { reason: 'normal_trading_restored' });
+        }
+
+        syncSafetyControls(selection) {
+            if (typeof window === 'undefined' || !window.Blockly?.derivWorkspace || !selection) return;
+            const workspace = window.Blockly.derivWorkspace;
+            const root = workspace.getAllBlocks(true).find(block => block.type === 'trade_definition');
+            if (!root) return;
+
+            const marketBlock = root.getChildByType('trade_definition_market');
+            const contractBlock = root.getChildByType('trade_definition_contracttype');
+            const tradeOptionsBlock = root.getChildByType('trade_definition_tradeoptions');
+            const events = window.Blockly.Events;
+            try {
+                events?.disable?.();
+                const symbolField = marketBlock?.getField('SYMBOL_LIST');
+                if (symbolField && selection.symbol) {
+                    const volatilityOptions = getVolatilityMarketCandidates(api_base.active_symbols).map(item => [
+                        item.displayName,
+                        item.symbol,
+                    ]);
+                    symbolField.updateOptions(volatilityOptions, { default_value: selection.symbol });
+                }
+
+                const contractField = contractBlock?.getField('TYPE_LIST');
+                if (contractField && selection.contractType) {
+                    contractField.updateOptions(
+                        [['Over', 'DIGITOVER'], ['Under', 'DIGITUNDER']],
+                        { default_value: selection.contractType }
+                    );
+                }
+
+                const setNumericInput = (inputName, value) => {
+                    if (value === undefined || value === null) return;
+                    const target = tradeOptionsBlock?.getInput(inputName)?.connection?.targetBlock();
+                    if (target) target.setFieldValue(String(value), 'NUM');
+                };
+                setNumericInput('PREDICTION', selection.barrier);
+                setNumericInput('RECOVERY_DIGIT', selection.recoveryDigit);
+            } catch (error) {
+                globalObserver.emit('Error', error);
+            } finally {
+                events?.enable?.();
+            }
         }
 
         emitSafetyStatus(status, details = {}) {
@@ -71,7 +154,7 @@ export default Engine =>
             return rankVolatilityMarkets(candidates, histories);
         }
 
-        waitForSafetyProposals() {
+        waitForSafetyProposals(timeoutMs = 12000) {
             if (!this.is_proposal_subscription_required) return Promise.resolve(true);
             if (this.store.getState().proposalsReady) return Promise.resolve(true);
 
@@ -88,7 +171,7 @@ export default Engine =>
                     if (this.store.getState().proposalsReady) finish(true);
                     if (this.store.getState().scope !== BEFORE_PURCHASE) finish(false);
                 });
-                const timeout = setTimeout(() => finish(false), 12000);
+                const timeout = setTimeout(() => finish(false), timeoutMs);
             });
         }
 
