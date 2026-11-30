@@ -252,9 +252,6 @@ export default Engine =>
                 if (typeof window !== 'undefined') {
                     window.addEventListener('odt-safety-mode-change', onModeChange);
                 }
-                unsubscribeStore = this.store.subscribe(() => {
-                    if (this.store.getState().scope !== BEFORE_PURCHASE) finish(false);
-                });
                 runHunter().catch(error => {
                     globalObserver.emit('Error', error);
                     finish(false);
