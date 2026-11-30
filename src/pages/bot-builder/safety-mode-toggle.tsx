@@ -4,6 +4,13 @@ import { getSafetyModeEnabled, setSafetyModeEnabled } from '../../utils/safety-m
 
 const SafetyModeToggle = () => {
     const [enabled, setEnabled] = React.useState(getSafetyModeEnabled);
+    const [status, setStatus] = React.useState({ status: 'IDLE', market: '', reason: '' });
+
+    React.useEffect(() => {
+        const onStatus = event => setStatus(event?.detail || { status: 'IDLE' });
+        window.addEventListener('odt-safety-mode-status', onStatus);
+        return () => window.removeEventListener('odt-safety-mode-status', onStatus);
+    }, []);
 
     const toggleSafetyMode = () => {
         const nextValue = !enabled;
@@ -24,7 +31,7 @@ const SafetyModeToggle = () => {
                 <span className='safety-mode-toggle__icon' aria-hidden='true'>盾</span>
                 <span className='safety-mode-toggle__copy'>
                     <strong>SAFETY MODE</strong>
-                    <small>{enabled ? 'ON · safety mode selected' : 'OFF · standard trading'}</small>
+                    <small>{enabled ? `${status.status || 'ON'}${status.market ? ` · ${status.market}` : ' · market hunter active'}` : 'OFF · standard trading'}</small>
                 </span>
                 <span className='safety-mode-toggle__track' aria-hidden='true'>
                     <span className='safety-mode-toggle__thumb' />
