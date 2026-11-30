@@ -17,6 +17,7 @@ const SafetyModeToggle = () => {
         const nextValue = !enabled;
         setSafetyModeEnabled(nextValue);
         setEnabled(nextValue);
+        if (nextValue) setStatus({ status: 'SEARCHING' });
     };
 
     return (
