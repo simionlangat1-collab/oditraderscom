@@ -2,10 +2,10 @@ import { LogTypes } from '../../../constants/messages';
 import { api_base } from '../../api/api-base';
 import { observer as globalObserver } from '../../../utils/observer';
 import { contractStatus, info, log } from '../utils/broadcast';
-import { doUntilDone, getUUID, recoverFromError, tradeOptionToBuy } from '../utils/helpers';
+import { doUntilDone, getUUID, recoverFromError, tradeOptionToBuy, tradeOptionToProposal } from '../utils/helpers';
 import { assessSafetyEntry, getSafetyModeEnabled } from '../../../../../utils/safety-mode';
 import { getVolatilityMarketCandidates, rankVolatilityMarkets } from '../../../../../utils/safety-market-hunter';
-import { purchaseSuccessful } from './state/actions';
+import { clearProposals, purchaseSuccessful } from './state/actions';
 import { BEFORE_PURCHASE } from './state/constants';
 
 let delayIndex = 0;
@@ -209,60 +209,132 @@ export default Engine =>
         }
 
         async prepareSafetyContract(candidate, ticks) {
-            const recoveryDigit = this.getSafetyRecoveryDigit(ticks);
+            const digitCounts = Array(10).fill(0);
+            const recentDigits = (Array.isArray(ticks) ? ticks.slice(-100) : []).map(tick => {
+                const quote = String(tick?.quote ?? '');
+                const decimals = quote.split('.')[1];
+                const digit = Number((decimals || quote).slice(-1));
+                return Number.isInteger(digit) && digit >= 0 && digit <= 9 ? digit : null;
+            }).filter(digit => digit !== null);
+            recentDigits.forEach(digit => { digitCounts[digit]++; });
+            const recoveryDigit = digitCounts.reduce(
+                (best, count, digit) => (count < digitCounts[best] ? digit : best),
+                0
+            );
+
+            // Prefer barriers whose recent observed hit rate is nearer the middle,
+            // then let Deriv validate the full set of Over/Under proposals.
             const contractChoices = [];
             for (let barrier = 1; barrier <= 8; barrier++) {
                 contractChoices.push({ contractType: 'DIGITOVER', barrier });
-            }
-            for (let barrier = 8; barrier >= 1; barrier--) {
                 contractChoices.push({ contractType: 'DIGITUNDER', barrier });
             }
+            const hitRate = choice => {
+                if (!recentDigits.length) return 0;
+                const hits = recentDigits.filter(digit =>
+                    choice.contractType === 'DIGITOVER' ? digit > choice.barrier : digit < choice.barrier
+                ).length;
+                return hits / recentDigits.length;
+            };
+            contractChoices.sort((a, b) => Math.abs(hitRate(a) - 0.5) - Math.abs(hitRate(b) - 0.5));
 
-            // Use a fresh, market-specific proposal for each candidate so only a
-            // Deriv-accepted Over/Under contract can pass the Safety Mode gate.
             this.is_proposal_subscription_required = true;
-            for (const choice of contractChoices) {
-                if (
-                    !getSafetyModeEnabled() ||
-                    this.isRiskManagementStopped() ||
-                    this.store.getState().scope !== BEFORE_PURCHASE
-                ) return null;
-
-                this.options = { ...this.options, symbol: candidate.symbol, contractTypes: [choice.contractType] };
-                this.tradeOptions = {
+            const templates = contractChoices.map(choice => {
+                const reference = getUUID();
+                const options = {
+                    ...this.options,
                     ...this.tradeOptions,
                     symbol: candidate.symbol,
+                    contractTypes: [choice.contractType],
                     prediction: choice.barrier,
                     barrierOffset: undefined,
                     secondBarrierOffset: undefined,
                     recoveryDigit,
                 };
-                this.trade_option = null;
-                this.makeProposals({
+                return { choice, options, template: tradeOptionToProposal(options, reference)[0] };
+            });
+
+            this.data.proposals = [];
+            this.proposal_templates = templates.map(item => item.template);
+            this.store.dispatch(clearProposals());
+
+            let nextIndex = 0;
+            const requestWorker = async () => {
+                while (nextIndex < templates.length) {
+                    const item = templates[nextIndex++];
+                    let timeoutId;
+                    try {
+                        const response = await Promise.race([
+                            api_base.api.send(item.template),
+                            new Promise((_, reject) => {
+                                timeoutId = setTimeout(() => reject(new Error('Safety proposal request timed out')), 6000);
+                            }),
+                        ]);
+                        const payload = response?.data || response;
+                        if (payload?.proposal) {
+                            const exists = this.data.proposals.some(
+                                proposal => proposal.purchase_reference === item.template.passthrough.purchase_reference
+                            );
+                            if (!exists) {
+                                this.data.proposals.push({ ...payload.proposal, ...item.template.passthrough });
+                                this.checkProposalReady();
+                            }
+                        } else if (payload?.error) {
+                            throw { error: payload.error, echo_req: item.template };
+                        }
+                    } catch (error) {
+                        const errorDetails = error?.error || error;
+                        this.data.proposals.push({
+                            ...item.template.passthrough,
+                            contract_type: item.choice.contractType,
+                            error: new Error(errorDetails?.message || 'Proposal unavailable'),
+                        });
+                        this.checkProposalReady();
+                    } finally {
+                        clearTimeout(timeoutId);
+                    }
+                }
+            };
+            await Promise.all(Array.from({ length: 4 }, () => requestWorker()));
+            const ready = await this.waitForSafetyProposals(2500);
+            if (!ready || !getSafetyModeEnabled()) return null;
+
+            for (const item of templates) {
+                const reference = item.template.passthrough.purchase_reference;
+                const proposal = this.data.proposals.find(
+                    entry =>
+                        entry.contract_type === item.choice.contractType &&
+                        entry.purchase_reference === reference &&
+                        !entry.error
+                );
+                if (!proposal) continue;
+
+                purchase_reference = reference;
+                this.proposal_templates = [item.template];
+                this.data.proposals = [proposal];
+                this.options = {
                     ...this.options,
+                    symbol: candidate.symbol,
+                    contractTypes: [item.choice.contractType],
+                };
+                this.tradeOptions = {
                     ...this.tradeOptions,
                     symbol: candidate.symbol,
-                    contractTypes: [choice.contractType],
-                });
-
-                const ready = await this.waitForSafetyProposals(4500);
-                if (!ready) continue;
-
-                const proposal = this.data.proposals.find(
-                    item =>
-                        item.contract_type === choice.contractType &&
-                        item.purchase_reference === this.getPurchaseReference()
-                );
-                if (!proposal || proposal.error) continue;
+                    prediction: item.choice.barrier,
+                    barrierOffset: undefined,
+                    secondBarrierOffset: undefined,
+                    recoveryDigit,
+                };
 
                 const selection = {
                     symbol: candidate.symbol,
                     market: candidate.displayName,
-                    contractType: choice.contractType,
-                    contractLabel: choice.contractType === 'DIGITOVER' ? 'Over' : 'Under',
-                    barrier: choice.barrier,
+                    contractType: item.choice.contractType,
+                    contractLabel: item.choice.contractType === 'DIGITOVER' ? 'Over' : 'Under',
+                    barrier: item.choice.barrier,
                     recoveryDigit,
                     score: candidate.score,
+                    hitRate: hitRate(item.choice),
                 };
                 this.syncSafetyControls(selection);
                 return selection;
