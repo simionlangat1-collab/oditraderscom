@@ -526,6 +526,7 @@ export default Engine =>
 
                 const onStop = () => {
                     cancelled = true;
+                    resolveSafetyDisabled?.({ cancelled: true });
                     finish(false);
                 };
                 const onModeChange = event => {
