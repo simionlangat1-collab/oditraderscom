@@ -93,22 +93,25 @@ export default Engine =>
         }
 
         async switchSafetyMarket(candidate) {
-            if (!candidate || candidate.symbol === this.symbol) return true;
+            if (!candidate) return false;
             if (this.store.getState().scope !== BEFORE_PURCHASE || this.contractId) return false;
 
-            this.emitSafetyStatus('SWITCHING', {
-                market: candidate.displayName,
-                reason: 'switching_to_best_qualified_market',
-                score: candidate.score,
-            });
-
             const nextSymbol = candidate.symbol;
-            this.options = { ...this.options, symbol: nextSymbol };
-            this.tradeOptions = { ...this.tradeOptions, symbol: nextSymbol };
-            await this.watchTicks(nextSymbol);
+            if (nextSymbol !== this.symbol) {
+                this.emitSafetyStatus('SWITCHING', {
+                    market: candidate.displayName,
+                    reason: 'switching_to_best_qualified_market',
+                    score: candidate.score,
+                });
 
-            if (this.is_proposal_subscription_required) {
-                // Rebuild proposals against the new underlying symbol before any buy can proceed.
+                // Do not publish the new engine symbol/options until its tick monitor is ready.
+                await this.watchTicks(nextSymbol);
+                this.options = { ...this.options, symbol: nextSymbol };
+                this.tradeOptions = { ...this.tradeOptions, symbol: nextSymbol };
+            }
+
+            if (this.is_proposal_subscription_required && !this.store.getState().proposalsReady) {
+                // Rebuild proposals against the selected underlying symbol before any buy can proceed.
                 this.makeProposals({ ...this.options, ...this.tradeOptions, symbol: nextSymbol });
                 const ready = await this.waitForSafetyProposals();
                 if (!ready) {
