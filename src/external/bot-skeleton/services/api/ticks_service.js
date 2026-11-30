@@ -278,11 +278,20 @@ export default class TicksService {
                 .then(r => {
                     if (style === 'ticks') {
                         const ticks = historyToTicks(r.history);
+                        if (r.subscription?.id) {
+                            this.subscriptions = this.subscriptions.setIn(['tick', symbol], r.subscription.id);
+                        }
 
                         this.updateTicksAndCallListeners(symbol, ticks);
                         resolve(ticks);
                     } else {
                         const candles = parseCandles(r.candles);
+                        if (r.subscription?.id) {
+                            this.subscriptions = this.subscriptions.setIn(
+                                ['ohlc', symbol, Number(granularity)],
+                                r.subscription.id
+                            );
+                        }
 
                         this.updateCandlesAndCallListeners([symbol, Number(granularity)], candles);
 
