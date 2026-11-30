@@ -4,11 +4,11 @@ import { getSafetyModeEnabled, setSafetyModeEnabled } from '../../utils/safety-m
 
 const SafetyModeToggle = () => {
     const [enabled, setEnabled] = React.useState(getSafetyModeEnabled);
-    const [status, setStatus] = React.useState<{ status: string; market?: string; reason?: string }>({ status: 'IDLE' });
+    const [status, setStatus] = React.useState<{ status: string; market?: string; reason?: string; contract?: string; recoveryDigit?: number }>({ status: 'IDLE' });
 
     React.useEffect(() => {
         const onStatus = (event: Event) =>
-            setStatus((event as CustomEvent<{ status: string; market?: string; reason?: string }>).detail || { status: 'IDLE' });
+            setStatus((event as CustomEvent<{ status: string; market?: string; reason?: string; contract?: string; recoveryDigit?: number }>).detail || { status: 'IDLE' });
         window.addEventListener('odt-safety-mode-status', onStatus);
         return () => window.removeEventListener('odt-safety-mode-status', onStatus);
     }, []);
@@ -32,7 +32,7 @@ const SafetyModeToggle = () => {
                 <span className='safety-mode-toggle__icon' aria-hidden='true'>盾</span>
                 <span className='safety-mode-toggle__copy'>
                     <strong>SAFETY MODE</strong>
-                    <small>{enabled ? `${status.status || 'ON'}${status.market ? ` · ${status.market}` : ' · market hunter active'}` : 'OFF · standard trading'}</small>
+                    <small>{enabled ? `${status.status || 'ON'}${status.market ? ` · ${status.market}` : ' · market hunter active'}${status.contract ? ` · ${status.contract}` : ''}${status.recoveryDigit !== undefined ? ` · Recovery ${status.recoveryDigit}` : ''}` : 'OFF · standard trading'}</small>
                 </span>
                 <span className='safety-mode-toggle__track' aria-hidden='true'>
                     <span className='safety-mode-toggle__thumb' />
