@@ -53,6 +53,8 @@ export default Engine =>
             const tradeOptionsBlock = root?.getChildByType('trade_definition_tradeoptions');
             const readNumericInput = name =>
                 tradeOptionsBlock?.getInput(name)?.connection?.targetBlock()?.getFieldValue('NUM');
+            const marketCategoryField = marketBlock?.getField('MARKET_LIST');
+            const submarketField = marketBlock?.getField('SUBMARKET_LIST');
             const marketField = marketBlock?.getField('SYMBOL_LIST');
             const contractField = contractBlock?.getField('TYPE_LIST');
             this.safetyNormalConfiguration = {
@@ -63,6 +65,10 @@ export default Engine =>
                 riskRecoveryDigit: this.riskManagementState?.recoveryDigit,
                 safetyRecoveryDigit: this.safetyRecoveryDigit,
                 ui: {
+                    marketCode: marketCategoryField?.getValue?.(),
+                    marketOptions: marketCategoryField?.getOptions?.(false),
+                    submarketCode: submarketField?.getValue?.(),
+                    submarketOptions: submarketField?.getOptions?.(false),
                     symbol: marketField?.getValue?.(),
                     symbolOptions: marketField?.getOptions?.(false),
                     contractType: contractField?.getValue?.(),
@@ -95,6 +101,10 @@ export default Engine =>
 
             this.syncSafetyControls({
                 symbol: baseline.ui?.symbol || originalSymbol,
+                marketCode: baseline.ui?.marketCode,
+                marketOptions: baseline.ui?.marketOptions,
+                submarketCode: baseline.ui?.submarketCode,
+                submarketOptions: baseline.ui?.submarketOptions,
                 symbolOptions: baseline.ui?.symbolOptions,
                 contractType: baseline.ui?.contractType,
                 contractOptions: baseline.ui?.contractOptions,
@@ -118,6 +128,32 @@ export default Engine =>
             const events = window.Blockly.Events;
             try {
                 events?.disable?.();
+                const selectedSymbol = Array.isArray(api_base.active_symbols)
+                    ? api_base.active_symbols.find(
+                          item => item?.symbol === selection.symbol || item?.underlying_symbol === selection.symbol
+                      )
+                    : null;
+                const marketCategoryField = marketBlock?.getField('MARKET_LIST');
+                const submarketField = marketBlock?.getField('SUBMARKET_LIST');
+                if (marketCategoryField && (selection.marketCode || selection.marketOptions)) {
+                    marketCategoryField.updateOptions(
+                        selection.marketOptions || [[
+                            selectedSymbol?.market_display_name || selection.marketDisplayName || selection.marketCode,
+                            selection.marketCode,
+                        ]],
+                        { default_value: selection.marketCode }
+                    );
+                }
+                if (submarketField && (selection.submarketCode || selection.submarketOptions)) {
+                    submarketField.updateOptions(
+                        selection.submarketOptions || [[
+                            selectedSymbol?.submarket_display_name || selection.submarketDisplayName || selection.submarketCode,
+                            selection.submarketCode,
+                        ]],
+                        { default_value: selection.submarketCode }
+                    );
+                }
+
                 const symbolField = marketBlock?.getField('SYMBOL_LIST');
                 if (symbolField && selection.symbol) {
                     const volatilityOptions = getVolatilityMarketCandidates(api_base.active_symbols).map(item => [
@@ -364,6 +400,10 @@ export default Engine =>
                 const selection = {
                     symbol: candidate.symbol,
                     market: candidate.displayName,
+                    marketCode: candidate.market,
+                    marketDisplayName: candidate.marketDisplayName,
+                    submarketCode: candidate.submarket,
+                    submarketDisplayName: candidate.submarketDisplayName,
                     contractType: item.choice.contractType,
                     contractLabel: item.choice.contractType === 'DIGITOVER' ? 'Over' : 'Under',
                     barrier: item.choice.barrier,
