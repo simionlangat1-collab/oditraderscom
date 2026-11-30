@@ -387,7 +387,9 @@ export default Engine =>
             contractChoices.sort((a, b) => Math.abs(hitRate(a) - 0.5) - Math.abs(hitRate(b) - 0.5));
 
             this.is_proposal_subscription_required = true;
-            const templates = contractChoices.map(choice => {
+            // Only request the highest-ranked Over/Under barrier. Requesting all 16
+            // combinations at once creates unnecessary load on the authenticated socket.
+            const templates = contractChoices.slice(0, 1).map(choice => {
                 const reference = getUUID();
                 const options = {
                     ...this.options,
@@ -447,7 +449,7 @@ export default Engine =>
                     }
                 }
             };
-            await Promise.all(Array.from({ length: 4 }, () => requestWorker()));
+            await Promise.all(Array.from({ length: 1 }, () => requestWorker()));
             if (!getSafetyModeEnabled()) return null;
             const ready = await this.waitForSafetyProposals(2500);
             if (!ready || !getSafetyModeEnabled()) return null;
@@ -595,7 +597,13 @@ export default Engine =>
                         const eligibleMarkets = rankedMarkets.filter(market => market.allowed);
                         if (!eligibleMarkets.length) {
                             const bestRejected = rankedMarkets[0];
-                            if (bestRejected) await this.switchSafetyMarket(bestRejected);
+                            if (bestRejected) {
+                                try {
+                                    await this.switchSafetyMarket(bestRejected);
+                                } catch (error) {
+                                    globalObserver.emit('Error', error);
+                                }
+                            }
                             if (disabled || !getSafetyModeEnabled()) {
                                 const restored = await this.restoreSafetyBaseline();
                                 finish(restored !== false);
