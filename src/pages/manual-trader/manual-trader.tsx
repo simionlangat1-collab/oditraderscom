@@ -77,7 +77,7 @@ const ManualTrader = () => {
 
             const orderedMarkets = (available || [])
                 .filter((item: any) =>
-                    /^Volatility\\b/i.test(String(item.display_name || '')) &&
+                    /^Volatility\b/i.test(String(item.display_name || '')) &&
                     item.exchange_is_open !== false &&
                     item.is_trading_suspended !== true
                 )
