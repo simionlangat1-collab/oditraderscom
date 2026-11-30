@@ -4,10 +4,11 @@ import { getSafetyModeEnabled, setSafetyModeEnabled } from '../../utils/safety-m
 
 const SafetyModeToggle = () => {
     const [enabled, setEnabled] = React.useState(getSafetyModeEnabled);
-    const [status, setStatus] = React.useState({ status: 'IDLE', market: '', reason: '' });
+    const [status, setStatus] = React.useState<{ status: string; market?: string; reason?: string }>({ status: 'IDLE' });
 
     React.useEffect(() => {
-        const onStatus = event => setStatus(event?.detail || { status: 'IDLE' });
+        const onStatus = (event: Event) =>
+            setStatus((event as CustomEvent<{ status: string; market?: string; reason?: string }>).detail || { status: 'IDLE' });
         window.addEventListener('odt-safety-mode-status', onStatus);
         return () => window.removeEventListener('odt-safety-mode-status', onStatus);
     }, []);
