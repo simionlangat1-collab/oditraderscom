@@ -50,6 +50,7 @@ export default Engine =>
                 : null;
             const marketBlock = root?.getChildByType('trade_definition_market');
             const contractBlock = root?.getChildByType('trade_definition_contracttype');
+            const tradeTypeBlock = root?.getChildByType('trade_definition_tradetype');
             const tradeOptionsBlock = root?.getChildByType('trade_definition_tradeoptions');
             const readNumericInput = name =>
                 tradeOptionsBlock?.getInput(name)?.connection?.targetBlock()?.getFieldValue('NUM');
@@ -57,6 +58,8 @@ export default Engine =>
             const submarketField = marketBlock?.getField('SUBMARKET_LIST');
             const marketField = marketBlock?.getField('SYMBOL_LIST');
             const contractField = contractBlock?.getField('TYPE_LIST');
+            const tradeTypeCategoryField = tradeTypeBlock?.getField('TRADETYPECAT_LIST');
+            const tradeTypeField = tradeTypeBlock?.getField('TRADETYPE_LIST');
             this.safetyNormalConfiguration = {
                 options: { ...this.options },
                 tradeOptions: { ...this.tradeOptions },
@@ -73,6 +76,10 @@ export default Engine =>
                     symbolOptions: marketField?.getOptions?.(false),
                     contractType: contractField?.getValue?.(),
                     contractOptions: contractField?.getOptions?.(false),
+                    tradeTypeCategory: tradeTypeCategoryField?.getValue?.(),
+                    tradeTypeCategoryOptions: tradeTypeCategoryField?.getOptions?.(false),
+                    tradeType: tradeTypeField?.getValue?.(),
+                    tradeTypeOptions: tradeTypeField?.getOptions?.(false),
                     barrier: readNumericInput('PREDICTION'),
                     recoveryDigit: readNumericInput('RECOVERY_DIGIT'),
                     durationUnit: tradeOptionsBlock?.getFieldValue('DURATIONTYPE_LIST'),
@@ -110,6 +117,10 @@ export default Engine =>
                 symbolOptions: baseline.ui?.symbolOptions,
                 contractType: baseline.ui?.contractType,
                 contractOptions: baseline.ui?.contractOptions,
+                tradeTypeCategory: baseline.ui?.tradeTypeCategory,
+                tradeTypeCategoryOptions: baseline.ui?.tradeTypeCategoryOptions,
+                tradeType: baseline.ui?.tradeType,
+                tradeTypeOptions: baseline.ui?.tradeTypeOptions,
                 barrier: baseline.ui?.barrier,
                 recoveryDigit: baseline.ui?.recoveryDigit,
                 durationUnit: baseline.ui?.durationUnit,
@@ -128,6 +139,7 @@ export default Engine =>
 
             const marketBlock = root.getChildByType('trade_definition_market');
             const contractBlock = root.getChildByType('trade_definition_contracttype');
+            const tradeTypeBlock = root.getChildByType('trade_definition_tradetype');
             const tradeOptionsBlock = root.getChildByType('trade_definition_tradeoptions');
             const events = window.Blockly.Events;
             try {
@@ -177,6 +189,21 @@ export default Engine =>
                     );
                 }
 
+                const tradeTypeCategoryField = tradeTypeBlock?.getField('TRADETYPECAT_LIST');
+                const tradeTypeField = tradeTypeBlock?.getField('TRADETYPE_LIST');
+                if (tradeTypeCategoryField && selection.tradeTypeCategoryOptions) {
+                    tradeTypeCategoryField.updateOptions(selection.tradeTypeCategoryOptions, {
+                        default_value: selection.tradeTypeCategory,
+                    });
+                } else if (tradeTypeCategoryField && !selection.restoreNormalOptions) {
+                    tradeTypeCategoryField.setValue('digits');
+                }
+                if (tradeTypeField && selection.tradeTypeOptions) {
+                    tradeTypeField.updateOptions(selection.tradeTypeOptions, { default_value: selection.tradeType });
+                } else if (tradeTypeField && !selection.restoreNormalOptions) {
+                    tradeTypeField.updateOptions([['Over/Under', 'overunder']], { default_value: 'overunder' });
+                }
+
                 const contractField = contractBlock?.getField('TYPE_LIST');
                 if (contractField && selection.contractType) {
                     contractField.updateOptions(
@@ -194,7 +221,13 @@ export default Engine =>
                 setNumericInput('RECOVERY_DIGIT', selection.recoveryDigit);
                 setNumericInput('DURATION', selection.duration);
                 const durationField = tradeOptionsBlock?.getField('DURATIONTYPE_LIST');
-                if (durationField && selection.durationUnit) durationField.setValue(selection.durationUnit);
+                if (durationField && selection.durationUnit) {
+                    if (!selection.restoreNormalOptions) {
+                        durationField.updateOptions([['Ticks', 't']], { default_value: 't' });
+                    } else {
+                        durationField.setValue(selection.durationUnit);
+                    }
+                }
             } catch (error) {
                 globalObserver.emit('Error', error);
             } finally {
