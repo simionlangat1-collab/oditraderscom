@@ -113,6 +113,8 @@ export default Engine =>
 
             if (this.is_proposal_subscription_required && (changedMarket || !this.store.getState().proposalsReady)) {
                 // Rebuild proposals against the selected underlying symbol before any buy can proceed.
+                // If a previous request timed out for this same symbol, force a fresh reference/request.
+                if (!changedMarket && !this.store.getState().proposalsReady) this.trade_option = null;
                 this.makeProposals({ ...this.options, ...this.tradeOptions, symbol: nextSymbol });
                 const ready = await this.waitForSafetyProposals();
                 if (!ready) {
