@@ -1,0 +1,75 @@
+import { assessSafetyEntry } from './safety-mode';
+
+const VOLATILITY_NAME = /^Volatility\s+\d+(?:\s*\(\s*1s\s*\))?\s+Index$/i;
+
+/**
+ * Return every active standard and 1-second Volatility Index.
+ * The selected symbol is deliberately not used for sorting or preference.
+ */
+export const getVolatilityMarketCandidates = activeSymbols => {
+    if (!Array.isArray(activeSymbols)) return [];
+
+    return activeSymbols
+        .filter(item => {
+            const displayName = String(item?.display_name || item?.name || '');
+            const symbol = item?.underlying_symbol || item?.symbol;
+            return (
+                Boolean(symbol) &&
+                VOLATILITY_NAME.test(displayName) &&
+                item?.exchange_is_open === true &&
+                item?.is_trading_suspended !== true
+            );
+        })
+        .map(item => {
+            const displayName = String(item.display_name || item.name);
+            return {
+                symbol: item.underlying_symbol || item.symbol,
+                displayName,
+                family: /\(\s*1s\s*\)/i.test(displayName) ? '1-second' : 'standard',
+            };
+        });
+};
+
+const getMovementActivityScore = ticks => {
+    if (!Array.isArray(ticks) || ticks.length < 2) return 0;
+    const recent = ticks.slice(-100);
+    const movements = recent.slice(1).filter((tick, index) => {
+        const current = Number(tick?.quote);
+        const previous = Number(recent[index]?.quote);
+        return Number.isFinite(current) && Number.isFinite(previous) && current !== previous;
+    });
+    return Math.round((movements.length / (recent.length - 1)) * 100);
+};
+
+/**
+ * Rank every discovered market using data readiness, movement activity and
+ * stability. This is a market-data suitability score, never a win prediction.
+ */
+export const rankVolatilityMarkets = (candidates, tickHistoryBySymbol, nowSeconds = Date.now() / 1000) => {
+    if (!Array.isArray(candidates)) return [];
+
+    return candidates
+        .map(candidate => {
+            const ticks = tickHistoryBySymbol?.[candidate.symbol] || [];
+            const assessment = assessSafetyEntry(ticks, nowSeconds);
+            const movementActivityScore = getMovementActivityScore(ticks);
+            const stabilityScore = Number(assessment.metrics?.stabilityScore) || 0;
+            const rankingScore = Math.round(
+                assessment.score * 0.65 + movementActivityScore * 0.2 + stabilityScore * 0.15
+            );
+
+            return {
+                ...candidate,
+                score: rankingScore,
+                allowed: assessment.allowed && rankingScore >= 87,
+                band: assessment.allowed && rankingScore >= 87 ? 'READY' : 'WAITING',
+                reason: assessment.reason,
+                metrics: {
+                    ...assessment.metrics,
+                    movementActivityScore,
+                    stabilityScore,
+                },
+            };
+        })
+        .sort((a, b) => b.score - a.score || a.symbol.localeCompare(b.symbol));
+};
