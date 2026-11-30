@@ -60,6 +60,8 @@ export default Engine =>
                 tradeOptions: { ...this.tradeOptions },
                 symbol: this.symbol || this.options?.symbol,
                 proposalSubscriptionRequired: Boolean(this.is_proposal_subscription_required),
+                riskRecoveryDigit: this.riskManagementState?.recoveryDigit,
+                safetyRecoveryDigit: this.safetyRecoveryDigit,
                 ui: {
                     symbol: marketField?.getValue?.(),
                     symbolOptions: marketField?.getOptions?.(false),
@@ -82,6 +84,8 @@ export default Engine =>
             this.options = { ...baseline.options, symbol: originalSymbol || baseline.options.symbol };
             this.tradeOptions = { ...baseline.tradeOptions, symbol: originalSymbol || baseline.tradeOptions.symbol };
             this.is_proposal_subscription_required = baseline.proposalSubscriptionRequired;
+            this.safetyRecoveryDigit = baseline.safetyRecoveryDigit ?? null;
+            if (this.riskManagementState) this.riskManagementState.recoveryDigit = baseline.riskRecoveryDigit ?? null;
             this.trade_option = null;
 
             if (this.is_proposal_subscription_required) {
@@ -226,37 +230,39 @@ export default Engine =>
             return true;
         }
 
-        getSafetyRecoveryDigit(ticks) {
-            const counts = Array(10).fill(0);
-            (Array.isArray(ticks) ? ticks.slice(-100) : []).forEach(tick => {
-                const quote = String(tick?.quote ?? '');
-                const decimals = quote.split('.')[1];
-                const digit = Number((decimals || quote).slice(-1));
-                if (Number.isInteger(digit) && digit >= 0 && digit <= 9) counts[digit]++;
-            });
-            return counts.reduce((best, count, digit) => (count < counts[best] ? digit : best), 0);
-        }
-
         async prepareSafetyContract(candidate, ticks) {
             const digitCounts = Array(10).fill(0);
             const recentDigits = (Array.isArray(ticks) ? ticks.slice(-100) : []).map(tick => {
                 const quote = String(tick?.quote ?? '');
                 const decimals = quote.split('.')[1];
                 const digit = Number((decimals || quote).slice(-1));
-                return Number.isInteger(digit) && digit >= 0 && digit <= 9 ? digit : null;
+                return Number.isInteger(digit) && digit >= 1 && digit <= 8 ? digit : null;
             }).filter(digit => digit !== null);
             recentDigits.forEach(digit => { digitCounts[digit]++; });
-            const recoveryDigit = digitCounts.reduce(
-                (best, count, digit) => (count < digitCounts[best] ? digit : best),
-                0
-            );
 
-            // Prefer barriers whose recent observed hit rate is nearer the middle,
-            // then let Deriv validate the full set of Over/Under proposals.
+            const isRecoveryTrade = Boolean(this.riskManagementState?.recoveryActive);
+            const previousRecoveryDigit = Number(this.riskManagementState?.recoveryDigit);
+            const recoveryDigit =
+                isRecoveryTrade && previousRecoveryDigit >= 1 && previousRecoveryDigit <= 8
+                    ? previousRecoveryDigit
+                    : [1, 2, 3, 4, 5, 6, 7, 8].reduce(
+                          (best, digit) => (digitCounts[digit] < digitCounts[best] ? digit : best),
+                          1
+                      );
+            this.safetyRecoveryDigit = recoveryDigit;
+            if (this.riskManagementState) this.riskManagementState.recoveryDigit = recoveryDigit;
+
+            // Recovery keeps the selected recovery digit as its barrier. Otherwise,
+            // all sixteen valid Over/Under barriers are evaluated from recent digit frequency.
             const contractChoices = [];
-            for (let barrier = 1; barrier <= 8; barrier++) {
-                contractChoices.push({ contractType: 'DIGITOVER', barrier });
-                contractChoices.push({ contractType: 'DIGITUNDER', barrier });
+            if (isRecoveryTrade) {
+                contractChoices.push({ contractType: 'DIGITOVER', barrier: recoveryDigit });
+                contractChoices.push({ contractType: 'DIGITUNDER', barrier: recoveryDigit });
+            } else {
+                for (let barrier = 1; barrier <= 8; barrier++) {
+                    contractChoices.push({ contractType: 'DIGITOVER', barrier });
+                    contractChoices.push({ contractType: 'DIGITUNDER', barrier });
+                }
             }
             const hitRate = choice => {
                 if (!recentDigits.length) return 0;
