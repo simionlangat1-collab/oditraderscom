@@ -45,9 +45,9 @@ export default Engine =>
 
         captureSafetyBaseline() {
             if (this.safetyNormalConfiguration) return;
-            const root = window.Blockly?.derivWorkspace?.getAllBlocks(true)?.find(
-                block => block.type === 'trade_definition'
-            );
+            const root = typeof window !== 'undefined'
+                ? window.Blockly?.derivWorkspace?.getAllBlocks(true)?.find(block => block.type === 'trade_definition')
+                : null;
             const marketBlock = root?.getChildByType('trade_definition_market');
             const contractBlock = root?.getChildByType('trade_definition_contracttype');
             const tradeOptionsBlock = root?.getChildByType('trade_definition_tradeoptions');
