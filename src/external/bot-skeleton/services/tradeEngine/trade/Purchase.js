@@ -422,6 +422,31 @@ export default Engine =>
         }
 
         async scanSafetyMarkets() {
+            if (!Array.isArray(api_base.active_symbols) || api_base.active_symbols.length === 0) {
+                this.emitSafetyStatus('WAITING', { reason: 'loading_active_symbols' });
+                try {
+                    const activeSymbolsPromise =
+                        api_base.active_symbols_promise ||
+                        (typeof api_base.getActiveSymbols === 'function' ? api_base.getActiveSymbols() : null);
+                    if (activeSymbolsPromise) {
+                        await Promise.race([
+                            activeSymbolsPromise,
+                            this.safetyDisabledPromise?.then(() => null) || new Promise(() => {}),
+                        ]);
+                    }
+                } catch (error) {
+                    globalObserver.emit('Error', error);
+                    if (getSafetyModeEnabled() && typeof api_base.getActiveSymbols === 'function') {
+                        try {
+                            await api_base.getActiveSymbols();
+                        } catch (retryError) {
+                            globalObserver.emit('Error', retryError);
+                        }
+                    }
+                }
+            }
+
+            if (!getSafetyModeEnabled()) return [];
             const candidates = getVolatilityMarketCandidates(api_base.active_symbols);
             if (!candidates.length) return [];
 
