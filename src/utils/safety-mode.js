@@ -39,6 +39,18 @@ export const setSafetyModeEnabled = enabled => {
     return safetyModeEnabled;
 };
 
+export const normalizeSafetyTick = tick => {
+    const source = tick?.tick && typeof tick.tick === 'object' ? tick.tick : tick;
+    const quote = Number(source?.quote ?? source?.price ?? source?.value);
+    let epoch = Number(source?.epoch ?? source?.time ?? source?.timestamp);
+
+    // Deriv uses seconds; tolerate millisecond timestamps from adapters.
+    if (Number.isFinite(epoch) && epoch > 1e12) epoch /= 1000;
+
+    if (!Number.isFinite(quote) || quote <= 0 || !Number.isFinite(epoch)) return null;
+    return { quote, epoch };
+};
+
 const median = values => {
     if (!values.length) return 0;
     const sorted = [...values].sort((a, b) => a - b);
@@ -66,7 +78,7 @@ export const assessSafetyEntry = (ticks, nowSeconds = Date.now() / 1000) => {
         return blocked('insufficient_tick_history', { sampleSize: Array.isArray(ticks) ? ticks.length : 0 });
     }
 
-    const recentTicks = ticks.slice(-SAMPLE_WINDOW);
+    const recentTicks = ticks.slice(-SAMPLE_WINDOW).map(normalizeSafetyTick).filter(Boolean);
     let previousEpoch = -Infinity;
 
     for (const tick of recentTicks) {
@@ -108,7 +120,7 @@ export const assessSafetyEntry = (ticks, nowSeconds = Date.now() / 1000) => {
         else if (movementRatio > 3) stabilityScore = 85;
     }
 
-    const sampleScore = ticks.length >= SAMPLE_WINDOW ? 100 : ticks.length >= 60 ? 90 : 80;
+    const sampleScore = recentTicks.length >= SAMPLE_WINDOW ? 100 : recentTicks.length >= 60 ? 90 : 80;
     const freshnessScore = ageSeconds <= 2 ? 100 : ageSeconds <= 5 ? 90 : 70;
     const score = Math.round(sampleScore * 0.2 + freshnessScore * 0.2 + 100 * 0.2 + stabilityScore * 0.4);
     const band = getBand(score);
@@ -119,7 +131,7 @@ export const assessSafetyEntry = (ticks, nowSeconds = Date.now() / 1000) => {
         band,
         reason: band === 'ENTER' ? 'market_data_ready' : 'market_conditions_need_recheck',
         metrics: {
-            sampleSize: ticks.length,
+            sampleSize: recentTicks.length,
             ageSeconds,
             baselineMovement,
             latestMovement,
