@@ -61,7 +61,9 @@ export default Engine =>
                 // never bought after OFF; restore and continue with the normal bot.
                 if (!getSafetyModeEnabled()) {
                     return this.restoreSafetyBaseline().then(restored =>
-                        restored === false ? Promise.resolve() : this.executePurchase(contract_type)
+                        restored === false || this.safetyRunnerPurchase
+                            ? Promise.resolve()
+                            : this.executePurchase(contract_type)
                     );
                 }
 
