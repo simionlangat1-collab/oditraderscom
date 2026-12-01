@@ -976,3 +976,57 @@
 .manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-circle {
     margin: 0 auto;
 }
+
+/* Floating Analysis parity: live cursor, frequency-rank colors, and movable barrier marker. */
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-leading .analysis-tool__digit-circle {
+    border-color: #22c55e !important;
+    background: #22c55e !important;
+    color: #ffffff !important;
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-second .analysis-tool__digit-circle {
+    border-color: #2583ff !important;
+    background: #2583ff !important;
+    color: #ffffff !important;
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-lowest .analysis-tool__digit-circle {
+    border-color: #ef4444 !important;
+    background: #ef4444 !important;
+    color: #ffffff !important;
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-second-lowest .analysis-tool__digit-circle {
+    border-color: #eab308 !important;
+    background: #eab308 !important;
+    color: #ffffff !important;
+}
+
+/* Match Floating Analysis: the latest digit pulses and carries its moving cursor. */
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-current .analysis-tool__digit-circle {
+    animation: analysis-tick-pulse 850ms ease-out infinite !important;
+    box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.24), 0 0 1.2rem rgba(34, 211, 238, 0.55) !important;
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__tick-cursor {
+    display: block !important;
+    position: absolute;
+    left: 50%;
+    bottom: 0.12rem;
+    width: 0;
+    height: 0;
+    border-left: 0.42rem solid transparent;
+    border-right: 0.42rem solid transparent;
+    border-bottom: 0.72rem solid #22d3ee;
+    transform: translateX(-50%);
+    filter: drop-shadow(0 0 0.35rem #22d3ee);
+}
+
+/* The active barrier is always a full grey circle, regardless of its frequency rank. */
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-circle.is-barrier {
+    border-color: #d1d5db !important;
+    background: #6b7280 !important;
+    color: #ffffff !important;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16), 0 0 .8rem rgba(107, 114, 128, .42) !important;
+}
+
