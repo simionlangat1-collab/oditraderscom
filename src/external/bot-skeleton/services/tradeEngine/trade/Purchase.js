@@ -352,7 +352,27 @@ export default Engine =>
                 });
 
                 // Do not publish the new engine symbol/options until its tick monitor is ready.
-                await this.watchTicks(nextSymbol);
+                // Race the monitor handover against Safety Mode OFF. If OFF wins,
+                // watchTicks cleans up its late listener and leaves the previous
+                // market stream and engine symbol untouched.
+                const monitorReady = await Promise.race([
+                    this.watchTicks(
+                        nextSymbol,
+                        () =>
+                            !getSafetyModeEnabled() ||
+                            this.store.getState().scope !== BEFORE_PURCHASE ||
+                            Boolean(this.contractId)
+                    ),
+                    this.safetyDisabledPromise?.then(() => false) || new Promise(() => {}),
+                ]);
+                if (
+                    !monitorReady ||
+                    !getSafetyModeEnabled() ||
+                    this.store.getState().scope !== BEFORE_PURCHASE ||
+                    this.contractId
+                ) {
+                    return false;
+                }
                 this.options = { ...this.options, symbol: nextSymbol };
                 this.tradeOptions = { ...this.tradeOptions, symbol: nextSymbol };
             }
