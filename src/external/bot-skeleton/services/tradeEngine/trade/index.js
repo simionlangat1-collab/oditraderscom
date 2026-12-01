@@ -110,6 +110,12 @@ export default class TradeEngine extends Balance(Purchase(Sell(OpenContract(Prop
         this.checkLimits(managed_trade_options);
 
         this.makeDirectPurchaseDecision();
+
+        // Start Safety Mode from Run itself. It must not depend on the user's
+        // Blockly purchase conditions reaching a Purchase block.
+        if (getSafetyModeEnabled()) {
+            this.startSafetyModeRunner();
+        }
     }
 
     loginAndGetBalance(token) {
