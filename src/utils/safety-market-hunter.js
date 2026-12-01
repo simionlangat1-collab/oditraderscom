@@ -47,6 +47,69 @@ const getMovementActivityScore = ticks => {
 };
 
 /**
+ * Build valid Over/Under entries and pair every entry with a recovery digit
+ * from that contract's winning side. Recovery digits intentionally stay in
+ * the supported 1–8 range used by ODI Traders' recovery controls.
+ *
+ * When recovering after a loss, the previous recovery digit becomes the next
+ * contract barrier; a fresh recovery digit is then selected from the new
+ * contract's winning side.
+ */
+export const getSafetyContractChoices = (ticks, pipSize = 2, recoveryBarrier = null) => {
+    const recentDigits = (Array.isArray(ticks) ? ticks.slice(-100) : [])
+        .map(tick => {
+            const quote = Number(tick?.quote);
+            if (!Number.isFinite(quote)) return null;
+            const digit = Number(quote.toFixed(pipSize).slice(-1));
+            return Number.isInteger(digit) && digit >= 0 && digit <= 9 ? digit : null;
+        })
+        .filter(digit => digit !== null);
+
+    if (!recentDigits.length) return [];
+
+    const counts = Array(10).fill(0);
+    recentDigits.forEach(digit => {
+        if (digit >= 1 && digit <= 8) counts[digit] += 1;
+    });
+
+    const isRecovery = Number.isInteger(Number(recoveryBarrier)) &&
+        Number(recoveryBarrier) >= 1 && Number(recoveryBarrier) <= 8;
+    const barriers = isRecovery ? [Number(recoveryBarrier)] : [1, 2, 3, 4, 5, 6, 7, 8];
+    const choices = [];
+
+    barriers.forEach(barrier => {
+        ['DIGITOVER', 'DIGITUNDER'].forEach(contractType => {
+            const recoveryCandidates = Array.from({ length: 8 }, (_, index) => index + 1).filter(digit =>
+                contractType === 'DIGITOVER' ? digit > barrier : digit < barrier
+            );
+            if (!recoveryCandidates.length) return;
+
+            const recoveryDigit = recoveryCandidates.reduce((best, digit) =>
+                counts[digit] < counts[best] ? digit : best
+            , recoveryCandidates[0]);
+            const hits = recentDigits.filter(digit =>
+                contractType === 'DIGITOVER' ? digit > barrier : digit < barrier
+            ).length;
+
+            choices.push({
+                contractType,
+                barrier,
+                recoveryDigit,
+                hitRate: hits / recentDigits.length,
+                recoveryDigitFrequency: counts[recoveryDigit],
+            });
+        });
+    });
+
+    return choices.sort((a, b) =>
+        Math.abs(a.hitRate - 0.5) - Math.abs(b.hitRate - 0.5) ||
+        a.recoveryDigitFrequency - b.recoveryDigitFrequency ||
+        a.barrier - b.barrier ||
+        a.contractType.localeCompare(b.contractType)
+    );
+};
+
+/**
  * Rank every discovered market using data readiness, movement activity and
  * stability. This is a market-data suitability score, never a win prediction.
  */
