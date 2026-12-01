@@ -10,6 +10,7 @@ import { BEFORE_PURCHASE } from './state/constants';
 
 let delayIndex = 0;
 let purchase_reference;
+let safetyProposalRequestId = 1000000;
 
 export default Engine =>
     class Purchase extends Engine {
@@ -460,17 +461,47 @@ export default Engine =>
             const requestWorker = async () => {
                 while (nextIndex < templates.length) {
                     const item = templates[nextIndex++];
-                    let timeoutId;
                     try {
-                        const response = await Promise.race([
-                            api_base.api.send(item.template),
-                            this.safetyDisabledPromise?.then(() => ({ safetyDisabled: true })) || new Promise(() => {}),
-                            new Promise((_, reject) => {
-                                timeoutId = setTimeout(() => reject(new Error('Safety proposal request timed out')), 6000);
-                            }),
-                        ]);
-                        if (response?.safetyDisabled) return;
-                        const payload = response?.data || response;
+                        // DerivAPIBasic.send() is fire-and-forget. Resolve the proposal
+                        // from the authenticated message stream, matched by req_id.
+                        const reqId = safetyProposalRequestId++;
+                        const payload = await new Promise((resolve, reject) => {
+                            let timeoutId;
+                            let subscription;
+                            let settled = false;
+                            const cleanup = () => {
+                                if (timeoutId) clearTimeout(timeoutId);
+                                subscription?.unsubscribe?.();
+                            };
+                            const finish = (callback, value) => {
+                                if (settled) return;
+                                settled = true;
+                                cleanup();
+                                callback(value);
+                            };
+
+                            subscription = api_base.api.onMessage().subscribe(({ data }) => {
+                                if (Number(data?.echo_req?.req_id) !== reqId) return;
+                                if (data?.msg_type !== 'proposal' && !data?.error) return;
+                                if (data?.error) {
+                                    finish(reject, { error: data.error, echo_req: data.echo_req || item.template });
+                                    return;
+                                }
+                                if (data?.proposal) finish(resolve, data);
+                            });
+                            timeoutId = setTimeout(
+                                () => finish(reject, new Error('Safety proposal request timed out')),
+                                8000
+                            );
+
+                            try {
+                                api_base.api.send({ ...item.template, req_id: reqId });
+                            } catch (error) {
+                                finish(reject, error);
+                            }
+                        });
+
+                        if (!getSafetyModeEnabled()) return;
                         if (payload?.proposal) {
                             const exists = this.data.proposals.some(
                                 proposal => proposal.purchase_reference === item.template.passthrough.purchase_reference
@@ -479,10 +510,9 @@ export default Engine =>
                                 this.data.proposals.push({ ...payload.proposal, ...item.template.passthrough });
                                 this.checkProposalReady();
                             }
-                        } else if (payload?.error) {
-                            throw { error: payload.error, echo_req: item.template };
                         }
                     } catch (error) {
+                        if (!getSafetyModeEnabled()) return;
                         const errorDetails = error?.error || error;
                         this.data.proposals.push({
                             ...item.template.passthrough,
@@ -490,8 +520,6 @@ export default Engine =>
                             error: new Error(errorDetails?.message || 'Proposal unavailable'),
                         });
                         this.checkProposalReady();
-                    } finally {
-                        clearTimeout(timeoutId);
                     }
                 }
             };
