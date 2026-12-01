@@ -142,21 +142,15 @@ export default Engine =>
                 const reached_stop_loss =
                     this.riskManagement.stopLoss > 0 &&
                     this.sessionProfit <= -this.riskManagement.stopLoss;
-                const reached_consecutive_loss_limit = risk_state.consecutiveLosses >= 2;
-
-                if (!risk_state.stopped && (reached_target || reached_stop_loss || reached_consecutive_loss_limit)) {
+                if (!risk_state.stopped && (reached_target || reached_stop_loss)) {
                     risk_state.stopped = true;
                     globalObserver.emit('bot.risk_limit_reached', {
                         limit: reached_target
                             ? 'target_profit'
-                            : reached_stop_loss
-                              ? 'stop_loss'
-                              : 'consecutive_losses',
+                            : 'stop_loss',
                         limitValue: reached_target
                             ? this.riskManagement.targetProfit
-                            : reached_stop_loss
-                              ? this.riskManagement.stopLoss
-                              : 2,
+                            : this.riskManagement.stopLoss,
                         sessionProfit: this.sessionProfit,
                         currency,
                     });
