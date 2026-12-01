@@ -24,6 +24,20 @@ describe('Safety Mode market-data readiness', () => {
         expect(result.band).toBe('BLOCK');
     });
 
+    test('accepts nested Deriv tick payloads and millisecond timestamps', () => {
+        const ticks = createTicks(100, 200).map(tick => ({
+            tick: {
+                quote: tick.quote,
+                epoch: tick.epoch * 1000,
+            },
+        }));
+
+        const result = assessSafetyEntry(ticks, 200);
+
+        expect(result.allowed).toBe(true);
+        expect(result.band).toBe('ENTER');
+    });
+
     test('blocks stale market data', () => {
         const result = assessSafetyEntry(createTicks(100, 180), 200);
 
