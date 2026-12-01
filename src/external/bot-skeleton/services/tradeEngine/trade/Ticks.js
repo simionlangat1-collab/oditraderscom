@@ -9,6 +9,8 @@ import { getDirection, getLastDigit } from '../utils/helpers';
 import { expectPositiveInteger } from '../utils/sanitize';
 import * as constants from './state/constants';
 
+let safetyHistoryRequestId = 1;
+
 export default Engine =>
     class Ticks extends Engine {
         async watchTicks(symbol, shouldCancel = () => false) {
@@ -52,33 +54,66 @@ export default Engine =>
         }
 
         async getSafetyMarketSnapshot(symbol) {
-            if (!symbol || !api_base.api) return [];
-            let timeout;
-            try {
-                const response = await Promise.race([
-                    api_base.api.send({
+            const api = api_base.api;
+            if (!symbol || !api) return [];
+
+            const reqId = safetyHistoryRequestId++;
+            return new Promise((resolve, reject) => {
+                let timeout;
+                let subscription;
+
+                const cleanup = () => {
+                    if (timeout) clearTimeout(timeout);
+                    subscription?.unsubscribe?.();
+                };
+
+                try {
+                    // DerivAPIBasic.send() transmits the request but does not
+                    // return its response. Match the reply by req_id so parallel
+                    // market scans cannot mix histories.
+                    subscription = api.onMessage().subscribe(({ data }) => {
+                        if (Number(data?.echo_req?.req_id) !== reqId) return;
+
+                        cleanup();
+                        if (data?.error) {
+                            reject(Object.assign(
+                                new Error(data.error.message || 'Unable to inspect market ticks'),
+                                { code: data.error.code }
+                            ));
+                            return;
+                        }
+
+                        const history = data?.history;
+                        if (
+                            !Array.isArray(history?.times) ||
+                            !Array.isArray(history?.prices) ||
+                            history.times.length !== history.prices.length
+                        ) {
+                            resolve([]);
+                            return;
+                        }
+
+                        resolve(historyToTicks(history));
+                    });
+
+                    timeout = setTimeout(() => {
+                        cleanup();
+                        reject(new Error('Safety market tick history request timed out'));
+                    }, 8000);
+
+                    api.send({
                         ticks_history: symbol,
                         end: 'latest',
                         count: 100,
                         style: 'ticks',
                         subscribe: 0,
-                    }),
-                    new Promise((_, reject) => {
-                        timeout = setTimeout(
-                            () => reject(new Error('Safety market tick history request timed out')),
-                            8000
-                        );
-                    }),
-                ]);
-                if (response?.error) {
-                    throw Object.assign(new Error(response.error.message || 'Unable to inspect market ticks'), {
-                        code: response.error.code,
+                        req_id: reqId,
                     });
+                } catch (error) {
+                    cleanup();
+                    reject(error);
                 }
-                return response?.history ? historyToTicks(response.history) : [];
-            } finally {
-                clearTimeout(timeout);
-            }
+            });
         }
 
         checkTicksPromiseExists() {
