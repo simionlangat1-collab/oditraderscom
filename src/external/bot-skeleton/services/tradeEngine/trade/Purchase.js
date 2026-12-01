@@ -5,8 +5,8 @@ import { contractStatus, info, log } from '../utils/broadcast';
 import { doUntilDone, getUUID, recoverFromError, tradeOptionToBuy, tradeOptionToProposal } from '../utils/helpers';
 import { assessSafetyEntry, getSafetyModeEnabled } from '../../../../../utils/safety-mode';
 import { getSafetyContractChoices, getVolatilityMarketCandidates, rankVolatilityMarkets } from '../../../../../utils/safety-market-hunter';
-import { clearProposals, purchaseSuccessful, sell } from './state/actions';
-import { BEFORE_PURCHASE } from './state/constants';
+import { clearProposals, purchaseSuccessful } from './state/actions';
+import { BEFORE_PURCHASE, STOP } from './state/constants';
 
 let delayIndex = 0;
 let purchase_reference;
@@ -99,7 +99,7 @@ export default Engine =>
                     if (scope === BEFORE_PURCHASE) {
                         finish(true);
                     } else if (
-                        (!getSafetyModeEnabled() && scope === 'STOP') ||
+                        (!getSafetyModeEnabled() && scope === STOP) ||
                         !this.safetyRunnerActive ||
                         this.isRiskManagementStopped()
                     ) {
@@ -166,9 +166,8 @@ export default Engine =>
                     this.safetyRunnerPromise = null;
 
                     if (!getSafetyModeEnabled() && !this.contractId) {
-                        // Release the interpreter's watch('during') loop when Safety
-                        // Mode is switched off before a contract is opened.
-                        this.store.dispatch(sell());
+                        // Leave BEFORE_PURCHASE intact when no contract was opened so
+                        // the normal interpreter can continue evaluating its conditions.
                         try {
                             await this.restoreSafetyBaseline();
                         } catch (error) {
