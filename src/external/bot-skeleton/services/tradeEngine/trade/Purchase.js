@@ -5,7 +5,7 @@ import { contractStatus, info, log } from '../utils/broadcast';
 import { doUntilDone, getUUID, recoverFromError, tradeOptionToBuy, tradeOptionToProposal } from '../utils/helpers';
 import { assessSafetyEntry, getSafetyModeEnabled } from '../../../../../utils/safety-mode';
 import { getSafetyContractChoices, getVolatilityMarketCandidates, rankVolatilityMarkets } from '../../../../../utils/safety-market-hunter';
-import { clearProposals, purchaseSuccessful } from './state/actions';
+import { clearProposals, purchaseSuccessful, sell } from './state/actions';
 import { BEFORE_PURCHASE } from './state/constants';
 
 let delayIndex = 0;
@@ -95,9 +95,14 @@ export default Engine =>
                     resolve(ready);
                 };
                 const check = () => {
-                    if (this.store.getState().scope === BEFORE_PURCHASE) {
+                    const scope = this.store.getState().scope;
+                    if (scope === BEFORE_PURCHASE) {
                         finish(true);
-                    } else if (!this.safetyRunnerActive || this.isRiskManagementStopped()) {
+                    } else if (
+                        (!getSafetyModeEnabled() && scope === 'STOP') ||
+                        !this.safetyRunnerActive ||
+                        this.isRiskManagementStopped()
+                    ) {
                         finish(false);
                     }
                 };
@@ -161,7 +166,14 @@ export default Engine =>
                     this.safetyRunnerPromise = null;
 
                     if (!getSafetyModeEnabled() && !this.contractId) {
-                        await this.restoreSafetyBaseline();
+                        // Release the interpreter's watch('during') loop when Safety
+                        // Mode is switched off before a contract is opened.
+                        this.store.dispatch(sell());
+                        try {
+                            await this.restoreSafetyBaseline();
+                        } catch (error) {
+                            globalObserver.emit('Error', error);
+                        }
                     }
                     if (this.isRiskManagementStopped()) {
                         this.emitSafetyStatus('STOPPED', { reason: 'risk_limit_reached' });
