@@ -5,7 +5,7 @@ import { contractStatus, info, log } from '../utils/broadcast';
 import { doUntilDone, getUUID, recoverFromError, tradeOptionToBuy, tradeOptionToProposal } from '../utils/helpers';
 import { assessSafetyEntry, getSafetyModeEnabled } from '../../../../../utils/safety-mode';
 import { getSafetyContractChoices, getVolatilityMarketCandidates, rankVolatilityMarkets } from '../../../../../utils/safety-market-hunter';
-import { clearProposals, purchaseSuccessful } from './state/actions';
+import { clearProposals, purchaseSuccessful, start } from './state/actions';
 import { BEFORE_PURCHASE, STOP } from './state/constants';
 
 let delayIndex = 0;
@@ -83,6 +83,7 @@ export default Engine =>
 
             return new Promise(resolve => {
                 let settled = false;
+                let restartScheduled = false;
                 let unsubscribe = () => {};
                 const finish = ready => {
                     if (settled) return;
@@ -98,6 +99,28 @@ export default Engine =>
                     const scope = this.store.getState().scope;
                     if (scope === BEFORE_PURCHASE) {
                         finish(true);
+                    } else if (
+                        scope === STOP &&
+                        getSafetyModeEnabled() &&
+                        this.safetyRunnerActive &&
+                        !this.isRiskManagementStopped()
+                    ) {
+                        // Restart the engine after settlement without racing the
+                        // interpreter's watch('during') listener for the STOP event.
+                        if (!restartScheduled) {
+                            restartScheduled = true;
+                            setTimeout(() => {
+                                restartScheduled = false;
+                                if (
+                                    this.safetyRunnerActive &&
+                                    getSafetyModeEnabled() &&
+                                    !this.isRiskManagementStopped() &&
+                                    this.store.getState().scope === STOP
+                                ) {
+                                    this.store.dispatch(start());
+                                }
+                            }, 0);
+                        }
                     } else if (
                         (!getSafetyModeEnabled() && scope === STOP) ||
                         !this.safetyRunnerActive ||
