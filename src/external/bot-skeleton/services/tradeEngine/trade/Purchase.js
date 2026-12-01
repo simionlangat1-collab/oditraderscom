@@ -48,6 +48,16 @@ export default Engine =>
                     return Promise.resolve();
                 }
 
+                // The user can switch Safety Mode off in the tiny gap after
+                // the hunter selects a contract but before this purchase callback.
+                // Recheck the mode here so an already-selected Safety contract is
+                // never bought after OFF; restore and continue with the normal bot.
+                if (!getSafetyModeEnabled()) {
+                    return this.restoreSafetyBaseline().then(restored =>
+                        restored === false ? Promise.resolve() : this.executePurchase(contract_type)
+                    );
+                }
+
                 // A boolean true means the user switched Safety Mode off before selection.
                 const selectedContract = selection === true ? contract_type : selection.contractType;
                 return this.executePurchase(selectedContract);
