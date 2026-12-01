@@ -126,12 +126,22 @@ const SafetyModeToggle = () => {
                 });
             }
 
-            // Keep the history alive with one multi-symbol tick subscription.
-            const symbols = candidates.map(item => item.symbol);
-            const streamSubscription = await api_base.api.send({
-                ticks: symbols,
-                subscribe: 1,
-            });
+            // Keep each candidate alive with its own Deriv tick stream.
+            // Deriv's ticks request is symbol-scoped; do not send an array of
+            // symbols and assume the response is a valid subscription.
+            const streamSubscriptions = [];
+            for (const candidate of candidates) {
+                if (!hunter_running_ref.current) return;
+                try {
+                    const stream = await api_base.api.send({
+                        ticks: candidate.symbol,
+                        subscribe: 1,
+                    });
+                    if (stream?.subscription?.id) streamSubscriptions.push(stream.subscription.id);
+                } catch (error) {
+                    console.warn('[Safety Mode] Live tick subscription failed:', candidate.symbol, error);
+                }
+            }
 
             const messageSubscription = api_base.api.onMessage().subscribe(({ data }: any) => {
                 if (!hunter_running_ref.current || data?.msg_type !== 'tick' || !data.tick?.symbol) return;
@@ -166,8 +176,9 @@ const SafetyModeToggle = () => {
             hunter_cleanup_ref.current = () => {
                 try {
                     messageSubscription?.unsubscribe?.();
-                    const subscriptionId = streamSubscription?.subscription?.id;
-                    if (subscriptionId) void api_base.api?.send({ forget: subscriptionId });
+                    streamSubscriptions.forEach(subscriptionId => {
+                        if (subscriptionId) void api_base.api?.send({ forget: subscriptionId });
+                    });
                 } catch {
                     // Best-effort cleanup; the main API session remains intact.
                 }
