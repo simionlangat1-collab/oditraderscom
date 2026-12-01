@@ -1,7 +1,7 @@
 import { assessSafetyEntry, normalizeSafetyTick } from './safety-mode';
 
-const VOLATILITY_NAME = /^Volatility\\s+\\d+(?:\\s*\\(\\s*1s\\s*\\))?\\s+Index$/i;
-const VOLATILITY_SYMBOL = /^(?:R_\\d+|1HZ\\d+V)$/i;
+const VOLATILITY_NAME = /^Volatility\s+\d+(?:\s*\(\s*1s\s*\))?\s+Index$/i;
+const VOLATILITY_SYMBOL = /^(?:R_\d+|1HZ\d+V)$/i;
 
 /**
  * Return every active standard and 1-second Volatility Index.
@@ -21,6 +21,18 @@ export const getVolatilityMarketCandidates = activeSymbols => {
             return Boolean(symbol) && isVolatility && !isSuspended;
         })
         .map(item => {
+            const displayName = String(item.display_name || item.name || item.symbol_display_name || '');
+            return {
+                symbol: item.underlying_symbol || item.symbol,
+                displayName,
+                market: item.market,
+                marketDisplayName: item.market_display_name || item.market,
+                submarket: item.submarket,
+                submarketDisplayName: item.submarket_display_name || item.submarket,
+                family: /\(\s*1s\s*\)/i.test(displayName) ? '1-second' : 'standard',
+            };
+        });
+};
 
 const getMovementActivityScore = ticks => {
     if (!Array.isArray(ticks) || ticks.length < 2) return 0;
