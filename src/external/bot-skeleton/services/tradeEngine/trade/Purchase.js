@@ -25,7 +25,7 @@ export default Engine =>
 
             // Reapply the configured stake/martingale multiplier for every new
             // purchase, using the original stake as the fixed baseline.
-            if (this.tradeOptions) {
+            if (getSafetyModeEnabled() && this.tradeOptions) {
                 this.tradeOptions = {
                     ...this.applyRiskManagement(this.tradeOptions),
                     symbol: this.options?.symbol || this.tradeOptions.symbol,
