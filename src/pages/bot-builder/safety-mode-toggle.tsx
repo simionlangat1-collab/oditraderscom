@@ -1,6 +1,10 @@
 import React from 'react';
 import './safety-mode-toggle.scss';
-import { getSafetyModeEnabled, setSafetyModeEnabled } from '../../utils/safety-mode';
+import {
+    getSafetyModeEnabled,
+    setSafetyModeEnabled,
+    setSafetyMarketState,
+} from '../../utils/safety-mode';
 import { getVolatilityMarketCandidates, rankVolatilityMarkets } from '../../utils/safety-market-hunter';
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 
@@ -37,6 +41,7 @@ const SafetyModeToggle = () => {
     const startMarketHunter = React.useCallback(async () => {
         stopMarketHunter();
         hunter_running_ref.current = true;
+        setSafetyMarketState({ enabled: true, ready: false, symbol: null, market: null, score: 0 });
 
         const emitStatus = (detail: SafetyStatus & { rankedMarkets?: unknown[] }) => {
             window.dispatchEvent(new CustomEvent('odt-safety-mode-status', { detail }));
@@ -57,6 +62,7 @@ const SafetyModeToggle = () => {
             const ranked = () => rankVolatilityMarkets(candidates, history, Date.now() / 1000);
 
             if (!candidates.length) {
+                setSafetyMarketState({ enabled: true, ready: false, symbol: null, market: null, score: 0 });
                 emitStatus({ status: 'WAITING', reason: 'no_volatility_markets_available' });
                 return;
             }
@@ -105,6 +111,13 @@ const SafetyModeToggle = () => {
                 }
 
                 const current = ranked().find(item => item.symbol === candidate.symbol);
+                setSafetyMarketState({
+                    enabled: true,
+                    ready: Boolean(current?.allowed),
+                    symbol: current?.allowed ? current.symbol : null,
+                    market: current?.allowed ? current.displayName : null,
+                    score: current?.allowed ? current.score : 0,
+                });
                 emitStatus({
                     status: 'MARKET_CHECKED',
                     market: candidate.displayName,
@@ -155,6 +168,13 @@ const SafetyModeToggle = () => {
                 const ranking = ranked();
                 const best = ranking[0];
                 if (best) {
+                    setSafetyMarketState({
+                        enabled: true,
+                        ready: Boolean(best.allowed),
+                        symbol: best.allowed ? best.symbol : null,
+                        market: best.allowed ? best.displayName : null,
+                        score: best.allowed ? best.score : 0,
+                    });
                     emitStatus({
                         status: best.allowed ? 'ANALYSING' : 'WAITING',
                         market: best.displayName,
@@ -186,6 +206,13 @@ const SafetyModeToggle = () => {
 
             const ranking = ranked();
             const best = ranking[0];
+            setSafetyMarketState({
+                enabled: true,
+                ready: Boolean(best?.allowed),
+                symbol: best?.allowed ? best.symbol : null,
+                market: best?.allowed ? best.displayName : null,
+                score: best?.allowed ? best.score : 0,
+            });
             emitStatus({
                 status: best?.allowed ? 'ANALYSING' : 'WAITING',
                 market: best?.displayName,
@@ -203,6 +230,7 @@ const SafetyModeToggle = () => {
             });
         } catch (error) {
             console.error('[Safety Mode] Market Hunter failed:', error);
+            setSafetyMarketState({ enabled: true, ready: false, symbol: null, market: null, score: 0 });
             emitStatus({ status: 'WAITING', reason: 'market_hunter_error' });
         }
     }, [stopMarketHunter]);
