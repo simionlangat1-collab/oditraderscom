@@ -1,4 +1,4 @@
-import { assessSafetyEntry } from './safety-mode';
+import { assessSafetyEntry, normalizeSafetyTick } from './safety-mode';
 
 const VOLATILITY_NAME = /^Volatility\s+\d+(?:\s*\(\s*1s\s*\))?\s+Index$/i;
 
@@ -36,7 +36,8 @@ export const getVolatilityMarketCandidates = activeSymbols => {
 
 const getMovementActivityScore = ticks => {
     if (!Array.isArray(ticks) || ticks.length < 2) return 0;
-    const recent = ticks.slice(-100);
+    const recent = ticks.slice(-100).map(normalizeSafetyTick).filter(Boolean);
+    if (recent.length < 2) return 0;
     const movements = recent.slice(1).filter((tick, index) => {
         const current = Number(tick?.quote);
         const previous = Number(recent[index]?.quote);
