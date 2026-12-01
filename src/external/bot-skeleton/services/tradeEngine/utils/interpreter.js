@@ -117,12 +117,12 @@ const Interpreter = () => {
         js_interpreter.setProperty(
             pseudo_bot_interface,
             'start',
-            js_interpreter.nativeToPseudo((...args) => {
+            createAsync(js_interpreter, (...args) => {
                 const { start } = bot_interface;
                 if (shouldRestartOnError(bot)) {
                     $scope.startState = js_interpreter.takeStateSnapshot();
                 }
-                start(...args);
+                return start(...args);
             })
         );
 
