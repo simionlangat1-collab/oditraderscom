@@ -489,6 +489,9 @@ export default Engine =>
                                 }
                                 if (data?.proposal) finish(resolve, data);
                             });
+                            this.safetyDisabledPromise?.then(() =>
+                                finish(resolve, { safetyDisabled: true })
+                            );
                             timeoutId = setTimeout(
                                 () => finish(reject, new Error('Safety proposal request timed out')),
                                 8000
@@ -501,7 +504,7 @@ export default Engine =>
                             }
                         });
 
-                        if (!getSafetyModeEnabled()) return;
+                        if (payload?.safetyDisabled || !getSafetyModeEnabled()) return;
                         if (payload?.proposal) {
                             const exists = this.data.proposals.some(
                                 proposal => proposal.purchase_reference === item.template.passthrough.purchase_reference
