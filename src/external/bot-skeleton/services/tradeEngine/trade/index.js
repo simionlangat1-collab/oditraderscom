@@ -7,7 +7,7 @@ import { api_base } from '../../api/api-base';
 import { checkBlocksForProposalRequest, doUntilDone } from '../utils/helpers';
 import { expectInitArg } from '../utils/sanitize';
 import { proposalsReady, start } from './state/actions';
-import { getSafetyModeEnabled, waitForSafetyMarket } from '@/utils/safety-mode';
+import { getSafetyModeEnabled } from '@/utils/safety-mode';
 import * as constants from './state/constants';
 import rootReducer from './state/reducers';
 import Balance from './Balance';
@@ -96,17 +96,9 @@ export default class TradeEngine extends Balance(Purchase(Sell(OpenContract(Prop
 
         if (this.isRiskManagementStopped()) return;
 
-        if (getSafetyModeEnabled()) {
-            const safetyMarket = await waitForSafetyMarket();
-            if (getSafetyModeEnabled() && !safetyMarket.ready) {
-                return;
-            }
-
-            if (safetyMarket.symbol && safetyMarket.symbol !== this.options.symbol) {
-                await this.watchTicks(safetyMarket.symbol);
-                this.options = { ...this.options, symbol: safetyMarket.symbol };
-            }
-        }
+        // Safety Mode makes its authoritative market/contract decision at the
+        // purchase boundary. Do not hold the Run button behind the separate UI
+        // preview scanner; the trading engine will scan and execute itself.
 
         globalObserver.emit('bot.running');
 
