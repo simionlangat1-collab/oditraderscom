@@ -417,7 +417,7 @@ export default Engine =>
                     duration_unit: 't',
                     barrierOffset: undefined,
                     secondBarrierOffset: undefined,
-                    recoveryDigit: item.choice.recoveryDigit,
+                    recoveryDigit: choice.recoveryDigit,
                 };
                 return { choice, options, template: tradeOptionToProposal(options, reference)[0] };
             });
