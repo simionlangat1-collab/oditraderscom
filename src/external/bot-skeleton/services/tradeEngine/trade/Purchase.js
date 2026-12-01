@@ -15,6 +15,12 @@ let safetyProposalRequestId = 1000000;
 export default Engine =>
     class Purchase extends Engine {
         purchase(contract_type) {
+            // While the Run-triggered Safety runner owns execution, ignore Blockly's
+            // conditional purchase blocks. This prevents duplicate or strategy-gated buys.
+            if (this.safetyRunnerActive && !this.safetyRunnerPurchase) {
+                return Promise.resolve();
+            }
+
             // Preserve the original risk and state-machine gates before any safety checks.
             if (this.isRiskManagementStopped()) {
                 return Promise.resolve();
@@ -60,9 +66,108 @@ export default Engine =>
                 }
 
                 // A boolean true means the user switched Safety Mode off before selection.
+                // The autonomous runner must never turn that cancellation into a normal
+                // DIGITOVER purchase; the Blockly strategy resumes after runner cleanup.
+                if (selection === true && this.safetyRunnerPurchase && !getSafetyModeEnabled()) {
+                    return Promise.resolve();
+                }
                 const selectedContract = selection === true ? contract_type : selection.contractType;
                 return this.executePurchase(selectedContract);
             });
+        }
+
+        waitForSafetyPurchaseWindow() {
+            if (this.store.getState().scope === BEFORE_PURCHASE) return Promise.resolve(true);
+
+            return new Promise(resolve => {
+                let settled = false;
+                let unsubscribe = () => {};
+                const finish = ready => {
+                    if (settled) return;
+                    settled = true;
+                    unsubscribe();
+                    globalObserver.unregister('bot.stop', onStop);
+                    if (typeof window !== 'undefined') {
+                        window.removeEventListener('odt-safety-mode-change', check);
+                    }
+                    resolve(ready);
+                };
+                const check = () => {
+                    if (this.store.getState().scope === BEFORE_PURCHASE) {
+                        finish(true);
+                    } else if (!this.safetyRunnerActive || this.isRiskManagementStopped()) {
+                        finish(false);
+                    }
+                };
+                const onStop = () => finish(false);
+
+                unsubscribe = this.store.subscribe(check);
+                globalObserver.register('bot.stop', onStop);
+                if (typeof window !== 'undefined') {
+                    window.addEventListener('odt-safety-mode-change', check);
+                }
+                check();
+            });
+        }
+
+        startSafetyModeRunner() {
+            if (this.safetyRunnerActive || !getSafetyModeEnabled()) return this.safetyRunnerPromise;
+
+            this.safetyRunnerActive = true;
+            this.safetyRunnerPromise = (async () => {
+                try {
+                    while (
+                        this.safetyRunnerActive &&
+                        getSafetyModeEnabled() &&
+                        !this.isRiskManagementStopped()
+                    ) {
+                        const purchaseWindowReady = await this.waitForSafetyPurchaseWindow();
+                        if (
+                            !purchaseWindowReady ||
+                            !this.safetyRunnerActive ||
+                            !getSafetyModeEnabled() ||
+                            this.isRiskManagementStopped()
+                        ) {
+                            break;
+                        }
+
+                        this.safetyRunnerPurchase = true;
+                        try {
+                            // The safety selector supplies the actual contract and barrier.
+                            // DIGITOVER is only a harmless placeholder for the normal path.
+                            await this.purchase('DIGITOVER');
+                        } catch (error) {
+                            globalObserver.emit('Error', error);
+                        } finally {
+                            this.safetyRunnerPurchase = false;
+                        }
+
+                        if (!getSafetyModeEnabled() || this.isRiskManagementStopped()) break;
+
+                        if (this.store.getState().scope !== BEFORE_PURCHASE) {
+                            const nextWindowReady = await this.waitForSafetyPurchaseWindow();
+                            if (!nextWindowReady) break;
+                        } else {
+                            // A rejected/temporarily unavailable proposal should cause a
+                            // fresh scan, not a tight retry loop against the Deriv API.
+                            await new Promise(resolve => setTimeout(resolve, 1500));
+                        }
+                    }
+                } finally {
+                    this.safetyRunnerActive = false;
+                    this.safetyRunnerPurchase = false;
+                    this.safetyRunnerPromise = null;
+
+                    if (!getSafetyModeEnabled() && !this.contractId) {
+                        await this.restoreSafetyBaseline();
+                    }
+                    if (this.isRiskManagementStopped()) {
+                        this.emitSafetyStatus('STOPPED', { reason: 'risk_limit_reached' });
+                    }
+                }
+            })();
+
+            return this.safetyRunnerPromise;
         }
 
         captureSafetyBaseline() {
