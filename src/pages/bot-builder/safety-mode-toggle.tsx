@@ -1,6 +1,8 @@
 import React from 'react';
 import './safety-mode-toggle.scss';
 import { getSafetyModeEnabled, setSafetyModeEnabled } from '../../utils/safety-mode';
+import { getVolatilityMarketCandidates, rankVolatilityMarkets } from '../../utils/safety-market-hunter';
+import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 
 type SafetyStatus = {
     status: string;
@@ -23,8 +25,185 @@ type SafetyStatus = {
 };
 
 const SafetyModeToggle = () => {
+    const hunter_cleanup_ref = React.useRef<(() => void) | null>(null);
+    const hunter_running_ref = React.useRef(false);
+
+    const stopMarketHunter = React.useCallback(() => {
+        hunter_running_ref.current = false;
+        hunter_cleanup_ref.current?.();
+        hunter_cleanup_ref.current = null;
+    }, []);
+
+    const startMarketHunter = React.useCallback(async () => {
+        stopMarketHunter();
+        hunter_running_ref.current = true;
+
+        const emitStatus = (detail: SafetyStatus & { rankedMarkets?: unknown[] }) => {
+            window.dispatchEvent(new CustomEvent('odt-safety-mode-status', { detail }));
+        };
+
+        try {
+            if (!api_base.api) {
+                emitStatus({ status: 'WAITING', reason: 'market_data_connection_unavailable' });
+                return;
+            }
+
+            const activeSymbols = api_base.active_symbols?.length
+                ? api_base.active_symbols
+                : await api_base.getActiveSymbols();
+
+            const candidates = getVolatilityMarketCandidates(activeSymbols);
+            const history: Record<string, any[]> = {};
+            const ranked = () => rankVolatilityMarkets(candidates, history, Date.now() / 1000);
+
+            if (!candidates.length) {
+                emitStatus({ status: 'WAITING', reason: 'no_volatility_markets_available' });
+                return;
+            }
+
+            emitStatus({
+                status: 'SEARCHING',
+                reason: 'warming_market_history',
+                scanProgress: { completed: 0, total: candidates.length, activeMarkets: [] },
+            });
+
+            // Warm every candidate from Deriv's ticks_history endpoint. This is
+            // the missing bridge between the Hunter and the live market feed.
+            for (let i = 0; i < candidates.length; i += 1) {
+                if (!hunter_running_ref.current) return;
+                const candidate = candidates[i];
+                emitStatus({
+                    status: 'SCANNING_MARKET',
+                    market: candidate.displayName,
+                    reason: 'collecting_tick_history',
+                    scanProgress: { completed: i, total: candidates.length, activeMarkets: [candidate.displayName] },
+                });
+
+                try {
+                    const response = await api_base.api.send({
+                        ticks_history: candidate.symbol,
+                        end: 'latest',
+                        count: 100,
+                        style: 'ticks',
+                        subscribe: 0,
+                    });
+                    if (response?.history) {
+                        const prices = Array.isArray(response.history.prices) ? response.history.prices : [];
+                        const times = Array.isArray(response.history.times) ? response.history.times : [];
+                        history[candidate.symbol] = prices
+                            .map((quote: unknown, index: number) => ({
+                                quote: Number(quote),
+                                epoch: Number(times[index]),
+                            }))
+                            .filter((tick: any) => Number.isFinite(tick.quote) && Number.isFinite(tick.epoch));
+                    } else {
+                        history[candidate.symbol] = [];
+                    }
+                } catch (error) {
+                    history[candidate.symbol] = [];
+                    console.warn('[Safety Mode] History request failed:', candidate.symbol, error);
+                }
+
+                const current = ranked().find(item => item.symbol === candidate.symbol);
+                emitStatus({
+                    status: 'MARKET_CHECKED',
+                    market: candidate.displayName,
+                    score: current?.score || 0,
+                    reason: current?.reason || 'insufficient_tick_history',
+                    reasonDetail: current?.reasonDetail,
+                    scanProgress: {
+                        completed: i + 1,
+                        total: candidates.length,
+                        activeMarkets: i + 1 < candidates.length ? [candidates[i + 1].displayName] : [],
+                    },
+                    decisionHistory: ranked().map(item => ({
+                        market: item.displayName,
+                        status: item.allowed ? 'READY' : 'WAITING',
+                        score: item.score,
+                        reason: item.reason,
+                        reasonDetail: item.reasonDetail,
+                    })),
+                });
+            }
+
+            // Keep the history alive with one multi-symbol tick subscription.
+            const symbols = candidates.map(item => item.symbol);
+            const streamSubscription = await api_base.api.send({
+                ticks: symbols,
+                subscribe: 1,
+            });
+
+            const messageSubscription = api_base.api.onMessage().subscribe(({ data }: any) => {
+                if (!hunter_running_ref.current || data?.msg_type !== 'tick' || !data.tick?.symbol) return;
+                const symbol = String(data.tick.symbol);
+                if (!history[symbol]) return;
+                history[symbol] = [
+                    ...history[symbol],
+                    { quote: Number(data.tick.quote), epoch: Number(data.tick.epoch) },
+                ].filter(tick => Number.isFinite(tick.quote) && Number.isFinite(tick.epoch)).slice(-100);
+
+                const ranking = ranked();
+                const best = ranking[0];
+                if (best) {
+                    emitStatus({
+                        status: best.allowed ? 'ANALYSING' : 'WAITING',
+                        market: best.displayName,
+                        score: best.score,
+                        reason: best.reason,
+                        reasonDetail: best.reasonDetail,
+                        scanProgress: { completed: candidates.length, total: candidates.length, activeMarkets: [best.displayName] },
+                        decisionHistory: ranking.slice(0, 8).map(item => ({
+                            market: item.displayName,
+                            status: item.allowed ? 'READY' : 'WAITING',
+                            score: item.score,
+                            reason: item.reason,
+                            reasonDetail: item.reasonDetail,
+                        })),
+                    });
+                }
+            });
+
+            hunter_cleanup_ref.current = () => {
+                try {
+                    messageSubscription?.unsubscribe?.();
+                    const subscriptionId = streamSubscription?.subscription?.id;
+                    if (subscriptionId) void api_base.api?.send({ forget: subscriptionId });
+                } catch {
+                    // Best-effort cleanup; the main API session remains intact.
+                }
+            };
+
+            const ranking = ranked();
+            const best = ranking[0];
+            emitStatus({
+                status: best?.allowed ? 'ANALYSING' : 'WAITING',
+                market: best?.displayName,
+                score: best?.score || 0,
+                reason: best?.reason || 'insufficient_tick_history',
+                reasonDetail: best?.reasonDetail,
+                scanProgress: { completed: candidates.length, total: candidates.length, activeMarkets: best ? [best.displayName] : [] },
+                decisionHistory: ranking.slice(0, 8).map(item => ({
+                    market: item.displayName,
+                    status: item.allowed ? 'READY' : 'WAITING',
+                    score: item.score,
+                    reason: item.reason,
+                    reasonDetail: item.reasonDetail,
+                })),
+            });
+        } catch (error) {
+            console.error('[Safety Mode] Market Hunter failed:', error);
+            emitStatus({ status: 'WAITING', reason: 'market_hunter_error' });
+        }
+    }, [stopMarketHunter]);
     const [enabled, setEnabled] = React.useState(getSafetyModeEnabled);
     const [status, setStatus] = React.useState<SafetyStatus>({ status: 'IDLE' });
+
+    React.useEffect(() => {
+        if (enabled) void startMarketHunter();
+        else stopMarketHunter();
+
+        return () => stopMarketHunter();
+    }, [enabled, startMarketHunter, stopMarketHunter]);
 
     React.useEffect(() => {
         const onStatus = (event: Event) =>
