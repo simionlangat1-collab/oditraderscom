@@ -480,6 +480,13 @@ export default Engine =>
                 );
                 if (!proposal) continue;
 
+                // Persist the recovery digit selected for this exact contract so
+                // a loss can drive the next martingale barrier from the right side.
+                this.safetyRecoveryDigit = item.choice.recoveryDigit;
+                if (this.riskManagementState) {
+                    this.riskManagementState.recoveryDigit = item.choice.recoveryDigit;
+                }
+
                 purchase_reference = reference;
                 this.proposal_templates = [item.template];
                 this.data.proposals = [proposal];
