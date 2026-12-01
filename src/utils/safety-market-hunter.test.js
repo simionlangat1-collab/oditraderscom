@@ -1,4 +1,4 @@
-import { getVolatilityMarketCandidates, rankVolatilityMarkets } from './safety-market-hunter';
+import { getSafetyContractChoices, getVolatilityMarketCandidates, rankVolatilityMarkets } from './safety-market-hunter';
 
 const active = (symbol, display_name, overrides = {}) => ({
     symbol,
@@ -60,5 +60,50 @@ describe('Safety Mode Volatility market hunter', () => {
         expect(ranked[0].allowed).toBe(true);
         expect(ranked[1].allowed).toBe(false);
         expect(ranked.map(item => item.symbol)).toContain('1HZ10V');
+    });
+});
+
+describe('Safety Mode Over/Under contract and recovery selection', () => {
+    const digitTicks = () =>
+        Array.from({ length: 100 }, (_, index) => ({
+            epoch: 200 - 100 + index + 1,
+            quote: 100 + ((index % 8) + 1) / 100,
+        }));
+
+    test('pairs every Over barrier with a recovery digit above its barrier', () => {
+        const choices = getSafetyContractChoices(digitTicks(), 2);
+        const overChoices = choices.filter(choice => choice.contractType === 'DIGITOVER');
+
+        expect(overChoices.length).toBe(7);
+        overChoices.forEach(choice => {
+            expect(choice.recoveryDigit).toBeGreaterThan(choice.barrier);
+            expect(choice.recoveryDigit).toBeLessThanOrEqual(8);
+        });
+    });
+
+    test('pairs every Under barrier with a recovery digit below its barrier', () => {
+        const choices = getSafetyContractChoices(digitTicks(), 2);
+        const underChoices = choices.filter(choice => choice.contractType === 'DIGITUNDER');
+
+        expect(underChoices.length).toBe(7);
+        underChoices.forEach(choice => {
+            expect(choice.recoveryDigit).toBeGreaterThanOrEqual(1);
+            expect(choice.recoveryDigit).toBeLessThan(choice.barrier);
+        });
+    });
+
+    test('uses the previous recovery digit as the next martingale barrier and selects a valid new recovery digit', () => {
+        const choices = getSafetyContractChoices(digitTicks(), 2, 2);
+        expect(choices.every(choice => choice.barrier === 2)).toBe(true);
+
+        const over = choices.find(choice => choice.contractType === 'DIGITOVER');
+        const under = choices.find(choice => choice.contractType === 'DIGITUNDER');
+        expect(over.recoveryDigit).toBeGreaterThan(2);
+        expect(over.recoveryDigit).toBeLessThanOrEqual(8);
+        expect(under.recoveryDigit).toBe(1);
+    });
+
+    test('does not invent a recovery digit outside 1–8', () => {
+        expect(getSafetyContractChoices(digitTicks(), 2, 9)).toHaveLength(14);
     });
 });
