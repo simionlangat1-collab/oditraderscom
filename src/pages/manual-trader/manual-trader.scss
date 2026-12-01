@@ -943,3 +943,36 @@
     0%, 100% { transform: scale(1); }
     50% { transform: scale(1.08); }
 }
+
+
+/* Minimal Digit Frequency presentation: keep only each golden digit/percentage circle. */
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card {
+    min-height: 0;
+    padding: .35rem 0;
+    gap: 0;
+    border: 0 !important;
+    border-radius: 0;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-selected,
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-leading,
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-second,
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-lowest,
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-second-lowest {
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card > span,
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-count,
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__bar,
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__tick-cursor {
+    display: none !important;
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-circle {
+    margin: 0 auto;
+}
