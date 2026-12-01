@@ -103,6 +103,22 @@ describe('Safety Mode Over/Under contract and recovery selection', () => {
         expect(under.recoveryDigit).toBe(1);
     });
 
+    test('keeps Over 2 recovery digits within 3–8', () => {
+        const choice = getSafetyContractChoices(digitTicks(), 2, 2)
+            .find(item => item.contractType === 'DIGITOVER');
+        expect(choice.barrier).toBe(2);
+        expect(choice.recoveryDigit).toBeGreaterThanOrEqual(3);
+        expect(choice.recoveryDigit).toBeLessThanOrEqual(8);
+    });
+
+    test('keeps Under 7 recovery digits within 1–6', () => {
+        const choice = getSafetyContractChoices(digitTicks(), 2, 7)
+            .find(item => item.contractType === 'DIGITUNDER');
+        expect(choice.barrier).toBe(7);
+        expect(choice.recoveryDigit).toBeGreaterThanOrEqual(1);
+        expect(choice.recoveryDigit).toBeLessThanOrEqual(6);
+    });
+
     test('does not invent a recovery digit outside 1–8', () => {
         expect(getSafetyContractChoices(digitTicks(), 2, 9)).toHaveLength(14);
     });
