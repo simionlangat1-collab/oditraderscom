@@ -111,12 +111,15 @@ const SafetyModeToggle = () => {
                 }
 
                 const current = ranked().find(item => item.symbol === candidate.symbol);
+                // Do not release the bot on the first qualifying market.
+                // The Hunter must finish the full scan and choose the best-ranked
+                // market before Safety Mode hands control to the trading engine.
                 setSafetyMarketState({
                     enabled: true,
-                    ready: Boolean(current?.allowed),
-                    symbol: current?.allowed ? current.symbol : null,
-                    market: current?.allowed ? current.displayName : null,
-                    score: current?.allowed ? current.score : 0,
+                    ready: false,
+                    symbol: null,
+                    market: null,
+                    score: 0,
                 });
                 emitStatus({
                     status: 'MARKET_CHECKED',
