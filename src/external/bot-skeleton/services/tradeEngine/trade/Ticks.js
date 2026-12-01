@@ -11,7 +11,7 @@ import * as constants from './state/constants';
 
 export default Engine =>
     class Ticks extends Engine {
-        async watchTicks(symbol) {
+        async watchTicks(symbol, shouldCancel = () => false) {
             if (symbol && this.symbol !== symbol) {
                 const { ticksService } = this.$scope;
                 const previousSymbol = this.symbol;
@@ -30,6 +30,14 @@ export default Engine =>
 
                 const key = await ticksService.monitor({ symbol, callback });
 
+                // A Safety Mode market switch may be cancelled while the new
+                // history request is still pending. In that case, remove only
+                // the late listener and preserve the previous live stream.
+                if (shouldCancel()) {
+                    await ticksService.stopMonitor({ symbol, key });
+                    return false;
+                }
+
                 if (previousSymbol && previousListenerKey) {
                     await ticksService.stopMonitor({
                         symbol: previousSymbol,
@@ -40,6 +48,7 @@ export default Engine =>
                 this.symbol = symbol;
                 this.tickListenerKey = key;
             }
+            return true;
         }
 
         async getSafetyMarketSnapshot(symbol) {
