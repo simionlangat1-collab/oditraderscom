@@ -18,11 +18,68 @@ const readStoredMode = () => {
 };
 
 let safetyModeEnabled = readStoredMode();
+let safetyMarketState = {
+    enabled: safetyModeEnabled,
+    ready: false,
+    symbol: null,
+    market: null,
+    score: 0,
+};
+const safetyMarketWaiters = new Set();
 
 export const getSafetyModeEnabled = () => safetyModeEnabled;
 
+export const getSafetyMarketState = () => ({ ...safetyMarketState });
+
+export const setSafetyMarketState = state => {
+    safetyMarketState = {
+        ...safetyMarketState,
+        ...state,
+        enabled: state?.enabled !== undefined ? Boolean(state.enabled) : safetyModeEnabled,
+        ready: Boolean(state?.ready),
+    };
+
+    if (safetyMarketState.ready || !safetyMarketState.enabled) {
+        safetyMarketWaiters.forEach(resolve => resolve({ ...safetyMarketState }));
+        safetyMarketWaiters.clear();
+    }
+
+    return { ...safetyMarketState };
+};
+
+export const waitForSafetyMarket = (timeoutMs = 300000) => {
+    if (!safetyModeEnabled || safetyMarketState.ready) {
+        return Promise.resolve({ ...safetyMarketState, enabled: safetyModeEnabled });
+    }
+
+    return new Promise(resolve => {
+        let timer;
+        const finish = state => {
+            if (timer) clearTimeout(timer);
+            safetyMarketWaiters.delete(finish);
+            resolve(state);
+        };
+
+        safetyMarketWaiters.add(finish);
+        timer = setTimeout(
+            () =>
+                finish({
+                    ...safetyMarketState,
+                    enabled: safetyModeEnabled,
+                    ready: false,
+                }),
+            timeoutMs
+        );
+    });
+};
+
 export const setSafetyModeEnabled = enabled => {
     safetyModeEnabled = Boolean(enabled);
+    if (!safetyModeEnabled) {
+        setSafetyMarketState({ enabled: false, ready: false, symbol: null, market: null, score: 0 });
+    } else {
+        setSafetyMarketState({ enabled: true, ready: false, symbol: null, market: null, score: 0 });
+    }
 
     if (typeof window !== 'undefined') {
         try {
