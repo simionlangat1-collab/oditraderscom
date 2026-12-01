@@ -4,7 +4,7 @@ import { observer as globalObserver } from '../../../utils/observer';
 import { contractStatus, info, log } from '../utils/broadcast';
 import { doUntilDone, getUUID, recoverFromError, tradeOptionToBuy, tradeOptionToProposal } from '../utils/helpers';
 import { assessSafetyEntry, getSafetyModeEnabled } from '../../../../../utils/safety-mode';
-import { getVolatilityMarketCandidates, rankVolatilityMarkets } from '../../../../../utils/safety-market-hunter';
+import { getSafetyContractChoices, getVolatilityMarketCandidates, rankVolatilityMarkets } from '../../../../../utils/safety-market-hunter';
 import { clearProposals, purchaseSuccessful } from './state/actions';
 import { BEFORE_PURCHASE } from './state/constants';
 
@@ -21,6 +21,15 @@ export default Engine =>
 
             if (this.store.getState().scope !== BEFORE_PURCHASE) {
                 return Promise.resolve();
+            }
+
+            // Reapply the configured stake/martingale multiplier for every new
+            // purchase, using the original stake as the fixed baseline.
+            if (this.tradeOptions) {
+                this.tradeOptions = {
+                    ...this.applyRiskManagement(this.tradeOptions),
+                    symbol: this.options?.symbol || this.tradeOptions.symbol,
+                };
             }
 
             // OFF restores the configuration captured before Safety Mode took control.
@@ -365,7 +374,6 @@ export default Engine =>
         }
 
         async prepareSafetyContract(candidate, ticks) {
-            const digitCounts = Array(10).fill(0);
             const symbolMetadata = Array.isArray(api_base.active_symbols)
                 ? api_base.active_symbols.find(
                       item => item?.symbol === candidate.symbol || item?.underlying_symbol === candidate.symbol
@@ -375,48 +383,24 @@ export default Engine =>
             const pipSize = Number.isFinite(pip) && pip > 0 && pip < 1
                 ? Math.max(0, Math.round(-Math.log10(pip)))
                 : 2;
-            const allRecentDigits = (Array.isArray(ticks) ? ticks.slice(-100) : []).map(tick => {
-                const quote = Number(tick?.quote);
-                if (!Number.isFinite(quote)) return null;
-                const formattedQuote = quote.toFixed(pipSize);
-                const digit = Number(formattedQuote.slice(-1));
-                return Number.isInteger(digit) && digit >= 0 && digit <= 9 ? digit : null;
-            }).filter(digit => digit !== null);
-            const recentDigits = allRecentDigits.filter(digit => digit >= 1 && digit <= 8);
-            recentDigits.forEach(digit => { digitCounts[digit]++; });
 
             const isRecoveryTrade = Boolean(this.riskManagementState?.recoveryActive);
             const previousRecoveryDigit = Number(this.riskManagementState?.recoveryDigit);
-            const recoveryDigit =
+            const contractChoices = getSafetyContractChoices(
+                ticks,
+                pipSize,
                 isRecoveryTrade && previousRecoveryDigit >= 1 && previousRecoveryDigit <= 8
                     ? previousRecoveryDigit
-                    : [1, 2, 3, 4, 5, 6, 7, 8].reduce(
-                          (best, digit) => (digitCounts[digit] < digitCounts[best] ? digit : best),
-                          1
-                      );
-            this.safetyRecoveryDigit = recoveryDigit;
-            if (this.riskManagementState) this.riskManagementState.recoveryDigit = recoveryDigit;
-
-            // Recovery keeps the selected recovery digit as its barrier. Otherwise,
-            // all sixteen valid Over/Under barriers are evaluated from recent digit frequency.
-            const contractChoices = [];
-            if (isRecoveryTrade) {
-                contractChoices.push({ contractType: 'DIGITOVER', barrier: recoveryDigit });
-                contractChoices.push({ contractType: 'DIGITUNDER', barrier: recoveryDigit });
-            } else {
-                for (let barrier = 1; barrier <= 8; barrier++) {
-                    contractChoices.push({ contractType: 'DIGITOVER', barrier });
-                    contractChoices.push({ contractType: 'DIGITUNDER', barrier });
-                }
+                    : null
+            );
+            if (!contractChoices.length) {
+                this.emitSafetyStatus('WAITING', {
+                    market: candidate.displayName,
+                    score: candidate.score,
+                    reason: 'no_valid_over_under_recovery_pair',
+                });
+                return null;
             }
-            const hitRate = choice => {
-                if (!allRecentDigits.length) return 0;
-                const hits = allRecentDigits.filter(digit =>
-                    choice.contractType === 'DIGITOVER' ? digit > choice.barrier : digit < choice.barrier
-                ).length;
-                return hits / allRecentDigits.length;
-            };
-            contractChoices.sort((a, b) => Math.abs(hitRate(a) - 0.5) - Math.abs(hitRate(b) - 0.5));
 
             this.is_proposal_subscription_required = true;
             // Only request the highest-ranked Over/Under barrier. Requesting all 16
@@ -433,7 +417,7 @@ export default Engine =>
                     duration_unit: 't',
                     barrierOffset: undefined,
                     secondBarrierOffset: undefined,
-                    recoveryDigit,
+                    recoveryDigit: item.choice.recoveryDigit,
                 };
                 return { choice, options, template: tradeOptionToProposal(options, reference)[0] };
             });
@@ -512,7 +496,7 @@ export default Engine =>
                     duration_unit: 't',
                     barrierOffset: undefined,
                     secondBarrierOffset: undefined,
-                    recoveryDigit,
+                    recoveryDigit: item.choice.recoveryDigit,
                 };
                 this.trade_option = { ...this.options, ...this.tradeOptions };
 
@@ -526,15 +510,27 @@ export default Engine =>
                     contractType: item.choice.contractType,
                     contractLabel: item.choice.contractType === 'DIGITOVER' ? 'Over' : 'Under',
                     barrier: item.choice.barrier,
-                    recoveryDigit,
+                    recoveryDigit: item.choice.recoveryDigit,
                     duration: 1,
                     durationUnit: 't',
                     score: candidate.score,
-                    hitRate: hitRate(item.choice),
+                    hitRate: item.choice.hitRate,
                 };
                 this.safetySelection = selection;
                 this.syncSafetyControls(selection);
                 return selection;
+            }
+            const failedProposal = this.data.proposals.find(entry => entry.error);
+            if (failedProposal) {
+                this.emitSafetyStatus('REJECTED', {
+                    market: candidate.displayName,
+                    contract: templates[0]?.choice.contractType === 'DIGITOVER' ? 'Over' : 'Under',
+                    barrier: templates[0]?.choice.barrier,
+                    recoveryDigit: templates[0]?.choice.recoveryDigit,
+                    score: candidate.score,
+                    reason: 'safety_proposal_rejected',
+                    reasonDetail: failedProposal.error?.message || 'Deriv did not return a purchasable proposal.',
+                });
             }
             return null;
         }
@@ -620,6 +616,21 @@ export default Engine =>
                         }
 
                         if (settled || cancelled) return;
+                        this.emitSafetyStatus('MARKET_RANKED', {
+                            reason: 'market_scan_completed',
+                            scanProgress: {
+                                completed: rankedMarkets.length,
+                                total: rankedMarkets.length,
+                                activeMarkets: [],
+                            },
+                            decisionHistory: rankedMarkets.slice(0, 8).map(item => ({
+                                market: item.displayName,
+                                status: item.allowed ? 'SUITABLE' : 'REJECTED',
+                                score: item.score,
+                                reason: item.reason,
+                                reasonDetail: item.reasonDetail,
+                            })),
+                        });
                         if (disabled || !getSafetyModeEnabled()) {
                             const restored = await this.restoreSafetyBaseline();
                             finish(restored !== false);
