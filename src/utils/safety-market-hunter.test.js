@@ -119,6 +119,25 @@ describe('Safety Mode Over/Under contract and recovery selection', () => {
         expect(choice.recoveryDigit).toBeLessThanOrEqual(6);
     });
 
+    test('never offers Over 8 or Under 1 because neither has a valid recovery digit', () => {
+        const choices = getSafetyContractChoices(digitTicks(), 2);
+        expect(choices.some(choice => choice.contractType === 'DIGITOVER' && choice.barrier === 8)).toBe(false);
+        expect(choices.some(choice => choice.contractType === 'DIGITUNDER' && choice.barrier === 1)).toBe(false);
+        expect(choices).toHaveLength(14);
+    });
+
+    test('edge recovery barriers expose only the valid opposite contract', () => {
+        const overOne = getSafetyContractChoices(digitTicks(), 2, 1);
+        expect(overOne).toHaveLength(1);
+        expect(overOne[0]).toMatchObject({ contractType: 'DIGITOVER', barrier: 1 });
+        expect(overOne[0].recoveryDigit).toBeGreaterThan(1);
+
+        const underEight = getSafetyContractChoices(digitTicks(), 2, 8);
+        expect(underEight).toHaveLength(1);
+        expect(underEight[0]).toMatchObject({ contractType: 'DIGITUNDER', barrier: 8 });
+        expect(underEight[0].recoveryDigit).toBeLessThan(8);
+    });
+
     test('does not invent a recovery digit outside 1–8', () => {
         expect(getSafetyContractChoices(digitTicks(), 2, 9)).toHaveLength(14);
     });
