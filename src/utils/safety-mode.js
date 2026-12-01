@@ -74,11 +74,15 @@ const blocked = (reason, metrics = {}) => ({
 });
 
 export const assessSafetyEntry = (ticks, nowSeconds = Date.now() / 1000) => {
-    if (!Array.isArray(ticks) || ticks.length < MIN_TICK_SAMPLE) {
-        return blocked('insufficient_tick_history', { sampleSize: Array.isArray(ticks) ? ticks.length : 0 });
+    if (!Array.isArray(ticks)) {
+        return blocked('insufficient_tick_history', { sampleSize: 0 });
     }
 
     const recentTicks = ticks.slice(-SAMPLE_WINDOW).map(normalizeSafetyTick).filter(Boolean);
+
+    if (recentTicks.length < MIN_TICK_SAMPLE) {
+        return blocked('insufficient_tick_history', { sampleSize: recentTicks.length });
+    }
     let previousEpoch = -Infinity;
 
     for (const tick of recentTicks) {
