@@ -79,6 +79,13 @@ export const getSafetyContractChoices = (ticks, pipSize = 2, recoveryBarrier = n
 
     barriers.forEach(barrier => {
         ['DIGITOVER', 'DIGITUNDER'].forEach(contractType => {
+            // These edge barriers have no valid recovery digit in the agreed
+            // 1–8 recovery range, so never offer them to the autonomous selector.
+            if (
+                (contractType === 'DIGITOVER' && barrier === 8) ||
+                (contractType === 'DIGITUNDER' && barrier === 1)
+            ) return;
+
             const recoveryCandidates = Array.from({ length: 8 }, (_, index) => index + 1).filter(digit =>
                 contractType === 'DIGITOVER' ? digit > barrier : digit < barrier
             );
