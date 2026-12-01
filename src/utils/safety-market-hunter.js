@@ -1,9 +1,12 @@
 import { assessSafetyEntry, normalizeSafetyTick } from './safety-mode';
 
-const VOLATILITY_NAME = /^Volatility\s+\d+(?:\s*\(\s*1s\s*\))?\s+Index$/i;
+const VOLATILITY_NAME = /^Volatility\\s+\\d+(?:\\s*\\(\\s*1s\\s*\\))?\\s+Index$/i;
+const VOLATILITY_SYMBOL = /^(?:R_\\d+|1HZ\\d+V)$/i;
 
 /**
  * Return every active standard and 1-second Volatility Index.
+ * Do not require exchange_is_open to be explicitly present: the active-symbols
+ * response can omit that flag, and doing so must never make the Hunter blind.
  * The selected symbol is deliberately not used for sorting or preference.
  */
 export const getVolatilityMarketCandidates = activeSymbols => {
@@ -11,28 +14,13 @@ export const getVolatilityMarketCandidates = activeSymbols => {
 
     return activeSymbols
         .filter(item => {
-            const displayName = String(item?.display_name || item?.name || '');
-            const symbol = item?.underlying_symbol || item?.symbol;
-            return (
-                Boolean(symbol) &&
-                VOLATILITY_NAME.test(displayName) &&
-                [true, 1, '1'].includes(item?.exchange_is_open) &&
-                ![true, 1, '1'].includes(item?.is_trading_suspended)
-            );
+            const displayName = String(item?.display_name || item?.name || item?.symbol_display_name || '');
+            const symbol = String(item?.underlying_symbol || item?.symbol || '');
+            const isVolatility = VOLATILITY_NAME.test(displayName) || VOLATILITY_SYMBOL.test(symbol);
+            const isSuspended = [true, 1, '1'].includes(item?.is_trading_suspended);
+            return Boolean(symbol) && isVolatility && !isSuspended;
         })
         .map(item => {
-            const displayName = String(item.display_name || item.name);
-            return {
-                symbol: item.underlying_symbol || item.symbol,
-                displayName,
-                market: item.market,
-                marketDisplayName: item.market_display_name || item.market,
-                submarket: item.submarket,
-                submarketDisplayName: item.submarket_display_name || item.submarket,
-                family: /\(\s*1s\s*\)/i.test(displayName) ? '1-second' : 'standard',
-            };
-        });
-};
 
 const getMovementActivityScore = ticks => {
     if (!Array.isArray(ticks) || ticks.length < 2) return 0;
