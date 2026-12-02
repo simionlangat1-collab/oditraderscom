@@ -44,6 +44,7 @@ import Dashboard from '../dashboard';
 import TradingCenter from '../trading-center/trading-center';
 import FreeBots from '../free-bots/free-bots';
 import ManualTrader from '../manual-trader/manual-trader';
+import StrategyLab from '../strategy-lab/strategy-lab';
 import iconic_bot_xml from '@/xml/iconic-bot.xml?raw';
 import RunStrategy from '../dashboard/run-strategy';
 import './main.scss';
@@ -82,7 +83,7 @@ const AppWrapper = observer(() => {
     const { clear } = summary_card;
     const { DASHBOARD, BOT_BUILDER } = DBOT_TABS;
     const init_render = React.useRef(true);
-    const hash = ['dashboard', 'bot_builder', 'free_bots', 'trading_center', 'manual_trader', 'chart', 'tutorial'];
+    const hash = ['dashboard', 'bot_builder', 'free_bots', 'trading_center', 'manual_trader', 'chart', 'strategy_lab', 'tutorial'];
     const { isDesktop } = useDevice();
     const location = useLocation();
     const navigate = useNavigate();
@@ -492,6 +493,21 @@ const AppWrapper = observer(() => {
                                 >
                                     <ChartWrapper show_digits_stats={false} />
                                 </Suspense>
+                            </div>
+                            <div
+                                label={
+                                    <>
+                                        <LabelPairedChartLineCaptionRegularIcon
+                                            height='24px'
+                                            width='24px'
+                                            fill='var(--text-general)'
+                                        />
+                                        <Localize i18n_default_text='Strategy Lab' />
+                                    </>
+                                }
+                                id='id-strategy-lab'
+                            >
+                                <StrategyLab />
                             </div>
                             <div
                                 label={
