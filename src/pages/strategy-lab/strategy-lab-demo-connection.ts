@@ -1,4 +1,5 @@
 import { DerivWSAccountsService } from '@/services/derivws-accounts.service';
+import { getAuthInfo } from '@/external/deriv-core';
 import { isDemoAccount } from '@/utils/account-helpers';
 
 type DerivMessage = {
@@ -65,16 +66,10 @@ export class StrategyLabDemoConnection {
             throw new Error('Demo trading is locked: select a Deriv Demo account first.');
         }
 
-        let accounts: Record<string, { token?: unknown }> = {};
-        try {
-            accounts = JSON.parse(localStorage.getItem('accountsList') || '{}');
-        } catch {
-            throw new Error('Could not read the saved Deriv account credentials. Reconnect Deriv.');
-        }
-
-        const token = accounts?.[accountId]?.token;
+        const authInfo = getAuthInfo();
+        const token = authInfo?.access_token;
         if (typeof token !== 'string' || !token.trim()) {
-            throw new Error('Demo account token is unavailable. Reconnect the Demo account through Deriv OAuth.');
+            throw new Error('Deriv OAuth access token is unavailable. Reconnect your Demo account through Deriv OAuth.');
         }
 
         return { accountId, token };
