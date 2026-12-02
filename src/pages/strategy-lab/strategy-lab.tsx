@@ -62,6 +62,7 @@ const StrategyLab = () => {
     const [stake, setStake] = useState('1');
     const [winProfitPercent, setWinProfitPercent] = useState('80');
     const [error, setError] = useState('');
+    const [demoActive, setDemoActive] = useState(false);
     const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const cursorRef = useRef(-1);
 
@@ -263,7 +264,7 @@ const StrategyLab = () => {
                 </div>
                 <label className='strategy-lab__field'>
                     <span>Volatility market</span>
-                    <select value={market} onChange={event => setMarket(event.target.value)} disabled={loading || playing}>
+                    <select value={market} onChange={event => setMarket(event.target.value)} disabled={loading || playing || demoActive}>
                         {marketOptions.map(item => <option value={item.value} key={item.value}>{item.label}</option>)}
                     </select>
                 </label>
@@ -318,7 +319,7 @@ const StrategyLab = () => {
                 </div>
             </section>
 
-            <StrategyLabDemo market={market} marketLabel={selectedMarket} />
+            <StrategyLabDemo market={market} marketLabel={selectedMarket} onActiveChange={setDemoActive} />
 
             <section className='strategy-lab__stats'>
                 <article><span>TRADES SETTLED</span><strong>{visibleTrades.length}</strong></article>
