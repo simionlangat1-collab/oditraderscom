@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { getLastDigitForList } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 import { getStrategySixSignal } from './strategy-six-engine';
 import { StrategyLabDemoConnection } from './strategy-lab-demo-connection';
+import { isDemoAccount } from '@/utils/account-helpers';
 
 type TickPoint = { epoch: number; quote: number; digit: number };
 type DemoContractUpdate = {
@@ -37,6 +38,7 @@ const StrategyLabDemo = ({ market, marketLabel, onActiveChange }: Props) => {
     const [error, setError] = useState('');
 
     const connectionRef = useRef<StrategyLabDemoConnection | null>(null);
+    const connectingRef = useRef(false);
     const unsubscribeTicksRef = useRef<(() => void) | null>(null);
     const unsubscribeContractRef = useRef<(() => void) | null>(null);
     const settlementPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -211,8 +213,49 @@ const StrategyLabDemo = ({ market, marketLabel, onActiveChange }: Props) => {
     }, [stake, finishRun]);
     evaluateRef.current = evaluateAndTrade;
 
+    const connectDemo = useCallback(async () => {
+        if (connectionRef.current?.connected || connectingRef.current || runningRef.current) return;
+        const selectedAccount = localStorage.getItem('active_loginid') || '';
+        if (!isDemoAccount(selectedAccount)) {
+            setStatus('DISCONNECTED');
+            setMessage('Select a Deriv Demo account in the account switcher. Strategy Lab will connect automatically when opened with Demo selected.');
+            return;
+        }
+        connectingRef.current = true;
+        setError('');
+        setStatus('CONNECTING');
+        setMessage('Automatically verifying your Demo account and opening the private Strategy Lab connection…');
+        setBalance(null);
+        const connection = new StrategyLabDemoConnection();
+        connectionRef.current = connection;
+        try {
+            const account = await connection.connect();
+            if (connectionRef.current !== connection) { connection.close(); return; }
+            setAccountId(account.loginid);
+            setBalance(account.balance);
+            setCurrency(account.currency);
+            setStatus('READY');
+            setMessage('Demo account connected and verified. Press RUN when you are ready; no trades have been placed.');
+        } catch (connectionError) {
+            if (connectionRef.current === connection) {
+                connection.close();
+                connectionRef.current = null;
+            }
+            setError(connectionError instanceof Error ? connectionError.message : 'Could not connect the Demo account.');
+            setStatus('ERROR');
+            setMessage('Automatic Demo connection failed. No trades have been placed.');
+        } finally {
+            connectingRef.current = false;
+        }
+    }, []);
+
     const startRun = async () => {
-        if (connectionRef.current || runningRef.current) return;
+        if (runningRef.current || connectingRef.current) return;
+        const connection = connectionRef.current;
+        if (!connection?.connected) {
+            setError('Demo account is not connected yet. Wait for automatic connection or use Reconnect Demo.');
+            return;
+        }
         const stakeAmount = Number(stake);
         const targetAmount = Number(targetProfit);
         const lossAmount = Number(maxLoss);
@@ -246,14 +289,8 @@ const StrategyLabDemo = ({ market, marketLabel, onActiveChange }: Props) => {
         busyRef.current = false;
         openContractRef.current = false;
 
-        const connection = new StrategyLabDemoConnection();
-        connectionRef.current = connection;
         try {
-            const account = await connection.connect();
-            setAccountId(account.loginid);
-            setBalance(account.balance);
-            setCurrency(account.currency);
-            if (stakeAmount > account.balance) throw new Error('Your Demo stake exceeds the verified account balance.');
+            if (stakeAmount > (balance ?? 0)) throw new Error('Your Demo stake exceeds the verified account balance.');
             const history = await connection.loadTickHistory(runMarketRef.current, 1000);
             const pipSize = history.pipSize;
             historyRef.current = history.times.map((epoch, index) => {
@@ -303,6 +340,10 @@ const StrategyLabDemo = ({ market, marketLabel, onActiveChange }: Props) => {
         onActiveChange(active);
     }, [active, onActiveChange]);
 
+    useEffect(() => {
+        void connectDemo();
+    }, [connectDemo]);
+
     useEffect(() => () => {
         // On navigation away, stop new entries and release only this component's socket.
         runningRef.current = false;
@@ -335,12 +376,14 @@ const StrategyLabDemo = ({ market, marketLabel, onActiveChange }: Props) => {
             </div>
             {error && <p className='strategy-lab__error' role='alert'>{error}</p>}
             <div className='strategy-lab__actions'>
-                {!active ? (
-                    <button type='button' onClick={startRun} disabled={!!connectionRef.current}>CONNECT &amp; RUN DEMO</button>
-                ) : (
-                    <button type='button' className='strategy-lab__secondary' onClick={stopRun} disabled={status === 'STOPPING'}>STOP DEMO</button>
-                )}
-                <span>Real account IDs are rejected before the private socket is opened.</span>
+                {!active && status === 'READY' ? (
+                    <button type='button' onClick={startRun}>RUN STRATEGY #6</button>
+                ) : !active && status !== 'READY' ? (
+                    <button type='button' onClick={() => void connectDemo()} disabled={status === 'CONNECTING'}>RECONNECT DEMO</button>
+                ) : status === 'RUNNING' || status === 'STOPPING' || status === 'CONNECTING' ? (
+                    <button type='button' className='strategy-lab__secondary' onClick={stopRun} disabled={status !== 'RUNNING'}>STOP DEMO</button>
+                ) : null}
+                <span>Demo connects automatically when this page opens with a Demo account selected. RUN is always manual; connecting never places a trade.</span>
             </div>
         </section>
     );
