@@ -21,7 +21,7 @@ const MARKETS = [
     { label: 'Volatility 100 (1s) Index', value: '1HZ100V' },
 ];
 
-const REPLAY_INTERVAL_MS = 250;
+const REPLAY_INTERVAL_MS = 1000;
 const HISTORY_COUNT = 1000;
 
 const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
@@ -250,7 +250,7 @@ const StrategyLab = () => {
                         {playing ? 'REPLAYING…' : cursor >= ticks.length - 1 && ticks.length ? 'REPLAY AGAIN' : 'START REPLAY'}
                     </button>
                     <button type='button' className='strategy-lab__secondary' onClick={resetReplay} disabled={!ticks.length || loading}>RESET</button>
-                    <span>One historical tick every 250 ms · chronological order</span>
+                    <span>One historical tick every second · chronological order</span>
                 </div>
             </section>
 
