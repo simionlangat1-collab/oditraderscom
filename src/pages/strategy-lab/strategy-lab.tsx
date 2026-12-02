@@ -70,6 +70,9 @@ const StrategyLab = () => {
     const [loading, setLoading] = useState(false);
     const [playing, setPlaying] = useState(false);
     const [replaySpeed, setReplaySpeed] = useState<ReplaySpeed>('10');
+    const [startingBalance, setStartingBalance] = useState('100');
+    const [stake, setStake] = useState('1');
+    const [winProfitPercent, setWinProfitPercent] = useState('80');
     const [error, setError] = useState('');
     const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const cursorRef = useRef(-1);
@@ -85,6 +88,49 @@ const StrategyLab = () => {
     const wins = visibleTrades.filter(trade => trade.won).length;
     const losses = visibleTrades.length - wins;
     const winRate = visibleTrades.length ? (wins / visibleTrades.length) * 100 : 0;
+    const balanceInput = Number(startingBalance);
+    const stakeInput = Number(stake);
+    const profitRateInput = Number(winProfitPercent);
+    const safeStartingBalance = Number.isFinite(balanceInput) && balanceInput >= 0 ? balanceInput : 0;
+    const safeStake = Number.isFinite(stakeInput) && stakeInput >= 0 ? stakeInput : 0;
+    const safeProfitRate = Number.isFinite(profitRateInput) && profitRateInput >= 0 ? profitRateInput : 0;
+    const financialAnalysis = useMemo(() => {
+        let equity = safeStartingBalance;
+        let peak = equity;
+        let maxDrawdown = 0;
+        let grossWinningProfit = 0;
+        let grossLoss = 0;
+        const curve = [equity];
+
+        visibleTrades.forEach(trade => {
+            if (trade.won) {
+                const profit = safeStake * safeProfitRate / 100;
+                equity += profit;
+                grossWinningProfit += profit;
+            } else {
+                equity -= safeStake;
+                grossLoss += safeStake;
+            }
+            peak = Math.max(peak, equity);
+            maxDrawdown = Math.max(maxDrawdown, peak - equity);
+            curve.push(equity);
+        });
+
+        const totalStake = visibleTrades.length * safeStake;
+        const grossPayout = wins * safeStake * (1 + safeProfitRate / 100);
+        const netProfit = equity - safeStartingBalance;
+        const maxDrawdownPercent = peak > 0 ? (maxDrawdown / peak) * 100 : 0;
+        const profitFactor = grossLoss > 0 ? grossWinningProfit / grossLoss : grossWinningProfit > 0 ? Infinity : 0;
+        const minValue = Math.min(...curve);
+        const maxValue = Math.max(...curve);
+        const range = maxValue - minValue || 1;
+        const points = curve.map((value, index) => {
+            const x = curve.length > 1 ? (index / (curve.length - 1)) * 600 : 0;
+            const y = 120 - ((value - minValue) / range) * 100;
+            return `${x},${y}`;
+        }).join(' ');
+        return { totalStake, grossPayout, netProfit, maxDrawdown, maxDrawdownPercent, profitFactor, equity, points };
+    }, [visibleTrades, wins, safeStake, safeProfitRate, safeStartingBalance]);
     const progress = ticks.length ? Math.max(0, ((cursor + 1) / ticks.length) * 100) : 0;
 
     const stopReplay = () => {
@@ -289,6 +335,37 @@ const StrategyLab = () => {
                 <article><span>WINS</span><strong className='is-win'>{wins}</strong></article>
                 <article><span>LOSSES</span><strong className='is-loss'>{losses}</strong></article>
                 <article><span>WIN RATE</span><strong>{visibleTrades.length ? winRate.toFixed(1) + '%' : '—'}</strong></article>
+            </section>
+
+            <section className='strategy-lab__panel strategy-lab__analysis'>
+                <div className='strategy-lab__section-heading'>
+                    <div><span className='strategy-lab__step'>04</span><h2>Profitability &amp; drawdown analysis</h2></div>
+                    <span className='strategy-lab__mode'>ASSUMPTION-BASED</span>
+                </div>
+                <p className='strategy-lab__analysis-note'>Set the same assumptions when comparing markets. These are hypothetical figures, not historical Deriv contract prices or payouts.</p>
+                <div className='strategy-lab__assumptions'>
+                    <label><span>Starting balance (USD)</span><input type='number' min='0' step='0.01' value={startingBalance} onChange={event => setStartingBalance(event.target.value)} /></label>
+                    <label><span>Stake per trade (USD)</span><input type='number' min='0' step='0.01' value={stake} onChange={event => setStake(event.target.value)} /></label>
+                    <label><span>Net profit on a WIN (%)</span><input type='number' min='0' step='1' value={winProfitPercent} onChange={event => setWinProfitPercent(event.target.value)} /></label>
+                </div>
+                <div className='strategy-lab__financial-stats'>
+                    <article><span>TOTAL STAKE</span><strong>${financialAnalysis.totalStake.toFixed(2)}</strong></article>
+                    <article><span>GROSS PAYOUT</span><strong>${financialAnalysis.grossPayout.toFixed(2)}</strong></article>
+                    <article><span>NET P/L</span><strong className={financialAnalysis.netProfit >= 0 ? 'is-win' : 'is-loss'}>{financialAnalysis.netProfit >= 0 ? '+' : '−'}${Math.abs(financialAnalysis.netProfit).toFixed(2)}</strong></article>
+                    <article><span>ENDING BALANCE</span><strong>${financialAnalysis.equity.toFixed(2)}</strong></article>
+                    <article><span>MAX DRAWDOWN</span><strong className='is-loss'>${financialAnalysis.maxDrawdown.toFixed(2)} ({financialAnalysis.maxDrawdownPercent.toFixed(1)}%)</strong></article>
+                    <article><span>PROFIT FACTOR</span><strong>{Number.isFinite(financialAnalysis.profitFactor) ? financialAnalysis.profitFactor.toFixed(2) : '∞'}</strong></article>
+                </div>
+                <div className='strategy-lab__equity'>
+                    <div><strong>Hypothetical balance curve</strong><span>Updates as trades settle during replay</span></div>
+                    {visibleTrades.length ? (
+                        <svg viewBox='0 0 600 130' role='img' aria-label='Hypothetical account balance curve'>
+                            <line x1='0' y1='120' x2='600' y2='120' />
+                            <polyline points={financialAnalysis.points} />
+                        </svg>
+                    ) : <div className='strategy-lab__empty'>The balance curve will appear as replayed trades settle.</div>}
+                </div>
+                <p className='strategy-lab__analysis-footnote'>Model: a WIN earns the configured net profit percentage of stake; a LOSS loses the full stake. Gross payout includes the returned stake on winning trades. Max drawdown measures the largest peak-to-trough fall in the hypothetical balance.</p>
             </section>
 
             <section className='strategy-lab__panel strategy-lab__results'>
