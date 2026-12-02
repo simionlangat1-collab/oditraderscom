@@ -7,6 +7,7 @@ import './strategy-lab.scss';
 
 type TickPoint = { epoch: number; quote: number; digit: number };
 type BacktestTrade = { id: number; resultIndex: number; entryDigit: number; contract: 'OVER 2' | 'UNDER 7'; won: boolean };
+type ReplaySpeed = '1' | '5' | '10' | '25' | '50' | '100' | 'MAX';
 
 const MARKETS = [
     { label: 'Volatility 10 Index', value: 'R_10' },
@@ -21,7 +22,6 @@ const MARKETS = [
     { label: 'Volatility 100 (1s) Index', value: '1HZ100V' },
 ];
 
-const REPLAY_INTERVAL_MS = 1000;
 const HISTORY_COUNT = 1000;
 
 const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
@@ -69,6 +69,7 @@ const StrategyLab = () => {
     const [cursor, setCursor] = useState(-1);
     const [loading, setLoading] = useState(false);
     const [playing, setPlaying] = useState(false);
+    const [replaySpeed, setReplaySpeed] = useState<ReplaySpeed>('10');
     const [error, setError] = useState('');
     const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const cursorRef = useRef(-1);
@@ -162,23 +163,37 @@ const StrategyLab = () => {
             cursorRef.current = -1;
             setVisibleTrades([]);
         }
+        const tradesByResultIndex = new Map<number, BacktestTrade[]>();
+        trades.forEach(trade => {
+            const grouped = tradesByResultIndex.get(trade.resultIndex) ?? [];
+            grouped.push(trade);
+            tradesByResultIndex.set(trade.resultIndex, grouped);
+        });
+        const isMaxSpeed = replaySpeed === 'MAX';
+        const intervalMs = isMaxSpeed ? 16 : Math.max(10, 1000 / Number(replaySpeed));
+        const ticksPerUpdate = isMaxSpeed ? 50 : 1;
         setPlaying(true);
         timerRef.current = setInterval(() => {
-            const nextCursor = cursorRef.current + 1;
-            if (nextCursor >= ticks.length) {
+            let nextCursor = cursorRef.current;
+            const settledInBatch: BacktestTrade[] = [];
+            for (let step = 0; step < ticksPerUpdate; step += 1) {
+                nextCursor += 1;
+                if (nextCursor >= ticks.length) break;
+                const completedAtTick = tradesByResultIndex.get(nextCursor);
+                if (completedAtTick) settledInBatch.push(...completedAtTick);
+                if (nextCursor === ticks.length - 1) break;
+            }
+            if (nextCursor < 0 || nextCursor >= ticks.length) {
                 stopReplay();
                 return;
             }
             cursorRef.current = nextCursor;
             setCursor(nextCursor);
-            const completedTrades = trades.filter(trade => trade.resultIndex === nextCursor);
-            if (completedTrades.length) {
-                setVisibleTrades(previous => [...previous, ...completedTrades]);
+            if (settledInBatch.length) {
+                setVisibleTrades(previous => [...previous, ...settledInBatch]);
             }
-            if (nextCursor === ticks.length - 1) {
-                stopReplay();
-            }
-        }, REPLAY_INTERVAL_MS);
+            if (nextCursor === ticks.length - 1) stopReplay();
+        }, intervalMs);
     };
 
     const resetReplay = () => {
@@ -190,11 +205,11 @@ const StrategyLab = () => {
 
     const replayStatus = useMemo(() => {
         if (loading) return 'LOADING HISTORICAL TICKS';
-        if (playing) return 'REPLAYING AT NORMAL SPEED';
+        if (playing) return replaySpeed === 'MAX' ? 'REPLAYING AT MAX SPEED' : `REPLAYING AT ${replaySpeed}× SPEED`;
         if (cursor >= ticks.length - 1 && ticks.length) return 'REPLAY COMPLETE';
         if (ticks.length) return 'READY TO REPLAY';
         return 'WAITING FOR HISTORICAL DATA';
-    }, [loading, playing, cursor, ticks.length]);
+    }, [loading, playing, replaySpeed, cursor, ticks.length]);
 
     return (
         <main className='strategy-lab'>
@@ -236,7 +251,7 @@ const StrategyLab = () => {
 
             <section className='strategy-lab__panel strategy-lab__replay'>
                 <div className='strategy-lab__section-heading'>
-                    <div><span className='strategy-lab__step'>02</span><h2>Normal-speed replay</h2></div>
+                    <div><span className='strategy-lab__step'>02</span><h2>Historical replay</h2></div>
                     <span className='strategy-lab__status'>{replayStatus}</span>
                 </div>
                 <div className='strategy-lab__replay-screen'>
@@ -245,12 +260,27 @@ const StrategyLab = () => {
                     <div><span>REPLAY TICK</span><strong>{cursor >= 0 ? cursor + 1 : '—'} / {ticks.length || '—'}</strong></div>
                 </div>
                 <div className='strategy-lab__progress'><span style={{ width: progress + '%' }} /></div>
+                <div className='strategy-lab__replay-controls'>
+                    <label className='strategy-lab__speed-field'>
+                        <span>Replay speed</span>
+                        <select value={replaySpeed} onChange={event => setReplaySpeed(event.target.value as ReplaySpeed)} disabled={playing || loading}>
+                            <option value='1'>1× · Normal</option>
+                            <option value='5'>5×</option>
+                            <option value='10'>10× · Recommended</option>
+                            <option value='25'>25×</option>
+                            <option value='50'>50×</option>
+                            <option value='100'>100×</option>
+                            <option value='MAX'>MAX · Accelerated</option>
+                        </select>
+                    </label>
+                    <span className='strategy-lab__speed-note'>{replaySpeed === 'MAX' ? 'Processes up to 50 chronological ticks per screen update.' : `One chronological tick every ${(1000 / Number(replaySpeed) / 1000).toFixed(2)} seconds.`}</span>
+                </div>
                 <div className='strategy-lab__actions'>
                     <button type='button' onClick={startReplay} disabled={!ticks.length || playing || loading}>
                         {playing ? 'REPLAYING…' : cursor >= ticks.length - 1 && ticks.length ? 'REPLAY AGAIN' : 'START REPLAY'}
                     </button>
                     <button type='button' className='strategy-lab__secondary' onClick={resetReplay} disabled={!ticks.length || loading}>RESET</button>
-                    <span>One historical tick every second · chronological order</span>
+                    <span>All ticks and settlements remain in chronological order · no live trades</span>
                 </div>
             </section>
 
