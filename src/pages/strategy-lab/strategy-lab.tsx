@@ -4,6 +4,7 @@ import { doUntilDone, getLastDigitForList } from '@/external/bot-skeleton/servic
 import { useApiBase } from '@/hooks/useApiBase';
 import { getVolatilityMarketCandidates } from '@/utils/safety-market-hunter';
 import { getStrategySixSignal } from './strategy-six-engine';
+import StrategyLabDemo from './strategy-lab-demo';
 import './strategy-lab.scss';
 
 type TickPoint = { epoch: number; quote: number; digit: number };
@@ -316,6 +317,8 @@ const StrategyLab = () => {
                     <span>All ticks and settlements remain in chronological order · no live trades</span>
                 </div>
             </section>
+
+            <StrategyLabDemo market={market} marketLabel={selectedMarket} />
 
             <section className='strategy-lab__stats'>
                 <article><span>TRADES SETTLED</span><strong>{visibleTrades.length}</strong></article>
