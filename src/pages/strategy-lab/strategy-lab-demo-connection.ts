@@ -142,7 +142,6 @@ export class StrategyLabDemoConnection {
             throw error;
         }
     }
-    }
 
     private handleMessage(event: MessageEvent) {
         let message: DerivMessage;
