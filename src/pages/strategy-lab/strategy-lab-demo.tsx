@@ -30,6 +30,9 @@ type MarketScanSummary = {
 
 type AutoMarketCandidate = MarketScanSummary & { ticks: TickPoint[]; pipSize: number };
 
+const MAX_MARTINGALE_LEVEL = 3;
+const MIN_MARTINGALE_MULTIPLIER = 1;
+const MAX_MARTINGALE_MULTIPLIER = 2.5;
 const MIN_AUTO_SCAN_TRADES = 30;
 const MIN_AUTO_SCAN_WIN_RATE = 55;
 
@@ -96,6 +99,9 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
     const [stake, setStake] = useState('1');
     const [targetProfit, setTargetProfit] = useState('5');
     const [maxLoss, setMaxLoss] = useState('5');
+    const [martingaleMultiplier, setMartingaleMultiplier] = useState('2');
+    const [martingaleLevel, setMartingaleLevel] = useState(0);
+    const [nextStake, setNextStake] = useState(1);
     const [status, setStatus] = useState<DemoStatus>('DISCONNECTED');
     const [message, setMessage] = useState('Demo account required. Real accounts are blocked.');
     const [accountId, setAccountId] = useState('');
@@ -129,6 +135,10 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
     const stopRequestedRef = useRef(false);
     const lastSignalEpochRef = useRef<number | null>(null);
     const netProfitRef = useRef(0);
+    const baseStakeRef = useRef(1);
+    const activeStakeRef = useRef(1);
+    const martingaleLevelRef = useRef(0);
+    const martingaleMultiplierRef = useRef(2);
     const runMarketRef = useRef(market);
     const runMarketLabelRef = useRef(marketLabel);
     const evaluateRef = useRef<() => Promise<void>>(async () => undefined);
@@ -274,8 +284,28 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
             return;
         }
         if (netProfitRef.current <= -Number(maxLoss)) {
-            finishRun('LOSS LIMIT HIT', `Maximum Demo loss reached: -$${Math.abs(netProfitRef.current).toFixed(2)}. No more entries.`);
+            finishRun('LOSS LIMIT HIT', `Maximum Demo loss reached: -${Math.abs(netProfitRef.current).toFixed(2)}. No more entries.`);
             return;
+        }
+        if (safeProfit > 0) {
+            martingaleLevelRef.current = 0;
+            activeStakeRef.current = baseStakeRef.current;
+            setMartingaleLevel(0);
+            setNextStake(baseStakeRef.current);
+        } else if (safeProfit < 0) {
+            if (martingaleLevelRef.current >= MAX_MARTINGALE_LEVEL) {
+                finishRun('LOSS LIMIT HIT', `Maximum Martingale recovery level (${MAX_MARTINGALE_LEVEL}) lost. No fourth recovery trade will be placed.`);
+                return;
+            }
+            martingaleLevelRef.current += 1;
+            const recoveryStake = activeStakeRef.current * martingaleMultiplierRef.current;
+            if (!Number.isFinite(recoveryStake) || recoveryStake <= 0) {
+                finishRun('ERROR', 'Martingale produced an invalid recovery stake. Trading has been stopped safely.');
+                return;
+            }
+            activeStakeRef.current = recoveryStake;
+            setMartingaleLevel(martingaleLevelRef.current);
+            setNextStake(recoveryStake);
         }
         if (stopRequestedRef.current || !runningRef.current) {
             setStatus('STOPPED');
@@ -360,7 +390,7 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
 
         const connection = connectionRef.current;
         const activeMarket = runMarketRef.current;
-        const stakeAmount = Number(stake);
+        const stakeAmount = activeStakeRef.current;
         if (!connection || !runningRef.current || !Number.isFinite(stakeAmount) || stakeAmount <= 0) return;
 
         busyRef.current = true;
@@ -420,7 +450,7 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
                 setMessage('A Demo contract is open. The private connection is being retained until settlement.');
             }
         }
-    }, [stake, finishRun]);
+    }, [finishRun]);
     evaluateRef.current = evaluateAndTrade;
 
     const connectDemo = useCallback(async () => {
@@ -469,12 +499,17 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
         const stakeAmount = Number(stake);
         const targetAmount = Number(targetProfit);
         const lossAmount = Number(maxLoss);
+        const multiplierAmount = Number(martingaleMultiplier);
         if (!Number.isFinite(stakeAmount) || stakeAmount <= 0) {
             setError('Enter a valid positive Demo stake.');
             return;
         }
         if (!Number.isFinite(targetAmount) || targetAmount <= 0 || !Number.isFinite(lossAmount) || lossAmount <= 0) {
             setError('Target profit and maximum loss must both be greater than zero.');
+            return;
+        }
+        if (!Number.isFinite(multiplierAmount) || multiplierAmount < MIN_MARTINGALE_MULTIPLIER || multiplierAmount > MAX_MARTINGALE_MULTIPLIER) {
+            setError(`Martingale multiplier must be between ${MIN_MARTINGALE_MULTIPLIER.toFixed(1)}× and ${MAX_MARTINGALE_MULTIPLIER.toFixed(1)}×.`);
             return;
         }
 
@@ -486,6 +521,12 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
         setBalance(null);
         setNetProfit(0);
         netProfitRef.current = 0;
+        baseStakeRef.current = stakeAmount;
+        activeStakeRef.current = stakeAmount;
+        martingaleLevelRef.current = 0;
+        martingaleMultiplierRef.current = multiplierAmount;
+        setMartingaleLevel(0);
+        setNextStake(stakeAmount);
         setTradeCount(0);
         setWins(0);
         setLosses(0);
@@ -619,9 +660,14 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
                 </div>
             )}
             <div className='strategy-lab__demo-config'>
-                <label><span>Demo stake ({currency})</span><input type='number' min='0.35' step='0.01' value={stake} onChange={event => setStake(event.target.value)} disabled={active} /></label>
+                <label><span>Base Demo stake ({currency})</span><input type='number' min='0.35' step='0.01' value={stake} onChange={event => setStake(event.target.value)} disabled={active} /></label>
                 <label><span>Target profit ({currency})</span><input type='number' min='0.01' step='0.01' value={targetProfit} onChange={event => setTargetProfit(event.target.value)} disabled={active} /></label>
                 <label><span>Maximum loss ({currency})</span><input type='number' min='0.01' step='0.01' value={maxLoss} onChange={event => setMaxLoss(event.target.value)} disabled={active} /></label>
+                <label><span>Martingale multiplier (1.0×–2.5×)</span><input type='number' min='1' max='2.5' step='0.1' value={martingaleMultiplier} onChange={event => setMartingaleMultiplier(event.target.value)} disabled={active} /></label>
+            </div>
+            <div className='strategy-lab__demo-status'>
+                <strong>MARTINGALE · LEVEL {martingaleLevel} / {MAX_MARTINGALE_LEVEL}</strong>
+                <span>Next stake: {currency} {nextStake.toFixed(2)} · Multiplier: {martingaleMultiplier}× · A winning settlement resets the stake to the base amount.</span>
             </div>
             <div className='strategy-lab__demo-account'>
                 <div><span>ACCOUNT</span><strong>{accountId || 'Not connected'}</strong></div>
