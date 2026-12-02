@@ -48,6 +48,7 @@ export class StrategyLabDemoConnection {
     private subscriptionRequests = new Map<string, number>();
     private accountId = '';
     private currency = 'USD';
+    private closed = false;
 
     get connected(): boolean {
         return this.socket?.readyState === WebSocket.OPEN;
@@ -92,11 +93,13 @@ export class StrategyLabDemoConnection {
                 balance: Number(balance.balance?.balance || 0),
             };
         }
+        this.closed = false;
         const credentials = this.getActiveDemoCredentials();
         this.accountId = credentials.accountId;
 
         // Request an account-scoped OTP URL; never reuse the shared app socket.
         const websocketUrl = await DerivWSAccountsService.fetchOTPWebSocketURL(credentials.token, credentials.accountId);
+        if (this.closed) throw new Error('Strategy Lab Demo connection was cancelled.');
         this.assertSameDemoAccount();
 
         const socket = new WebSocket(websocketUrl);
@@ -304,6 +307,7 @@ export class StrategyLabDemoConnection {
     }
 
     close() {
+        this.closed = true;
         const socket = this.socket;
         this.rejectAllPending(new Error('Strategy Lab Demo connection stopped.'));
         this.socket = null;
