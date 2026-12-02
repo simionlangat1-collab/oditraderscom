@@ -51,6 +51,7 @@ const buildStrategySixTrades = (ticks: TickPoint[]): BacktestTrade[] => {
 const StrategyLab = () => {
     const { isAuthorized, connectionStatus } = useApiBase();
     const [market, setMarket] = useState('R_100');
+    const [demoMarket, setDemoMarket] = useState('R_100');
     const [ticks, setTicks] = useState<TickPoint[]>([]);
     const [trades, setTrades] = useState<BacktestTrade[]>([]);
     const [visibleTrades, setVisibleTrades] = useState<BacktestTrade[]>([]);
@@ -74,6 +75,7 @@ const StrategyLab = () => {
             : MARKETS;
     }, [isAuthorized, connectionStatus]);
     const selectedMarket = marketOptions.find(item => item.value === market)?.label ?? market;
+    const selectedDemoMarket = marketOptions.find(item => item.value === demoMarket)?.label ?? demoMarket;
     const currentTick = cursor >= 0 ? ticks[cursor] : undefined;
     const wins = visibleTrades.filter(trade => trade.won).length;
     const losses = visibleTrades.length - wins;
@@ -406,7 +408,7 @@ const StrategyLab = () => {
             )}
 
             {mode === 'demo' && (
-                <StrategyLabDemo market={market} marketLabel={selectedMarket} onActiveChange={setDemoActive} />
+                <StrategyLabDemo market={demoMarket} marketLabel={selectedDemoMarket} markets={marketOptions} onMarketChange={setDemoMarket} onActiveChange={setDemoActive} />
             )}
         </main>
     );
