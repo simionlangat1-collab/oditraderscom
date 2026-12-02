@@ -680,7 +680,7 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
             </div>
             <div className='strategy-lab__demo-status'>
                 <strong>MARTINGALE · LEVEL {martingaleLevel} / {MAX_MARTINGALE_LEVEL}</strong>
-                <span>Next stake: {currency} {nextStake.toFixed(2)} · Multiplier: {martingaleMultiplier}× · A winning settlement resets the stake to the base amount.</span>
+                <span>Next stake: {currency} {(active ? nextStake : (Number(stake) || 0)).toFixed(2)} · Multiplier: {martingaleMultiplier}× · A winning settlement resets the stake to the base amount.</span>
             </div>
             <div className='strategy-lab__demo-account'>
                 <div><span>ACCOUNT</span><strong>{accountId || 'Not connected'}</strong></div>
