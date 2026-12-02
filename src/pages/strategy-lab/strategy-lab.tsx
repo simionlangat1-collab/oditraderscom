@@ -38,9 +38,9 @@ const buildStrategySixTrades = (ticks: TickPoint[]): BacktestTrade[] => {
         const confirmationAverage = average(confirmationWindow);
 
         let contract: BacktestTrade['contract'] | null = null;
-        if (analysisAverage >= 5.2 && confirmationAverage >= 5.2 && finalConfirmationDigit >= 5) {
+        if (confirmationAverage > analysisAverage && finalConfirmationDigit >= 5) {
             contract = 'OVER 2';
-        } else if (analysisAverage <= 3.8 && confirmationAverage <= 3.8 && finalConfirmationDigit <= 4) {
+        } else if (confirmationAverage < analysisAverage && finalConfirmationDigit <= 4) {
             contract = 'UNDER 7';
         }
 
@@ -125,7 +125,7 @@ const StrategyLab = () => {
                 throw new Error('Deriv returned no historical ticks for this market.');
             }
 
-            const pipSizeValue = history.pip_size ?? api_base.pip_sizes?.[market] ?? 2;
+            const pipSizeValue = history.pip_size ?? response.pip_size ?? api_base.pip_sizes?.[market] ?? 2;
             const pipSize = Number.isFinite(Number(pipSizeValue)) ? Number(pipSizeValue) : 2;
             const parsedTicks: TickPoint[] = history.times.map((time: number, index: number) => {
                 const quote = Number(history.prices[index]);
@@ -217,7 +217,7 @@ const StrategyLab = () => {
                     <div><strong>1 tick</strong><span>Final confirmation</span></div>
                     <div><strong>Next tick</strong><span>Simulated contract result</span></div>
                 </div>
-                <p className='strategy-lab__rule-note'>Direction rule: OVER 2 when both window averages are at least 5.2 and the final confirmation digit is 5–9. UNDER 7 when both averages are at most 3.8 and the final confirmation digit is 0–4. All other setups are skipped.</p>
+                <p className='strategy-lab__rule-note'>Direction rule: OVER 2 when the recent 5-tick average rises above the 20-tick average and the final confirmation digit is 5–9. UNDER 7 when the recent average falls below the 20-tick average and the final confirmation digit is 0–4. Flat or conflicting setups are skipped.</p>
                 <div className='strategy-lab__actions'>
                     <button type='button' onClick={fetchHistory} disabled={loading || playing || !isAuthorized}>
                         {loading ? 'LOADING…' : 'LOAD HISTORICAL TICKS'}
@@ -239,8 +239,8 @@ const StrategyLab = () => {
                 </div>
                 <div className='strategy-lab__progress'><span style={{ width: progress + '%' }} /></div>
                 <div className='strategy-lab__actions'>
-                    <button type='button' onClick={startReplay} disabled={!ticks.length || playing || loading || cursor >= ticks.length - 1}>
-                        {playing ? 'REPLAYING…' : 'START REPLAY'}
+                    <button type='button' onClick={startReplay} disabled={!ticks.length || playing || loading}>
+                        {playing ? 'REPLAYING…' : cursor >= ticks.length - 1 && ticks.length ? 'REPLAY AGAIN' : 'START REPLAY'}
                     </button>
                     <button type='button' className='strategy-lab__secondary' onClick={resetReplay} disabled={!ticks.length || loading}>RESET</button>
                     <span>One historical tick every 250 ms · chronological order</span>
