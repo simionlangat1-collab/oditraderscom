@@ -17,9 +17,15 @@ type DemoContractUpdate = {
 };
 type DemoStatus = 'DISCONNECTED' | 'CONNECTING' | 'READY' | 'RUNNING' | 'STOPPING' | 'TARGET HIT' | 'LOSS LIMIT HIT' | 'STOPPED' | 'ERROR';
 
-type Props = { market: string; marketLabel: string; onActiveChange: (active: boolean) => void };
+type Props = {
+    market: string;
+    marketLabel: string;
+    markets: { label: string; value: string }[];
+    onMarketChange: (market: string) => void;
+    onActiveChange: (active: boolean) => void;
+};
 
-const StrategyLabDemo = ({ market, marketLabel, onActiveChange }: Props) => {
+const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiveChange }: Props) => {
     const [stake, setStake] = useState('1');
     const [targetProfit, setTargetProfit] = useState('5');
     const [maxLoss, setMaxLoss] = useState('5');
@@ -357,6 +363,12 @@ const StrategyLabDemo = ({ market, marketLabel, onActiveChange }: Props) => {
                 <span className='strategy-lab__mode'>DEMO ACCOUNT ONLY</span>
             </div>
             <p className='strategy-lab__analysis-note'>Uses the same shared Strategy #6 signal engine as Historical Backtest. Demo execution follows real Deriv ticks and actual proposal prices; it is not accelerated replay.</p>
+            <label className='strategy-lab__field strategy-lab__demo-market'>
+                <span>Market selection</span>
+                <select value={market} onChange={event => onMarketChange(event.target.value)} disabled={active}>
+                    {markets.map(item => <option value={item.value} key={item.value}>{item.label}</option>)}
+                </select>
+            </label>
             <div className='strategy-lab__demo-config'>
                 <label><span>Demo stake ({currency})</span><input type='number' min='0.35' step='0.01' value={stake} onChange={event => setStake(event.target.value)} disabled={active} /></label>
                 <label><span>Target profit ({currency})</span><input type='number' min='0.01' step='0.01' value={targetProfit} onChange={event => setTargetProfit(event.target.value)} disabled={active} /></label>
