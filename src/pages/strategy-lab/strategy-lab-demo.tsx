@@ -30,6 +30,7 @@ type MarketScanSummary = {
 
 type AutoMarketCandidate = MarketScanSummary & { ticks: TickPoint[]; pipSize: number };
 
+const MARTINGALE_ENABLED = false;
 const MAX_MARTINGALE_LEVEL = 3;
 const MIN_MARTINGALE_MULTIPLIER = 1;
 const MAX_MARTINGALE_MULTIPLIER = 2.5;
@@ -289,7 +290,8 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
             finishRun('LOSS LIMIT HIT', `Maximum Demo loss reached: -${Math.abs(netProfitRef.current).toFixed(2)}. No more entries.`);
             return;
         }
-        if (safeProfit > 0) {
+        if (!MARTINGALE_ENABLED || safeProfit >= 0) {
+            // Temporary safety switch: keep every Demo entry at the original base stake.
             martingaleLevelRef.current = 0;
             activeStakeRef.current = baseStakeRef.current;
             setMartingaleLevel(0);
@@ -524,7 +526,7 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
             setError('Base stake cannot exceed the configured maximum-loss amount.');
             return;
         }
-        if (!Number.isFinite(multiplierAmount) || multiplierAmount < MIN_MARTINGALE_MULTIPLIER || multiplierAmount > MAX_MARTINGALE_MULTIPLIER) {
+        if (MARTINGALE_ENABLED && (!Number.isFinite(multiplierAmount) || multiplierAmount < MIN_MARTINGALE_MULTIPLIER || multiplierAmount > MAX_MARTINGALE_MULTIPLIER)) {
             setError(`Martingale multiplier must be between ${MIN_MARTINGALE_MULTIPLIER.toFixed(1)}× and ${MAX_MARTINGALE_MULTIPLIER.toFixed(1)}×.`);
             return;
         }
@@ -680,11 +682,11 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
                 <label><span>Base Demo stake ({currency})</span><input type='number' min='0.35' step='0.01' value={stake} onChange={event => setStake(event.target.value)} disabled={active} /></label>
                 <label><span>Target profit ({currency})</span><input type='number' min='0.01' step='0.01' value={targetProfit} onChange={event => setTargetProfit(event.target.value)} disabled={active} /></label>
                 <label><span>Maximum loss ({currency})</span><input type='number' min='0.01' step='0.01' value={maxLoss} onChange={event => setMaxLoss(event.target.value)} disabled={active} /></label>
-                <label><span>Martingale multiplier (1.0×–2.5×)</span><input type='number' min='1' max='2.5' step='0.1' value={martingaleMultiplier} onChange={event => setMartingaleMultiplier(event.target.value)} disabled={active} /></label>
+                {MARTINGALE_ENABLED && <label><span>Martingale multiplier (1.0×–2.5×)</span><input type='number' min='1' max='2.5' step='0.1' value={martingaleMultiplier} onChange={event => setMartingaleMultiplier(event.target.value)} disabled={active} /></label>}
             </div>
             <div className='strategy-lab__demo-status'>
-                <strong>MARTINGALE · LEVEL {martingaleLevel} / {MAX_MARTINGALE_LEVEL}</strong>
-                <span>Next stake: {currency} {(active ? nextStake : (Number(stake) || 0)).toFixed(2)} · Multiplier: {martingaleMultiplier}× · A winning settlement resets the stake to the base amount.</span>
+                <strong>{MARTINGALE_ENABLED ? `MARTINGALE · LEVEL ${martingaleLevel} / ${MAX_MARTINGALE_LEVEL}` : 'MARTINGALE TEMPORARILY OFF'}</strong>
+                <span>Next stake: {currency} {(active ? nextStake : (Number(stake) || 0)).toFixed(2)} · {MARTINGALE_ENABLED ? `Multiplier: ${martingaleMultiplier}× · A winning settlement resets the stake to the base amount.` : 'Every Demo trade uses the original base stake; losses do not increase the next stake.'}</span>
             </div>
             <div className='strategy-lab__demo-account'>
                 <div><span>ACCOUNT</span><strong>{accountId || 'Not connected'}</strong></div>
