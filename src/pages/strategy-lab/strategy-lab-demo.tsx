@@ -39,6 +39,7 @@ const StrategyLabDemo = ({ market, marketLabel }: Props) => {
     const connectionRef = useRef<StrategyLabDemoConnection | null>(null);
     const unsubscribeTicksRef = useRef<(() => void) | null>(null);
     const unsubscribeContractRef = useRef<(() => void) | null>(null);
+    const settlementPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const historyRef = useRef<TickPoint[]>([]);
     const runningRef = useRef(false);
     const busyRef = useRef(false);
@@ -51,6 +52,8 @@ const StrategyLabDemo = ({ market, marketLabel }: Props) => {
     const evaluateRef = useRef<() => Promise<void>>(async () => undefined);
 
     const closeConnection = useCallback(() => {
+        if (settlementPollRef.current) clearInterval(settlementPollRef.current);
+        settlementPollRef.current = null;
         unsubscribeTicksRef.current?.();
         unsubscribeTicksRef.current = null;
         unsubscribeContractRef.current?.();
@@ -92,6 +95,45 @@ const StrategyLabDemo = ({ market, marketLabel }: Props) => {
         closeConnection();
     }, [closeConnection]);
 
+    const handleSettlement = useCallback((contract: DemoContractUpdate) => {
+        if (Number(contract.is_sold) !== 1 || !openContractRef.current) return;
+        if (settlementPollRef.current) clearInterval(settlementPollRef.current);
+        settlementPollRef.current = null;
+
+        const profit = Number(contract.profit ?? 0);
+        const safeProfit = Number.isFinite(profit) ? profit : 0;
+        netProfitRef.current += safeProfit;
+        setNetProfit(netProfitRef.current);
+        setLastResult(safeProfit > 0 ? `WIN +$${safeProfit.toFixed(2)}` : safeProfit < 0 ? `LOSS -$${Math.abs(safeProfit).toFixed(2)}` : 'BREAK EVEN');
+        setLastDigit(contract.exit_tick_display_value || (contract.exit_tick !== undefined ? String(contract.exit_tick) : '—'));
+        if (safeProfit > 0) setWins(previous => previous + 1);
+        else if (safeProfit < 0) setLosses(previous => previous + 1);
+        openContractRef.current = false;
+        busyRef.current = false;
+        unsubscribeContractRef.current?.();
+        unsubscribeContractRef.current = null;
+
+        if (netProfitRef.current >= Number(targetProfit)) {
+            finishRun('TARGET HIT', `Target profit reached: +$${netProfitRef.current.toFixed(2)}. No more Demo entries.`);
+            return;
+        }
+        if (netProfitRef.current <= -Number(maxLoss)) {
+            finishRun('LOSS LIMIT HIT', `Maximum Demo loss reached: -$${Math.abs(netProfitRef.current).toFixed(2)}. No more entries.`);
+            return;
+        }
+        if (stopRequestedRef.current || !runningRef.current) {
+            setStatus('STOPPED');
+            setMessage('Current contract settled. Demo connection closed safely.');
+            closeConnection();
+            return;
+        }
+        setMessage('Contract settled using Deriv result. Monitoring the next Strategy #6 setup.');
+        void evaluateRef.current();
+    }, [targetProfit, maxLoss, finishRun, closeConnection]);
+
+    const handleSettlementRef = useRef(handleSettlement);
+    handleSettlementRef.current = handleSettlement;
+
     const evaluateAndTrade = useCallback(async () => {
         if (!runningRef.current || busyRef.current || openContractRef.current) return;
         const windowTicks = historyRef.current.slice(-26);
@@ -119,53 +161,47 @@ const StrategyLabDemo = ({ market, marketLabel }: Props) => {
             openContractRef.current = true;
             setTradeCount(previous => previous + 1);
             setMessage(`Demo contract #${bought.contractId} purchased. Waiting for its one-tick settlement.`);
-            const unsubscribe = await connection.subscribeContract(bought.contractId, (contract: DemoContractUpdate) => {
-                if (!contract.is_sold || !openContractRef.current) return;
-                const profit = Number(contract.profit ?? 0);
-                const safeProfit = Number.isFinite(profit) ? profit : 0;
-                netProfitRef.current += safeProfit;
-                setNetProfit(netProfitRef.current);
-                setLastResult(safeProfit >= 0 ? `WIN +$${safeProfit.toFixed(2)}` : `LOSS -$${Math.abs(safeProfit).toFixed(2)}`);
-                setLastDigit(contract.exit_tick_display_value || (contract.exit_tick !== undefined ? String(contract.exit_tick) : '—'));
-                if (safeProfit >= 0) setWins(previous => previous + 1);
-                else setLosses(previous => previous + 1);
-                openContractRef.current = false;
-                busyRef.current = false;
-                unsubscribeContractRef.current?.();
-                unsubscribeContractRef.current = null;
 
-                if (netProfitRef.current >= Number(targetProfit)) {
-                    finishRun('TARGET HIT', `Target profit reached: +$${netProfitRef.current.toFixed(2)}. No more Demo entries.`);
-                    return;
-                }
-                if (netProfitRef.current <= -Number(maxLoss)) {
-                    finishRun('LOSS LIMIT HIT', `Maximum Demo loss reached: -$${Math.abs(netProfitRef.current).toFixed(2)}. No more entries.`);
-                    return;
-                }
-                if (stopRequestedRef.current || !runningRef.current) {
-                    setStatus('STOPPED');
-                    setMessage('Current contract settled. Demo connection closed safely.');
-                    closeConnection();
-                    return;
-                }
-                setMessage('Contract settled using Deriv result. Monitoring the next Strategy #6 setup.');
-                void evaluateRef.current();
-            });
-            unsubscribeContractRef.current = unsubscribe;
-            busyRef.current = false;
+            try {
+                unsubscribeContractRef.current = await connection.subscribeContract(
+                    bought.contractId,
+                    contract => handleSettlementRef.current(contract as DemoContractUpdate)
+                );
+                busyRef.current = false;
+            } catch (subscriptionError) {
+                // The purchase is already confirmed. Never abandon an open contract:
+                // keep the private socket and poll its settlement until Deriv confirms it.
+                busyRef.current = false;
+                setError(subscriptionError instanceof Error ? subscriptionError.message : 'Settlement stream interrupted; using status polling.');
+                setMessage('Demo purchase confirmed. Reconnecting to settlement updates using safe status polling.');
+                settlementPollRef.current = setInterval(async () => {
+                    try {
+                        const snapshot = await connection.getContractSnapshot(bought.contractId);
+                        handleSettlementRef.current(snapshot as DemoContractUpdate);
+                    } catch (pollError) {
+                        setError(pollError instanceof Error ? pollError.message : 'Waiting for Deriv contract status…');
+                    }
+                }, 1000);
+            }
+
             if (!runningRef.current) {
                 setStatus('STOPPING');
-                setMessage('Current contract is being monitored to settlement; no new entries will be placed.');
+                setMessage('No new entries will be placed. Monitoring the confirmed Demo contract until settlement.');
             }
         } catch (tradeError) {
             busyRef.current = false;
-            openContractRef.current = false;
-            const reason = tradeError instanceof Error ? tradeError.message : 'Demo trade failed.';
-            setError(reason);
-            finishRun('ERROR', 'Demo execution halted. No further entries will be attempted.');
+            if (!openContractRef.current) {
+                const reason = tradeError instanceof Error ? tradeError.message : 'Demo trade failed.';
+                setError(reason);
+                finishRun('ERROR', 'Demo execution halted. No further entries will be attempted.');
+            } else {
+                // A confirmed purchase must remain monitored even if a later setup step fails.
+                setError(tradeError instanceof Error ? tradeError.message : 'Demo contract monitoring interrupted.');
+                setStatus('STOPPING');
+                setMessage('A Demo contract is open. The private connection is being retained until settlement.');
+            }
         }
-    }, [stake, market, targetProfit, maxLoss, finishRun, closeConnection]);
-
+    }, [stake, finishRun]);
     evaluateRef.current = evaluateAndTrade;
 
     const startRun = async () => {
@@ -215,6 +251,7 @@ const StrategyLabDemo = ({ market, marketLabel }: Props) => {
             setAccountId(account.loginid);
             setBalance(account.balance);
             setCurrency(account.currency);
+            if (stakeAmount > account.balance) throw new Error('Your Demo stake exceeds the verified account balance.');
             const history = await connection.loadTickHistory(runMarketRef.current, 1000);
             const pipSize = history.pipSize;
             historyRef.current = history.times.map((epoch, index) => {
@@ -234,6 +271,7 @@ const StrategyLabDemo = ({ market, marketLabel }: Props) => {
             unsubscribeTicksRef.current = await connection.subscribeTicks(runMarketRef.current, message => {
                 const tick = message.tick;
                 if (!tick || !Number.isFinite(Number(tick.quote)) || !Number.isFinite(Number(tick.epoch))) return;
+                if (historyRef.current[historyRef.current.length - 1]?.epoch === Number(tick.epoch)) return;
                 const quote = Number(tick.quote);
                 const pip = Number(tick.pip_size || history.pipSize);
                 const digit = Number(getLastDigitForList(quote, pip));
