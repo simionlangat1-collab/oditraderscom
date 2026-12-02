@@ -46,7 +46,6 @@ export class StrategyLabDemoConnection {
     private subscriptionRequests = new Map<string, number>();
     private accountId = '';
     private currency = 'USD';
-    private stopped = false;
 
     get connected(): boolean {
         return this.socket?.readyState === WebSocket.OPEN;
@@ -97,7 +96,6 @@ export class StrategyLabDemoConnection {
                 balance: Number(balance.balance?.balance || 0),
             };
         }
-        this.stopped = false;
         const credentials = this.getActiveDemoCredentials();
         this.accountId = credentials.accountId;
 
@@ -108,37 +106,42 @@ export class StrategyLabDemoConnection {
         const socket = new WebSocket(websocketUrl);
         this.socket = socket;
 
-        await new Promise<void>((resolve, reject) => {
-            const timeout = setTimeout(() => reject(new Error('Demo WebSocket connection timed out.')), 15000);
-            socket.addEventListener('open', () => {
-                clearTimeout(timeout);
-                resolve();
-            }, { once: true });
-            socket.addEventListener('error', () => {
-                clearTimeout(timeout);
-                reject(new Error('Could not open the dedicated Demo WebSocket connection.'));
-            }, { once: true });
-            socket.addEventListener('close', () => {
-                clearTimeout(timeout);
-                this.rejectAllPending(new Error('Demo WebSocket connection closed.'));
+        try {
+            await new Promise<void>((resolve, reject) => {
+                const timeout = setTimeout(() => reject(new Error('Demo WebSocket connection timed out.')), 15000);
+                socket.addEventListener('open', () => {
+                    clearTimeout(timeout);
+                    resolve();
+                }, { once: true });
+                socket.addEventListener('error', () => {
+                    clearTimeout(timeout);
+                    reject(new Error('Could not open the dedicated Demo WebSocket connection.'));
+                }, { once: true });
+                socket.addEventListener('close', () => {
+                    clearTimeout(timeout);
+                    this.rejectAllPending(new Error('Demo WebSocket connection closed.'));
+                });
+                socket.addEventListener('message', event => this.handleMessage(event));
             });
-            socket.addEventListener('message', event => this.handleMessage(event));
-        });
 
-        const response = await this.request({ balance: 1 });
-        const verifiedLoginId = String(response.balance?.loginid || '');
-        if (!isDemoAccount(verifiedLoginId) || verifiedLoginId !== credentials.accountId) {
+            const response = await this.request({ balance: 1 });
+            const verifiedLoginId = String(response.balance?.loginid || '');
+            if (!isDemoAccount(verifiedLoginId) || verifiedLoginId !== credentials.accountId) {
+                throw new Error('Deriv account verification failed. No Demo trades are permitted on this connection.');
+            }
+
+            this.currency = String(response.balance?.currency || 'USD');
+            this.assertSameDemoAccount();
+            return {
+                loginid: verifiedLoginId,
+                currency: this.currency,
+                balance: Number(response.balance?.balance || 0),
+            };
+        } catch (error) {
             this.close();
-            throw new Error('Deriv account verification failed. No Demo trades are permitted on this connection.');
+            throw error;
         }
-
-        this.currency = String(response.balance?.currency || 'USD');
-        this.assertSameDemoAccount();
-        return {
-            loginid: verifiedLoginId,
-            currency: this.currency,
-            balance: Number(response.balance?.balance || 0),
-        };
+    }
     }
 
     private handleMessage(event: MessageEvent) {
