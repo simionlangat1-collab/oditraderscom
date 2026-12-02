@@ -1,0 +1,281 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { api_base } from '@/external/bot-skeleton';
+import { doUntilDone, getLastDigitForList } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
+import { useApiBase } from '@/hooks/useApiBase';
+import './strategy-lab.scss';
+
+type TickPoint = { epoch: number; quote: number; digit: number };
+type BacktestTrade = { id: number; resultIndex: number; entryDigit: number; contract: 'OVER 2' | 'UNDER 7'; won: boolean };
+
+const MARKETS = [
+    { label: 'Volatility 10 Index', value: 'R_10' },
+    { label: 'Volatility 25 Index', value: 'R_25' },
+    { label: 'Volatility 50 Index', value: 'R_50' },
+    { label: 'Volatility 75 Index', value: 'R_75' },
+    { label: 'Volatility 100 Index', value: 'R_100' },
+    { label: 'Volatility 10 (1s) Index', value: '1HZ10V' },
+    { label: 'Volatility 25 (1s) Index', value: '1HZ25V' },
+    { label: 'Volatility 50 (1s) Index', value: '1HZ50V' },
+    { label: 'Volatility 75 (1s) Index', value: '1HZ75V' },
+    { label: 'Volatility 100 (1s) Index', value: '1HZ100V' },
+];
+
+const REPLAY_INTERVAL_MS = 250;
+const HISTORY_COUNT = 1000;
+
+const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+
+const buildStrategySixTrades = (ticks: TickPoint[]): BacktestTrade[] => {
+    const trades: BacktestTrade[] = [];
+
+    // Each result uses 20 analysis ticks, 5 confirmation ticks, one final
+    // confirmation tick, then the following tick as the simulated outcome.
+    for (let resultIndex = 26; resultIndex < ticks.length; resultIndex += 1) {
+        const analysisWindow = ticks.slice(resultIndex - 26, resultIndex - 6).map(tick => tick.digit);
+        const confirmationWindow = ticks.slice(resultIndex - 6, resultIndex - 1).map(tick => tick.digit);
+        const finalConfirmationDigit = ticks[resultIndex - 1].digit;
+        const analysisAverage = average(analysisWindow);
+        const confirmationAverage = average(confirmationWindow);
+
+        let contract: BacktestTrade['contract'] | null = null;
+        if (analysisAverage >= 5.2 && confirmationAverage >= 5.2 && finalConfirmationDigit >= 5) {
+            contract = 'OVER 2';
+        } else if (analysisAverage <= 3.8 && confirmationAverage <= 3.8 && finalConfirmationDigit <= 4) {
+            contract = 'UNDER 7';
+        }
+
+        if (!contract) continue;
+
+        const outcomeDigit = ticks[resultIndex].digit;
+        trades.push({
+            id: trades.length + 1,
+            resultIndex,
+            entryDigit: outcomeDigit,
+            contract,
+            won: contract === 'OVER 2' ? outcomeDigit > 2 : outcomeDigit < 7,
+        });
+    }
+
+    return trades;
+};
+
+const StrategyLab = () => {
+    const { isAuthorized, connectionStatus } = useApiBase();
+    const [market, setMarket] = useState('R_100');
+    const [ticks, setTicks] = useState<TickPoint[]>([]);
+    const [trades, setTrades] = useState<BacktestTrade[]>([]);
+    const [visibleTrades, setVisibleTrades] = useState<BacktestTrade[]>([]);
+    const [cursor, setCursor] = useState(-1);
+    const [loading, setLoading] = useState(false);
+    const [playing, setPlaying] = useState(false);
+    const [error, setError] = useState('');
+    const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+    const cursorRef = useRef(-1);
+
+    const selectedMarket = MARKETS.find(item => item.value === market)?.label ?? market;
+    const currentTick = cursor >= 0 ? ticks[cursor] : undefined;
+    const wins = visibleTrades.filter(trade => trade.won).length;
+    const losses = visibleTrades.length - wins;
+    const winRate = visibleTrades.length ? (wins / visibleTrades.length) * 100 : 0;
+    const progress = ticks.length ? Math.max(0, ((cursor + 1) / ticks.length) * 100) : 0;
+
+    const stopReplay = () => {
+        if (timerRef.current) {
+            clearInterval(timerRef.current);
+            timerRef.current = null;
+        }
+        setPlaying(false);
+    };
+
+    useEffect(() => () => {
+        if (timerRef.current) clearInterval(timerRef.current);
+    }, []);
+
+    const fetchHistory = async () => {
+        setError('');
+        setLoading(true);
+        stopReplay();
+        setTicks([]);
+        setTrades([]);
+        setVisibleTrades([]);
+        setCursor(-1);
+        cursorRef.current = -1;
+
+        try {
+            if (!isAuthorized) throw new Error('Please connect your Deriv account first.');
+            if (!api_base.api || api_base.api.connection.readyState !== 1) {
+                throw new Error('Deriv connection is not ready. Reconnect and try again.');
+            }
+
+            // Historical-only request: intentionally no subscribe field.
+            const response = await doUntilDone(
+                () => api_base.api.send({
+                    ticks_history: market,
+                    end: 'latest',
+                    count: HISTORY_COUNT,
+                    style: 'ticks',
+                }),
+                [],
+                api_base
+            ) as any;
+
+            if (response?.error) throw new Error(response.error.message || 'Historical tick request failed.');
+            const history = response?.history;
+            if (!history?.times?.length || !history?.prices?.length) {
+                throw new Error('Deriv returned no historical ticks for this market.');
+            }
+
+            const pipSize = Number.isFinite(Number(history.pip_size)) ? Number(history.pip_size) : 2;
+            const parsedTicks: TickPoint[] = history.times.map((time: number, index: number) => {
+                const quote = Number(history.prices[index]);
+                return {
+                    epoch: Number(time),
+                    quote,
+                    digit: Number(getLastDigitForList(quote, pipSize)),
+                };
+            }).filter((tick: TickPoint) => Number.isFinite(tick.quote) && Number.isFinite(tick.digit));
+
+            if (parsedTicks.length < 27) throw new Error('At least 27 valid ticks are needed to run Strategy #6.');
+            setTicks(parsedTicks);
+            setTrades(buildStrategySixTrades(parsedTicks));
+            setCursor(-1);
+            cursorRef.current = -1;
+        } catch (requestError: any) {
+            setError(requestError?.message || 'Could not load historical ticks.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const startReplay = () => {
+        if (!ticks.length || playing) return;
+        if (cursor >= ticks.length - 1) {
+            setCursor(-1);
+            cursorRef.current = -1;
+            setVisibleTrades([]);
+        }
+        setPlaying(true);
+        timerRef.current = setInterval(() => {
+            const nextCursor = cursorRef.current + 1;
+            if (nextCursor >= ticks.length) {
+                stopReplay();
+                return;
+            }
+            cursorRef.current = nextCursor;
+            setCursor(nextCursor);
+            const completedTrades = trades.filter(trade => trade.resultIndex === nextCursor);
+            if (completedTrades.length) {
+                setVisibleTrades(previous => [...previous, ...completedTrades]);
+            }
+            if (nextCursor === ticks.length - 1) {
+                stopReplay();
+            }
+        }, REPLAY_INTERVAL_MS);
+    };
+
+    const resetReplay = () => {
+        stopReplay();
+        cursorRef.current = -1;
+        setCursor(-1);
+        setVisibleTrades([]);
+    };
+
+    const replayStatus = useMemo(() => {
+        if (loading) return 'LOADING HISTORICAL TICKS';
+        if (playing) return 'REPLAYING AT NORMAL SPEED';
+        if (cursor >= ticks.length - 1 && ticks.length) return 'REPLAY COMPLETE';
+        if (ticks.length) return 'READY TO REPLAY';
+        return 'WAITING FOR HISTORICAL DATA';
+    }, [loading, playing, cursor, ticks.length]);
+
+    return (
+        <main className='strategy-lab'>
+            <header className='strategy-lab__header'>
+                <div>
+                    <span className='strategy-lab__eyebrow'>ODI TRADERS · RESEARCH WORKSPACE</span>
+                    <h1>Strategy Lab</h1>
+                    <p>Test ideas on historical market ticks before considering Demo trading.</p>
+                </div>
+                <span className='strategy-lab__safe-tag'>NO LIVE TRADES</span>
+            </header>
+
+            <section className='strategy-lab__panel strategy-lab__setup'>
+                <div className='strategy-lab__section-heading'>
+                    <div><span className='strategy-lab__step'>01</span><h2>Strategy #6 · Multi-Window Momentum</h2></div>
+                    <span className='strategy-lab__mode'>HISTORICAL BACKTEST</span>
+                </div>
+                <label className='strategy-lab__field'>
+                    <span>Volatility market</span>
+                    <select value={market} onChange={event => setMarket(event.target.value)} disabled={loading || playing}>
+                        {MARKETS.map(item => <option value={item.value} key={item.value}>{item.label}</option>)}
+                    </select>
+                </label>
+                <div className='strategy-lab__rules'>
+                    <div><strong>20 ticks</strong><span>Market direction window</span></div>
+                    <div><strong>5 ticks</strong><span>Momentum confirmation</span></div>
+                    <div><strong>1 tick</strong><span>Final confirmation</span></div>
+                    <div><strong>Next tick</strong><span>Simulated contract result</span></div>
+                </div>
+                <p className='strategy-lab__rule-note'>Direction rule: OVER 2 when both window averages are at least 5.2 and the final confirmation digit is 5–9. UNDER 7 when both averages are at most 3.8 and the final confirmation digit is 0–4. All other setups are skipped.</p>
+                <div className='strategy-lab__actions'>
+                    <button type='button' onClick={fetchHistory} disabled={loading || playing || !isAuthorized}>
+                        {loading ? 'LOADING…' : 'LOAD HISTORICAL TICKS'}
+                    </button>
+                    <span>{isAuthorized ? 'Deriv connected' : 'Connect Deriv to load history'} · {connectionStatus}</span>
+                </div>
+                {error && <p className='strategy-lab__error' role='alert'>{error}</p>}
+            </section>
+
+            <section className='strategy-lab__panel strategy-lab__replay'>
+                <div className='strategy-lab__section-heading'>
+                    <div><span className='strategy-lab__step'>02</span><h2>Normal-speed replay</h2></div>
+                    <span className='strategy-lab__status'>{replayStatus}</span>
+                </div>
+                <div className='strategy-lab__replay-screen'>
+                    <div><span>MARKET</span><strong>{selectedMarket}</strong></div>
+                    <div><span>LIVE REPLAY DIGIT</span><strong className='strategy-lab__digit'>{currentTick ? currentTick.digit : '—'}</strong></div>
+                    <div><span>REPLAY TICK</span><strong>{cursor >= 0 ? cursor + 1 : '—'} / {ticks.length || '—'}</strong></div>
+                </div>
+                <div className='strategy-lab__progress'><span style={{ width: progress + '%' }} /></div>
+                <div className='strategy-lab__actions'>
+                    <button type='button' onClick={startReplay} disabled={!ticks.length || playing || loading || cursor >= ticks.length - 1}>
+                        {playing ? 'REPLAYING…' : 'START REPLAY'}
+                    </button>
+                    <button type='button' className='strategy-lab__secondary' onClick={resetReplay} disabled={!ticks.length || loading}>RESET</button>
+                    <span>One historical tick every 250 ms · chronological order</span>
+                </div>
+            </section>
+
+            <section className='strategy-lab__stats'>
+                <article><span>TRADES SETTLED</span><strong>{visibleTrades.length}</strong></article>
+                <article><span>WINS</span><strong className='is-win'>{wins}</strong></article>
+                <article><span>LOSSES</span><strong className='is-loss'>{losses}</strong></article>
+                <article><span>WIN RATE</span><strong>{visibleTrades.length ? winRate.toFixed(1) + '%' : '—'}</strong></article>
+            </section>
+
+            <section className='strategy-lab__panel strategy-lab__results'>
+                <div className='strategy-lab__section-heading'><div><span className='strategy-lab__step'>03</span><h2>Replay results</h2></div><span>{visibleTrades.length} / {trades.length} signals settled</span></div>
+                {!visibleTrades.length ? (
+                    <div className='strategy-lab__empty'>Load historical ticks, then start replay. Signals and outcomes will appear here as the replay reaches each result tick.</div>
+                ) : (
+                    <div className='strategy-lab__table-wrap'>
+                        <table>
+                            <thead><tr><th>#</th><th>CONTRACT</th><th>OUTCOME DIGIT</th><th>RESULT</th></tr></thead>
+                            <tbody>{visibleTrades.slice().reverse().map(trade => (
+                                <tr key={trade.id}>
+                                    <td>{trade.id}</td>
+                                    <td>{trade.contract}</td>
+                                    <td>{trade.entryDigit}</td>
+                                    <td><span className={trade.won ? 'is-win' : 'is-loss'}>{trade.won ? 'WIN' : 'LOSS'}</span></td>
+                                </tr>
+                            ))}</tbody>
+                        </table>
+                    </div>
+                )}
+            </section>
+            <p className='strategy-lab__disclaimer'>Research simulation only. It does not purchase contracts, estimate Deriv payout, or guarantee future performance. Historical outcomes are not predictions.</p>
+        </main>
+    );
+};
+
+export default StrategyLab;
