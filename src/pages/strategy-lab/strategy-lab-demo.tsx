@@ -11,6 +11,8 @@ type DemoContractUpdate = {
     profit?: number;
     payout?: number;
     buy_price?: number;
+    exit_tick?: number;
+    exit_tick_display_value?: string;
 };
 type DemoStatus = 'DISCONNECTED' | 'CONNECTING' | 'READY' | 'RUNNING' | 'STOPPING' | 'TARGET HIT' | 'LOSS LIMIT HIT' | 'STOPPED' | 'ERROR';
 
@@ -24,6 +26,7 @@ const StrategyLabDemo = ({ market, marketLabel }: Props) => {
     const [message, setMessage] = useState('Demo account required. Real accounts are blocked.');
     const [accountId, setAccountId] = useState('');
     const [balance, setBalance] = useState<number | null>(null);
+    const [currency, setCurrency] = useState('USD');
     const [netProfit, setNetProfit] = useState(0);
     const [tradeCount, setTradeCount] = useState(0);
     const [wins, setWins] = useState(0);
@@ -43,6 +46,8 @@ const StrategyLabDemo = ({ market, marketLabel }: Props) => {
     const stopRequestedRef = useRef(false);
     const lastSignalEpochRef = useRef<number | null>(null);
     const netProfitRef = useRef(0);
+    const runMarketRef = useRef(market);
+    const runMarketLabelRef = useRef(marketLabel);
     const evaluateRef = useRef<() => Promise<void>>(async () => undefined);
 
     const closeConnection = useCallback(() => {
@@ -99,6 +104,7 @@ const StrategyLabDemo = ({ market, marketLabel }: Props) => {
         if (!signal) return;
 
         const connection = connectionRef.current;
+        const activeMarket = runMarketRef.current;
         const stakeAmount = Number(stake);
         if (!connection || !runningRef.current || !Number.isFinite(stakeAmount) || stakeAmount <= 0) return;
 
@@ -106,7 +112,7 @@ const StrategyLabDemo = ({ market, marketLabel }: Props) => {
         setLastContract(signal.contract);
         setMessage('Signal confirmed. Requesting the actual Deriv Demo proposal…');
         try {
-            const bought = await connection.buyDigitContract({ symbol: market, contract: signal.contract, stake: stakeAmount });
+            const bought = await connection.buyDigitContract({ symbol: activeMarket, contract: signal.contract, stake: stakeAmount });
             if (!Number.isFinite(bought.contractId) || bought.contractId <= 0) {
                 throw new Error('Deriv did not confirm the Demo purchase.');
             }
@@ -176,6 +182,13 @@ const StrategyLabDemo = ({ market, marketLabel }: Props) => {
             return;
         }
 
+        if (balance !== null && stakeAmount > balance) {
+            setError('Your Demo stake cannot exceed the available account balance.');
+            return;
+        }
+
+        runMarketRef.current = market;
+        runMarketLabelRef.current = marketLabel;
         setError('');
         setStatus('CONNECTING');
         setMessage('Verifying Demo account and opening a dedicated Strategy Lab connection…');
@@ -201,7 +214,8 @@ const StrategyLabDemo = ({ market, marketLabel }: Props) => {
             const account = await connection.connect();
             setAccountId(account.loginid);
             setBalance(account.balance);
-            const history = await connection.loadTickHistory(market, 1000);
+            setCurrency(account.currency);
+            const history = await connection.loadTickHistory(runMarketRef.current, 1000);
             const pipSize = history.pipSize;
             historyRef.current = history.times.map((epoch, index) => {
                 const quote = Number(history.prices[index]);
@@ -217,7 +231,7 @@ const StrategyLabDemo = ({ market, marketLabel }: Props) => {
             }
 
             // Establish the private tick stream before the first signal evaluation.
-            unsubscribeTicksRef.current = await connection.subscribeTicks(market, message => {
+            unsubscribeTicksRef.current = await connection.subscribeTicks(runMarketRef.current, message => {
                 const tick = message.tick;
                 if (!tick || !Number.isFinite(Number(tick.quote)) || !Number.isFinite(Number(tick.epoch))) return;
                 const quote = Number(tick.quote);
@@ -231,7 +245,7 @@ const StrategyLabDemo = ({ market, marketLabel }: Props) => {
 
             runningRef.current = true;
             setStatus('RUNNING');
-            setMessage(`Demo account verified. Strategy #6 is monitoring ${marketLabel} at real market tick speed.`);
+            setMessage(`Demo account verified. Strategy #6 is monitoring ${runMarketLabelRef.current} at real market tick speed.`);
             void evaluateRef.current();
         } catch (startError) {
             const reason = startError instanceof Error ? startError.message : 'Could not start Demo execution.';
@@ -259,9 +273,9 @@ const StrategyLabDemo = ({ market, marketLabel }: Props) => {
             </div>
             <p className='strategy-lab__analysis-note'>Uses the same shared Strategy #6 signal engine as Historical Backtest. Demo execution follows real Deriv ticks and actual proposal prices; it is not accelerated replay.</p>
             <div className='strategy-lab__demo-config'>
-                <label><span>Demo stake ({balance === null ? 'account currency' : 'account currency'})</span><input type='number' min='0.35' step='0.01' value={stake} onChange={event => setStake(event.target.value)} disabled={active} /></label>
-                <label><span>Target profit</span><input type='number' min='0.01' step='0.01' value={targetProfit} onChange={event => setTargetProfit(event.target.value)} disabled={active} /></label>
-                <label><span>Maximum loss</span><input type='number' min='0.01' step='0.01' value={maxLoss} onChange={event => setMaxLoss(event.target.value)} disabled={active} /></label>
+                <label><span>Demo stake ({currency})</span><input type='number' min='0.35' step='0.01' value={stake} onChange={event => setStake(event.target.value)} disabled={active} /></label>
+                <label><span>Target profit ({currency})</span><input type='number' min='0.01' step='0.01' value={targetProfit} onChange={event => setTargetProfit(event.target.value)} disabled={active} /></label>
+                <label><span>Maximum loss ({currency})</span><input type='number' min='0.01' step='0.01' value={maxLoss} onChange={event => setMaxLoss(event.target.value)} disabled={active} /></label>
             </div>
             <div className='strategy-lab__demo-account'>
                 <div><span>ACCOUNT</span><strong>{accountId || 'Not connected'}</strong></div>
@@ -272,7 +286,7 @@ const StrategyLabDemo = ({ market, marketLabel }: Props) => {
             <div className='strategy-lab__demo-status'>
                 <strong>{status}</strong>
                 <span>{message}</span>
-                <span>Market: {marketLabel} · Last contract: {lastContract} · Latest digit: {lastDigit}</span>
+                <span>Market: {runMarketLabelRef.current} · Last contract: {lastContract} · Latest digit: {lastDigit}</span>
                 <span>Last settlement: {lastResult}</span>
             </div>
             {error && <p className='strategy-lab__error' role='alert'>{error}</p>}
