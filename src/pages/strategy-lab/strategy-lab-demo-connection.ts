@@ -8,6 +8,7 @@ type DerivMessage = {
     subscription?: { id?: string };
     balance?: { loginid?: string; currency?: string; balance?: number };
     tick?: { quote?: number; epoch?: number; pip_size?: number };
+    pip_size?: number;
     buy?: { contract_id?: number; buy_price?: number; payout?: number };
     proposal?: { id?: string; payout?: number; ask_price?: number; longcode?: string };
     proposal_open_contract?: {
@@ -146,8 +147,11 @@ export class StrategyLabDemoConnection {
             return;
         }
 
-        const requestId = Number(message.req_id);
-        if (Number.isFinite(requestId)) {
+        const subscriptionRequestId = message.subscription?.id
+            ? this.subscriptionRequests.get(message.subscription.id)
+            : undefined;
+        const requestId = Number.isFinite(Number(message.req_id)) ? Number(message.req_id) : subscriptionRequestId;
+        if (requestId !== undefined && Number.isFinite(requestId)) {
             this.streamHandlers.get(requestId)?.(message);
             const pending = this.pending.get(requestId);
             if (pending) {
@@ -205,7 +209,7 @@ export class StrategyLabDemoConnection {
         return {
             times: history.times.map(Number),
             prices: history.prices.map(Number),
-            pipSize: Number(history.pip_size || 2),
+            pipSize: Number(response.pip_size || history.pip_size || 2),
         };
     }
 
