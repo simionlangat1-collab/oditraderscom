@@ -343,13 +343,6 @@ const StrategyLab = () => {
                 </div>
             </section>
 
-                </>
-            )}
-
-            {mode === 'demo' && (
-                <StrategyLabDemo market={market} marketLabel={selectedMarket} onActiveChange={setDemoActive} />
-            )}
-
             <section className='strategy-lab__stats'>
                 <article><span>TRADES SETTLED</span><strong>{visibleTrades.length}</strong></article>
                 <article><span>WINS</span><strong className='is-win'>{wins}</strong></article>
@@ -410,6 +403,10 @@ const StrategyLab = () => {
 
                 <p className='strategy-lab__disclaimer'>Backtest mode is simulation only. Demo Live can purchase contracts only on a verified Deriv Demo account; real-money execution is blocked. Historical results do not predict future performance.</p>
                 </>
+            )}
+
+            {mode === 'demo' && (
+                <StrategyLabDemo market={market} marketLabel={selectedMarket} onActiveChange={setDemoActive} />
             )}
         </main>
     );
