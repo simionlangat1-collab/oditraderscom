@@ -286,7 +286,6 @@ export class StrategyLabDemoConnection {
     }
 
     close() {
-        this.stopped = true;
         const socket = this.socket;
         this.rejectAllPending(new Error('Strategy Lab Demo connection stopped.'));
         this.socket = null;
