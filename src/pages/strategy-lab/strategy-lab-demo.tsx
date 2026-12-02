@@ -28,9 +28,10 @@ type MarketScanSummary = {
     score: number;
 };
 
-type AutoMarketCandidate = MarketScanSummary & { ticks: TickPoint[] };
+type AutoMarketCandidate = MarketScanSummary & { ticks: TickPoint[]; pipSize: number };
 
 const MIN_AUTO_SCAN_TRADES = 30;
+const MIN_AUTO_SCAN_WIN_RATE = 55;
 
 const parseMarketHistory = (history: { times: number[]; prices: number[]; pipSize: number }): TickPoint[] =>
     history.times.map((epoch, index) => {
@@ -48,7 +49,7 @@ const parseMarketHistory = (history: { times: number[]; prices: number[]; pipSiz
         tick.digit <= 9
     );
 
-const analyseMarketHistory = (symbol: string, label: string, ticks: TickPoint[]): AutoMarketCandidate | null => {
+const analyseMarketHistory = (symbol: string, label: string, ticks: TickPoint[], pipSize: number): AutoMarketCandidate | null => {
     let trades = 0;
     let wins = 0;
     let losses = 0;
@@ -75,11 +76,12 @@ const analyseMarketHistory = (symbol: string, label: string, ticks: TickPoint[])
     if (trades < MIN_AUTO_SCAN_TRADES) return null;
 
     const winRate = (wins / trades) * 100;
+    if (winRate < MIN_AUTO_SCAN_WIN_RATE) return null;
     // A light Bayesian adjustment prevents a small sample from dominating the ranking.
     const adjustedWinRate = ((wins + 10) / (trades + 20)) * 100;
     const score = adjustedWinRate - Math.min(maxLosingStreak, 10) * 0.35 + Math.min(trades, 200) * 0.015;
 
-    return { symbol, label, trades, wins, losses, winRate, maxLosingStreak, score, ticks };
+    return { symbol, label, trades, wins, losses, winRate, maxLosingStreak, score, ticks, pipSize };
 };
 
 type Props = {
@@ -389,7 +391,7 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
                         const history = await connection.loadTickHistory(item.value, 1000);
                         const ticks = parseMarketHistory(history);
                         if (ticks.length < 27) continue;
-                        const candidate = analyseMarketHistory(item.value, item.label, ticks);
+                        const candidate = analyseMarketHistory(item.value, item.label, ticks, history.pipSize);
                         if (candidate) candidates.push(candidate);
                     } catch {
                         // A market that cannot return valid history is skipped; other markets are still evaluated.
@@ -402,7 +404,16 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
                     a.maxLosingStreak - b.maxLosingStreak ||
                     b.trades - a.trades
                 );
-                setScanResults(ranked.map(({ ticks: _ticks, ...summary }) => summary));
+                setScanResults(ranked.map(item => ({
+                    symbol: item.symbol,
+                    label: item.label,
+                    trades: item.trades,
+                    wins: item.wins,
+                    losses: item.losses,
+                    winRate: item.winRate,
+                    maxLosingStreak: item.maxLosingStreak,
+                    score: item.score,
+                })));
 
                 if (!ranked.length) {
                     throw new Error(`No market produced at least ${MIN_AUTO_SCAN_TRADES} valid Strategy #6 historical signals. Switch to Manual Selection or try scanning again later.`);
@@ -412,8 +423,7 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
                 chosenMarket = best.symbol;
                 chosenLabel = best.label;
                 initialTicks = best.ticks.slice(-26);
-                const bestHistory = await connection.loadTickHistory(chosenMarket, 26);
-                marketPipSizeRef.current = bestHistory.pipSize;
+                marketPipSizeRef.current = best.pipSize;
                 setSelectedAutoMarket(best.label);
                 onMarketChange(best.symbol);
                 setMessage(`Best eligible market: ${best.label} · historical win rate ${best.winRate.toFixed(1)}% across ${best.trades} signals. Starting Demo on this market.`);
@@ -489,7 +499,7 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
             <p className='strategy-lab__analysis-note'>Uses the same shared Strategy #6 signal engine as Historical Backtest. Demo execution follows real Deriv ticks and actual proposal prices; it is not accelerated replay.</p>
             <label className='strategy-lab__field strategy-lab__demo-market'>
                 <span>Market selection</span>
-                <select value={market} onChange={event => onMarketChange(event.target.value)} disabled={active}>
+                <select value={market} onChange={event => onMarketChange(event.target.value)} disabled={active || selectionMode === 'automatic'}>
                     {markets.map(item => <option value={item.value} key={item.value}>{item.label}</option>)}
                 </select>
             </label>
@@ -521,7 +531,7 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
                             ))}
                         </div>
                     )}
-                    <small>Markets need at least {MIN_AUTO_SCAN_TRADES} historical signals to qualify. Past results do not predict the next trade.</small>
+                    <small>Markets need at least {MIN_AUTO_SCAN_TRADES} historical signals and a {MIN_AUTO_SCAN_WIN_RATE}% historical win rate to qualify. Past results do not predict the next trade.</small>
                 </div>
             )}
             <div className='strategy-lab__demo-config'>
