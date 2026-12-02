@@ -297,6 +297,8 @@ const StrategyLabDemo = ({ market, marketLabel, onActiveChange }: Props) => {
         }
     };
 
+    const active = status === 'RUNNING' || status === 'STOPPING' || status === 'CONNECTING';
+
     useEffect(() => {
         onActiveChange(active);
     }, [active, onActiveChange]);
@@ -306,8 +308,6 @@ const StrategyLabDemo = ({ market, marketLabel, onActiveChange }: Props) => {
         runningRef.current = false;
         closeConnection();
     }, [closeConnection]);
-
-    const active = status === 'RUNNING' || status === 'STOPPING' || status === 'CONNECTING';
 
     return (
         <section className='strategy-lab__panel strategy-lab__demo'>
