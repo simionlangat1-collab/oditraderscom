@@ -16,9 +16,9 @@ type DemoContractUpdate = {
 };
 type DemoStatus = 'DISCONNECTED' | 'CONNECTING' | 'READY' | 'RUNNING' | 'STOPPING' | 'TARGET HIT' | 'LOSS LIMIT HIT' | 'STOPPED' | 'ERROR';
 
-type Props = { market: string; marketLabel: string };
+type Props = { market: string; marketLabel: string; onActiveChange: (active: boolean) => void };
 
-const StrategyLabDemo = ({ market, marketLabel }: Props) => {
+const StrategyLabDemo = ({ market, marketLabel, onActiveChange }: Props) => {
     const [stake, setStake] = useState('1');
     const [targetProfit, setTargetProfit] = useState('5');
     const [maxLoss, setMaxLoss] = useState('5');
@@ -225,11 +225,6 @@ const StrategyLabDemo = ({ market, marketLabel }: Props) => {
             return;
         }
 
-        if (balance !== null && stakeAmount > balance) {
-            setError('Your Demo stake cannot exceed the available account balance.');
-            return;
-        }
-
         runMarketRef.current = market;
         runMarketLabelRef.current = marketLabel;
         setError('');
@@ -301,6 +296,10 @@ const StrategyLabDemo = ({ market, marketLabel }: Props) => {
             setMessage('Demo connection was closed. No live-money trading is permitted.');
         }
     };
+
+    useEffect(() => {
+        onActiveChange(active);
+    }, [active, onActiveChange]);
 
     useEffect(() => () => {
         // On navigation away, stop new entries and release only this component's socket.
