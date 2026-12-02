@@ -139,6 +139,8 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
     const activeStakeRef = useRef(1);
     const martingaleLevelRef = useRef(0);
     const martingaleMultiplierRef = useRef(2);
+    const accountBalanceRef = useRef(0);
+    const maxLossRef = useRef(0);
     const runMarketRef = useRef(market);
     const runMarketLabelRef = useRef(marketLabel);
     const evaluateRef = useRef<() => Promise<void>>(async () => undefined);
@@ -392,6 +394,15 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
         const activeMarket = runMarketRef.current;
         const stakeAmount = activeStakeRef.current;
         if (!connection || !runningRef.current || !Number.isFinite(stakeAmount) || stakeAmount <= 0) return;
+        const remainingLossBudget = maxLossRef.current + netProfitRef.current;
+        if (stakeAmount > accountBalanceRef.current) {
+            finishRun('LOSS LIMIT HIT', 'The next Martingale stake exceeds the verified Demo account balance. No further entry will be placed.');
+            return;
+        }
+        if (stakeAmount > remainingLossBudget) {
+            finishRun('LOSS LIMIT HIT', 'The next Martingale stake would exceed the configured maximum-loss budget. No further entry will be placed.');
+            return;
+        }
 
         busyRef.current = true;
         setLastContract(signal.contract);
@@ -473,6 +484,7 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
             if (connectionRef.current !== connection) { connection.close(); return; }
             setAccountId(account.loginid);
             setBalance(account.balance);
+            accountBalanceRef.current = account.balance;
             setCurrency(account.currency);
             setStatus('READY');
             setMessage('Demo account connected and verified. Press RUN when you are ready; no trades have been placed.');
@@ -521,6 +533,7 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
         setBalance(null);
         setNetProfit(0);
         netProfitRef.current = 0;
+        maxLossRef.current = lossAmount;
         baseStakeRef.current = stakeAmount;
         activeStakeRef.current = stakeAmount;
         martingaleLevelRef.current = 0;
