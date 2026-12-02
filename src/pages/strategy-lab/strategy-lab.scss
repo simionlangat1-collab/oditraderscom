@@ -31,6 +31,10 @@
     &__rules strong { color: #e4bc5d; font-size: 1.5rem; }
     &__rules span, &__stats span { color: var(--text-less-prominent); font-size: 1.05rem; }
     &__rule-note, &__disclaimer { color: var(--text-less-prominent); font-size: 1.1rem; line-height: 1.55; }
+    &__replay-controls { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 1rem; margin-top: 1.5rem; }
+    &__speed-field { display: grid; gap: .6rem; min-width: 18rem; font-weight: 800; }
+    &__speed-field select { width: 100%; min-height: 4.2rem; padding: .8rem 1rem; border: 1px solid rgba(207, 165, 75, .55); border-radius: .8rem; color: var(--text-general); background: var(--general-main-1); }
+    &__speed-note { padding-bottom: 1rem; color: var(--text-less-prominent); font-size: 1.05rem; }
     &__actions { justify-content: flex-start; flex-wrap: wrap; margin-top: 1.5rem; }
     &__actions button { min-height: 4.1rem; padding: .9rem 1.5rem; border: 1px solid #d7ad4c; border-radius: .8rem; color: #17130a; background: linear-gradient(135deg, #f0d477, #bd8c2e); font-weight: 900; cursor: pointer; }
     &__actions button:disabled { opacity: .45; cursor: not-allowed; }
