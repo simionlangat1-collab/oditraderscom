@@ -159,7 +159,9 @@ export class StrategyLabDemoConnection {
         const subscriptionRequestId = message.subscription?.id
             ? this.subscriptionRequests.get(message.subscription.id)
             : undefined;
-        const requestId = typeof message.req_id === 'number' ? message.req_id : subscriptionRequestId;
+        const requestId = message.req_id !== undefined && message.req_id !== null
+            ? Number(message.req_id)
+            : subscriptionRequestId;
         if (requestId !== undefined && Number.isFinite(requestId)) {
             this.streamHandlers.get(requestId)?.(message);
             const pending = this.pending.get(requestId);
