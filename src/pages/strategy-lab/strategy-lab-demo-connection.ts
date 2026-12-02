@@ -259,8 +259,8 @@ export class StrategyLabDemoConnection {
             currency: this.currency,
             duration: 1,
             duration_unit: 't',
-            symbol: input.symbol,
-            barrier: isOver ? 2 : 7,
+            underlying_symbol: input.symbol,
+            barrier: String(isOver ? 2 : 7),
         });
 
         const proposalId = String(proposal.proposal?.id || '');
