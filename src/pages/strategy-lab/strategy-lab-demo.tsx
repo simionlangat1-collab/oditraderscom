@@ -184,6 +184,7 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
         setScanning(true);
         setScanProgress(0);
         setScanResults([]);
+        setSelectedAutoMarket('');
         const candidates: AutoMarketCandidate[] = [];
         try {
             for (let index = 0; index < markets.length; index += 1) {
@@ -641,7 +642,7 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
                 ) : !active && status !== 'READY' ? (
                     <button type='button' onClick={() => void connectDemo()} disabled={status === 'CONNECTING'}>RECONNECT DEMO</button>
                 ) : status === 'RUNNING' || status === 'STOPPING' || status === 'CONNECTING' ? (
-                    <button type='button' className='strategy-lab__secondary' onClick={stopRun} disabled={status !== 'RUNNING'}>STOP DEMO</button>
+                    <button type='button' className='strategy-lab__secondary' onClick={stopRun} disabled={status !== 'RUNNING' && !scanning}>{scanning && status === 'CONNECTING' ? 'CANCEL SCAN' : 'STOP DEMO'}</button>
                 ) : null}
                 <span>Demo connects automatically when this page opens with a Demo account selected. RUN is always manual; connecting never places a trade.</span>
             </div>
