@@ -278,7 +278,9 @@ export class StrategyLabDemoConnection {
     }
 
     async getContractSnapshot(contractId: number): Promise<NonNullable<DerivMessage['proposal_open_contract']>> {
-        this.assertSameDemoAccount();
+        // Read-only monitoring stays on the already-verified Demo socket even if
+        // the user switches the app's active account while a contract is open.
+        if (!isDemoAccount(this.accountId)) throw new Error('Only a verified Demo contract can be monitored.');
         const response = await this.request({ proposal_open_contract: 1, contract_id: contractId });
         if (!response.proposal_open_contract) {
             throw new Error('Deriv has not returned the Demo contract status yet.');
