@@ -337,6 +337,26 @@ const StrategyLab = () => {
                 <article><span>WIN RATE</span><strong>{visibleTrades.length ? winRate.toFixed(1) + '%' : '—'}</strong></article>
             </section>
 
+            <section className='strategy-lab__panel strategy-lab__results'>
+                <div className='strategy-lab__section-heading'><div><span className='strategy-lab__step'>03</span><h2>Replay results</h2></div><span>{visibleTrades.length} / {trades.length} signals settled</span></div>
+                {!visibleTrades.length ? (
+                    <div className='strategy-lab__empty'>Load historical ticks, then start replay. Signals and outcomes will appear here as the replay reaches each result tick.</div>
+                ) : (
+                    <div className='strategy-lab__table-wrap'>
+                        <table>
+                            <thead><tr><th>#</th><th>CONTRACT</th><th>OUTCOME DIGIT</th><th>RESULT</th></tr></thead>
+                            <tbody>{visibleTrades.slice().reverse().map(trade => (
+                                <tr key={trade.id}>
+                                    <td>{trade.id}</td>
+                                    <td>{trade.contract}</td>
+                                    <td>{trade.entryDigit}</td>
+                                    <td><span className={trade.won ? 'is-win' : 'is-loss'}>{trade.won ? 'WIN' : 'LOSS'}</span></td>
+                                </tr>
+                            ))}</tbody>
+                        </table>
+                    </div>
+                )}
+            </section>
             <section className='strategy-lab__panel strategy-lab__analysis'>
                 <div className='strategy-lab__section-heading'>
                     <div><span className='strategy-lab__step'>04</span><h2>Profitability &amp; drawdown analysis</h2></div>
@@ -368,26 +388,6 @@ const StrategyLab = () => {
                 <p className='strategy-lab__analysis-footnote'>Model: a WIN earns the configured net profit percentage of stake; a LOSS loses the full stake. Gross payout includes the returned stake on winning trades. Max drawdown measures the largest peak-to-trough fall in the hypothetical balance.</p>
             </section>
 
-            <section className='strategy-lab__panel strategy-lab__results'>
-                <div className='strategy-lab__section-heading'><div><span className='strategy-lab__step'>03</span><h2>Replay results</h2></div><span>{visibleTrades.length} / {trades.length} signals settled</span></div>
-                {!visibleTrades.length ? (
-                    <div className='strategy-lab__empty'>Load historical ticks, then start replay. Signals and outcomes will appear here as the replay reaches each result tick.</div>
-                ) : (
-                    <div className='strategy-lab__table-wrap'>
-                        <table>
-                            <thead><tr><th>#</th><th>CONTRACT</th><th>OUTCOME DIGIT</th><th>RESULT</th></tr></thead>
-                            <tbody>{visibleTrades.slice().reverse().map(trade => (
-                                <tr key={trade.id}>
-                                    <td>{trade.id}</td>
-                                    <td>{trade.contract}</td>
-                                    <td>{trade.entryDigit}</td>
-                                    <td><span className={trade.won ? 'is-win' : 'is-loss'}>{trade.won ? 'WIN' : 'LOSS'}</span></td>
-                                </tr>
-                            ))}</tbody>
-                        </table>
-                    </div>
-                )}
-            </section>
             <p className='strategy-lab__disclaimer'>Research simulation only. It does not purchase contracts, estimate Deriv payout, or guarantee future performance. Historical outcomes are not predictions.</p>
         </main>
     );
