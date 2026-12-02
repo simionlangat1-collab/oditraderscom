@@ -40,6 +40,7 @@ const StrategyLabDemo = ({ market, marketLabel }: Props) => {
     const unsubscribeTicksRef = useRef<(() => void) | null>(null);
     const unsubscribeContractRef = useRef<(() => void) | null>(null);
     const settlementPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+    const settlementPollBusyRef = useRef(false);
     const historyRef = useRef<TickPoint[]>([]);
     const runningRef = useRef(false);
     const busyRef = useRef(false);
@@ -128,7 +129,7 @@ const StrategyLabDemo = ({ market, marketLabel }: Props) => {
             return;
         }
         setMessage('Contract settled using Deriv result. Monitoring the next Strategy #6 setup.');
-        void evaluateRef.current();
+        setTimeout(() => void evaluateRef.current(), 0);
     }, [targetProfit, maxLoss, finishRun, closeConnection]);
 
     const handleSettlementRef = useRef(handleSettlement);
@@ -163,10 +164,12 @@ const StrategyLabDemo = ({ market, marketLabel }: Props) => {
             setMessage(`Demo contract #${bought.contractId} purchased. Waiting for its one-tick settlement.`);
 
             try {
-                unsubscribeContractRef.current = await connection.subscribeContract(
+                const unsubscribe = await connection.subscribeContract(
                     bought.contractId,
                     contract => handleSettlementRef.current(contract as DemoContractUpdate)
                 );
+                if (openContractRef.current) unsubscribeContractRef.current = unsubscribe;
+                else unsubscribe();
                 busyRef.current = false;
             } catch (subscriptionError) {
                 // The purchase is already confirmed. Never abandon an open contract:
@@ -175,13 +178,17 @@ const StrategyLabDemo = ({ market, marketLabel }: Props) => {
                 setError(subscriptionError instanceof Error ? subscriptionError.message : 'Settlement stream interrupted; using status polling.');
                 setMessage('Demo purchase confirmed. Reconnecting to settlement updates using safe status polling.');
                 settlementPollRef.current = setInterval(async () => {
+                    if (settlementPollBusyRef.current) return;
+                    settlementPollBusyRef.current = true;
                     try {
                         const snapshot = await connection.getContractSnapshot(bought.contractId);
                         handleSettlementRef.current(snapshot as DemoContractUpdate);
                     } catch (pollError) {
                         setError(pollError instanceof Error ? pollError.message : 'Waiting for Deriv contract status…');
+                    } finally {
+                        settlementPollBusyRef.current = false;
                     }
-                }, 1000);
+                }, 1500);
             }
 
             if (!runningRef.current) {
