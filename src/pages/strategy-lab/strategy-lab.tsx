@@ -252,9 +252,9 @@ const StrategyLab = () => {
                 <div>
                     <span className='strategy-lab__eyebrow'>ODI TRADERS · RESEARCH WORKSPACE</span>
                     <h1>Strategy Lab</h1>
-                    <p>Test ideas on historical market ticks before considering Demo trading.</p>
+                    <p>Compare historical replay with Demo-only execution using the same Strategy #6 rules.</p>
                 </div>
-                <span className='strategy-lab__safe-tag'>NO LIVE TRADES</span>
+                <span className='strategy-lab__safe-tag'>DEMO ONLY · NO REAL TRADES</span>
             </header>
 
             <section className='strategy-lab__panel strategy-lab__setup'>
@@ -379,7 +379,7 @@ const StrategyLab = () => {
                 <p className='strategy-lab__analysis-footnote'>Model: a WIN earns the configured net profit percentage of stake; a LOSS loses the full stake. Gross payout includes the returned stake on winning trades. Max drawdown measures the largest peak-to-trough fall in the hypothetical balance.</p>
             </section>
 
-            <p className='strategy-lab__disclaimer'>Research simulation only. It does not purchase contracts, estimate Deriv payout, or guarantee future performance. Historical outcomes are not predictions.</p>
+            <p className='strategy-lab__disclaimer'>Backtest mode is simulation only. Demo Live can purchase contracts only on a verified Deriv Demo account; real-money execution is blocked. Historical results do not predict future performance.</p>
         </main>
     );
 };
