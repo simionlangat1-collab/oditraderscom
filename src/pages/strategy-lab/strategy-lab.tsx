@@ -63,6 +63,7 @@ const StrategyLab = () => {
     const [winProfitPercent, setWinProfitPercent] = useState('80');
     const [error, setError] = useState('');
     const [demoActive, setDemoActive] = useState(false);
+    const [mode, setMode] = useState<'backtest' | 'demo'>('backtest');
     const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const cursorRef = useRef(-1);
 
@@ -257,6 +258,29 @@ const StrategyLab = () => {
                 <span className='strategy-lab__safe-tag'>DEMO ONLY · NO REAL TRADES</span>
             </header>
 
+            <nav className='strategy-lab__mode-switch' aria-label='Strategy Lab mode'>
+                <button
+                    type='button'
+                    className={mode === 'backtest' ? 'is-active' : ''}
+                    aria-pressed={mode === 'backtest'}
+                    disabled={demoActive && mode === 'demo'}
+                    onClick={() => { if (mode === 'demo' && demoActive) return; setMode('backtest'); }}
+                >
+                    <span>01</span> Back-test Mode
+                </button>
+                <button
+                    type='button'
+                    className={mode === 'demo' ? 'is-active' : ''}
+                    aria-pressed={mode === 'demo'}
+                    disabled={demoActive && mode === 'demo'}
+                    onClick={() => { if (mode === 'demo' && demoActive) return; stopReplay(); setMode('demo'); }}
+                >
+                    <span>05</span> Demo / Real Mode
+                </button>
+            </nav>
+
+            {mode === 'backtest' && (
+                <>
             <section className='strategy-lab__panel strategy-lab__setup'>
                 <div className='strategy-lab__section-heading'>
                     <div><span className='strategy-lab__step'>01</span><h2>Strategy #6 · Multi-Window Momentum</h2></div>
@@ -319,7 +343,12 @@ const StrategyLab = () => {
                 </div>
             </section>
 
-            <StrategyLabDemo market={market} marketLabel={selectedMarket} onActiveChange={setDemoActive} />
+                </>
+            )}
+
+            {mode === 'demo' && (
+                <StrategyLabDemo market={market} marketLabel={selectedMarket} onActiveChange={setDemoActive} />
+            )}
 
             <section className='strategy-lab__stats'>
                 <article><span>TRADES SETTLED</span><strong>{visibleTrades.length}</strong></article>
@@ -379,7 +408,9 @@ const StrategyLab = () => {
                 <p className='strategy-lab__analysis-footnote'>Model: a WIN earns the configured net profit percentage of stake; a LOSS loses the full stake. Gross payout includes the returned stake on winning trades. Max drawdown measures the largest peak-to-trough fall in the hypothetical balance.</p>
             </section>
 
-            <p className='strategy-lab__disclaimer'>Backtest mode is simulation only. Demo Live can purchase contracts only on a verified Deriv Demo account; real-money execution is blocked. Historical results do not predict future performance.</p>
+                <p className='strategy-lab__disclaimer'>Backtest mode is simulation only. Demo Live can purchase contracts only on a verified Deriv Demo account; real-money execution is blocked. Historical results do not predict future performance.</p>
+                </>
+            )}
         </main>
     );
 };
