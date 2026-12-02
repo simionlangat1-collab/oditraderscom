@@ -3,6 +3,7 @@ import { api_base } from '@/external/bot-skeleton';
 import { doUntilDone, getLastDigitForList } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 import { useApiBase } from '@/hooks/useApiBase';
 import { getVolatilityMarketCandidates } from '@/utils/safety-market-hunter';
+import { getStrategySixSignal } from './strategy-six-engine';
 import './strategy-lab.scss';
 
 type TickPoint = { epoch: number; quote: number; digit: number };
@@ -24,36 +25,22 @@ const MARKETS = [
 
 const HISTORY_COUNT = 1000;
 
-const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
-
 const buildStrategySixTrades = (ticks: TickPoint[]): BacktestTrade[] => {
     const trades: BacktestTrade[] = [];
 
-    // Each result uses 20 analysis ticks, 5 confirmation ticks, one final
-    // confirmation tick, then the following tick as the simulated outcome.
+    // Evaluate the same shared Strategy #6 signal engine used by Demo Live.
+    // The historical result tick is the one-tick contract outcome.
     for (let resultIndex = 26; resultIndex < ticks.length; resultIndex += 1) {
-        const analysisWindow = ticks.slice(resultIndex - 26, resultIndex - 6).map(tick => tick.digit);
-        const confirmationWindow = ticks.slice(resultIndex - 6, resultIndex - 1).map(tick => tick.digit);
-        const finalConfirmationDigit = ticks[resultIndex - 1].digit;
-        const analysisAverage = average(analysisWindow);
-        const confirmationAverage = average(confirmationWindow);
-
-        let contract: BacktestTrade['contract'] | null = null;
-        if (confirmationAverage > analysisAverage && finalConfirmationDigit >= 5) {
-            contract = 'OVER 2';
-        } else if (confirmationAverage < analysisAverage && finalConfirmationDigit <= 4) {
-            contract = 'UNDER 7';
-        }
-
-        if (!contract) continue;
+        const signal = getStrategySixSignal(ticks.slice(resultIndex - 26, resultIndex));
+        if (!signal) continue;
 
         const outcomeDigit = ticks[resultIndex].digit;
         trades.push({
             id: trades.length + 1,
             resultIndex,
             entryDigit: outcomeDigit,
-            contract,
-            won: contract === 'OVER 2' ? outcomeDigit > 2 : outcomeDigit < 7,
+            contract: signal.contract,
+            won: signal.contract === 'OVER 2' ? outcomeDigit > 2 : outcomeDigit < 7,
         });
     }
 
