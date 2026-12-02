@@ -4,13 +4,10 @@
 .strategy-lab {
     box-sizing: border-box;
     width: 100%;
-    height: 100%;
-    min-height: 0;
+    height: auto;
+    min-height: 100%;
     padding: 2.4rem;
-    overflow-x: hidden;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior-y: contain;
+    overflow: visible;
     color: var(--text-general);
     background: var(--general-main-1);
 
