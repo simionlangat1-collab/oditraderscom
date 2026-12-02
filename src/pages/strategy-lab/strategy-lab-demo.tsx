@@ -106,7 +106,7 @@ const StrategyLabDemo = ({ market, marketLabel, onActiveChange }: Props) => {
         netProfitRef.current += safeProfit;
         setNetProfit(netProfitRef.current);
         setLastResult(safeProfit > 0 ? `WIN +$${safeProfit.toFixed(2)}` : safeProfit < 0 ? `LOSS -$${Math.abs(safeProfit).toFixed(2)}` : 'BREAK EVEN');
-        setLastDigit(contract.exit_tick_display_value || (contract.exit_tick !== undefined ? String(contract.exit_tick) : '—'));
+        setError('');
         if (safeProfit > 0) setWins(previous => previous + 1);
         else if (safeProfit < 0) setLosses(previous => previous + 1);
         openContractRef.current = false;
