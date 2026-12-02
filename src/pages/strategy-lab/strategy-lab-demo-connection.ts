@@ -86,9 +86,15 @@ export class StrategyLabDemoConnection {
 
     async connect(): Promise<{ loginid: string; currency: string; balance: number }> {
         if (this.connected) {
+            this.assertSameDemoAccount();
             const balance = await this.request({ balance: 1 });
+            const loginid = String(balance.balance?.loginid || '');
+            if (!isDemoAccount(loginid) || loginid !== this.accountId) {
+                this.close();
+                throw new Error('The existing Strategy Lab socket is not authorized for the selected Demo account.');
+            }
             return {
-                loginid: String(balance.balance?.loginid || ''),
+                loginid,
                 currency: String(balance.balance?.currency || 'USD'),
                 balance: Number(balance.balance?.balance || 0),
             };
