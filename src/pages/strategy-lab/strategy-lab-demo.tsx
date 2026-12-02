@@ -17,6 +17,71 @@ type DemoContractUpdate = {
 };
 type DemoStatus = 'DISCONNECTED' | 'CONNECTING' | 'READY' | 'RUNNING' | 'STOPPING' | 'TARGET HIT' | 'LOSS LIMIT HIT' | 'STOPPED' | 'ERROR';
 
+type MarketScanSummary = {
+    symbol: string;
+    label: string;
+    trades: number;
+    wins: number;
+    losses: number;
+    winRate: number;
+    maxLosingStreak: number;
+    score: number;
+};
+
+type AutoMarketCandidate = MarketScanSummary & { ticks: TickPoint[] };
+
+const MIN_AUTO_SCAN_TRADES = 30;
+
+const parseMarketHistory = (history: { times: number[]; prices: number[]; pipSize: number }): TickPoint[] =>
+    history.times.map((epoch, index) => {
+        const quote = Number(history.prices[index]);
+        return {
+            epoch: Number(epoch),
+            quote,
+            digit: Number(getLastDigitForList(quote, history.pipSize)),
+        };
+    }).filter(tick =>
+        Number.isFinite(tick.epoch) &&
+        Number.isFinite(tick.quote) &&
+        Number.isInteger(tick.digit) &&
+        tick.digit >= 0 &&
+        tick.digit <= 9
+    );
+
+const analyseMarketHistory = (symbol: string, label: string, ticks: TickPoint[]): AutoMarketCandidate | null => {
+    let trades = 0;
+    let wins = 0;
+    let losses = 0;
+    let losingStreak = 0;
+    let maxLosingStreak = 0;
+
+    for (let resultIndex = 26; resultIndex < ticks.length; resultIndex += 1) {
+        const signal = getStrategySixSignal(ticks.slice(resultIndex - 26, resultIndex).map(tick => ({ digit: tick.digit })));
+        if (!signal) continue;
+
+        trades += 1;
+        const outcomeDigit = ticks[resultIndex].digit;
+        const won = signal.contract === 'OVER 2' ? outcomeDigit > 2 : outcomeDigit < 7;
+        if (won) {
+            wins += 1;
+            losingStreak = 0;
+        } else {
+            losses += 1;
+            losingStreak += 1;
+            maxLosingStreak = Math.max(maxLosingStreak, losingStreak);
+        }
+    }
+
+    if (trades < MIN_AUTO_SCAN_TRADES) return null;
+
+    const winRate = (wins / trades) * 100;
+    // A light Bayesian adjustment prevents a small sample from dominating the ranking.
+    const adjustedWinRate = ((wins + 10) / (trades + 20)) * 100;
+    const score = adjustedWinRate - Math.min(maxLosingStreak, 10) * 0.35 + Math.min(trades, 200) * 0.015;
+
+    return { symbol, label, trades, wins, losses, winRate, maxLosingStreak, score, ticks };
+};
+
 type Props = {
     market: string;
     marketLabel: string;
@@ -42,6 +107,11 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
     const [lastResult, setLastResult] = useState('—');
     const [lastDigit, setLastDigit] = useState('—');
     const [error, setError] = useState('');
+    const [selectionMode, setSelectionMode] = useState<'manual' | 'automatic'>('manual');
+    const [scanning, setScanning] = useState(false);
+    const [scanProgress, setScanProgress] = useState(0);
+    const [scanResults, setScanResults] = useState<MarketScanSummary[]>([]);
+    const [selectedAutoMarket, setSelectedAutoMarket] = useState('');
 
     const connectionRef = useRef<StrategyLabDemoConnection | null>(null);
     const connectingRef = useRef(false);
@@ -50,6 +120,7 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
     const settlementPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const settlementPollBusyRef = useRef(false);
     const historyRef = useRef<TickPoint[]>([]);
+    const marketPipSizeRef = useRef(2);
     const runningRef = useRef(false);
     const busyRef = useRef(false);
     const openContractRef = useRef(false);
@@ -256,7 +327,7 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
     }, []);
 
     const startRun = async () => {
-        if (runningRef.current || connectingRef.current) return;
+        if (runningRef.current || connectingRef.current || scanning) return;
         const connection = connectionRef.current;
         if (!connection?.connected) {
             setError('Demo account is not connected yet. Wait for automatic connection or use Reconnect Demo.');
@@ -274,11 +345,11 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
             return;
         }
 
-        runMarketRef.current = market;
-        runMarketLabelRef.current = marketLabel;
         setError('');
         setStatus('CONNECTING');
-        setMessage('Verifying Demo account and opening a dedicated Strategy Lab connection…');
+        setMessage(selectionMode === 'automatic'
+            ? 'Scanning available Volatility markets against the same Strategy #6 rules. No trade will be placed during scanning.'
+            : 'Verifying Demo account and preparing the selected market…');
         setBalance(null);
         setNetProfit(0);
         netProfitRef.current = 0;
@@ -297,20 +368,69 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
 
         try {
             if (stakeAmount > (balance ?? 0)) throw new Error('Your Demo stake exceeds the verified account balance.');
-            const history = await connection.loadTickHistory(runMarketRef.current, 1000);
-            const pipSize = history.pipSize;
-            historyRef.current = history.times.map((epoch, index) => {
-                const quote = Number(history.prices[index]);
-                return {
-                    epoch: Number(epoch),
-                    quote,
-                    digit: Number(getLastDigitForList(quote, pipSize)),
-                };
-            }).filter(tick => Number.isFinite(tick.epoch) && Number.isFinite(tick.quote) && Number.isInteger(tick.digit) && tick.digit >= 0 && tick.digit <= 9).slice(-26);
 
-            if (historyRef.current.length < 26) {
+            let chosenMarket = market;
+            let chosenLabel = marketLabel;
+            let initialTicks: TickPoint[];
+
+            if (selectionMode === 'automatic') {
+                if (!markets.length) throw new Error('No Volatility markets are currently available to scan.');
+                setScanning(true);
+                setScanProgress(0);
+                setScanResults([]);
+                setSelectedAutoMarket('');
+                const candidates: AutoMarketCandidate[] = [];
+
+                for (let index = 0; index < markets.length; index += 1) {
+                    const item = markets[index];
+                    setScanProgress(index + 1);
+                    setMessage(`Scanning ${item.label} (${index + 1} of ${markets.length}) using up to 1,000 recent ticks…`);
+                    try {
+                        const history = await connection.loadTickHistory(item.value, 1000);
+                        const ticks = parseMarketHistory(history);
+                        if (ticks.length < 27) continue;
+                        const candidate = analyseMarketHistory(item.value, item.label, ticks);
+                        if (candidate) candidates.push(candidate);
+                    } catch {
+                        // A market that cannot return valid history is skipped; other markets are still evaluated.
+                    }
+                }
+
+                const ranked = candidates.sort((a, b) =>
+                    b.score - a.score ||
+                    b.winRate - a.winRate ||
+                    a.maxLosingStreak - b.maxLosingStreak ||
+                    b.trades - a.trades
+                );
+                setScanResults(ranked.map(({ ticks: _ticks, ...summary }) => summary));
+
+                if (!ranked.length) {
+                    throw new Error(`No market produced at least ${MIN_AUTO_SCAN_TRADES} valid Strategy #6 historical signals. Switch to Manual Selection or try scanning again later.`);
+                }
+
+                const best = ranked[0];
+                chosenMarket = best.symbol;
+                chosenLabel = best.label;
+                initialTicks = best.ticks.slice(-26);
+                const bestHistory = await connection.loadTickHistory(chosenMarket, 26);
+                marketPipSizeRef.current = bestHistory.pipSize;
+                setSelectedAutoMarket(best.label);
+                onMarketChange(best.symbol);
+                setMessage(`Best eligible market: ${best.label} · historical win rate ${best.winRate.toFixed(1)}% across ${best.trades} signals. Starting Demo on this market.`);
+            } else {
+                const history = await connection.loadTickHistory(chosenMarket, 1000);
+                marketPipSizeRef.current = history.pipSize;
+                initialTicks = parseMarketHistory(history).slice(-26);
+            }
+
+            if (initialTicks.length < 26) {
                 throw new Error('At least 26 valid Demo market ticks are required before Strategy #6 can start.');
             }
+
+            runMarketRef.current = chosenMarket;
+            runMarketLabelRef.current = chosenLabel;
+            historyRef.current = initialTicks;
+            lastSignalEpochRef.current = null;
 
             // Establish the private tick stream before the first signal evaluation.
             unsubscribeTicksRef.current = await connection.subscribeTicks(runMarketRef.current, message => {
@@ -318,7 +438,7 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
                 if (!tick || !Number.isFinite(Number(tick.quote)) || !Number.isFinite(Number(tick.epoch))) return;
                 if (historyRef.current[historyRef.current.length - 1]?.epoch === Number(tick.epoch)) return;
                 const quote = Number(tick.quote);
-                const pip = Number(tick.pip_size || history.pipSize);
+                const pip = Number(tick.pip_size || marketPipSizeRef.current || 2);
                 const digit = Number(getLastDigitForList(quote, pip));
                 if (!Number.isInteger(digit) || digit < 0 || digit > 9) return;
                 historyRef.current = [...historyRef.current, { epoch: Number(tick.epoch), quote, digit }].slice(-26);
@@ -328,7 +448,9 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
 
             runningRef.current = true;
             setStatus('RUNNING');
-            setMessage(`Demo account verified. Strategy #6 is monitoring ${runMarketLabelRef.current} at real market tick speed.`);
+            setMessage(selectionMode === 'automatic'
+                ? `Automatic selection chose ${runMarketLabelRef.current}. The market is locked for this Demo session; no switching occurs while a contract is open.`
+                : `Demo account verified. Strategy #6 is monitoring ${runMarketLabelRef.current} at real market tick speed.`);
             void evaluateRef.current();
         } catch (startError) {
             const reason = startError instanceof Error ? startError.message : 'Could not start Demo execution.';
@@ -336,7 +458,9 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
             runningRef.current = false;
             closeConnection();
             setStatus('ERROR');
-            setMessage('Demo connection was closed. No live-money trading is permitted.');
+            setMessage('Demo execution halted before continuing. No live-money trading is permitted.');
+        } finally {
+            setScanning(false);
         }
     };
 
@@ -369,6 +493,37 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
                     {markets.map(item => <option value={item.value} key={item.value}>{item.label}</option>)}
                 </select>
             </label>
+            <div className='strategy-lab__market-mode'>
+                <span>Market selection strategy</span>
+                <div className='strategy-lab__market-mode-options'>
+                    <button type='button' className={selectionMode === 'manual' ? 'is-active' : ''} onClick={() => setSelectionMode('manual')} disabled={active || scanning}>MANUAL</button>
+                    <button type='button' className={selectionMode === 'automatic' ? 'is-active' : ''} onClick={() => setSelectionMode('automatic')} disabled={active || scanning}>AUTOMATIC BEST MARKET</button>
+                </div>
+                <p>{selectionMode === 'automatic'
+                    ? 'Before RUN, Strategy Lab compares recent historical Strategy #6 signals across available Volatility markets and chooses the strongest eligible result. The chosen market stays fixed for the Demo session.'
+                    : 'Choose the Volatility market yourself. Automatic scanning is disabled.'}</p>
+            </div>
+            {(scanning || scanResults.length > 0) && (
+                <div className='strategy-lab__market-scan' aria-live='polite'>
+                    <div className='strategy-lab__market-scan-heading'>
+                        <strong>{scanning ? 'SCANNING VOLATILITY MARKETS' : 'LAST AUTOMATIC MARKET RANKING'}</strong>
+                        <span>{scanProgress} / {markets.length}</span>
+                    </div>
+                    {scanning && <div className='strategy-lab__progress'><span style={{ width: `${markets.length ? (scanProgress / markets.length) * 100 : 0}%` }} /></div>}
+                    {selectedAutoMarket && <p>Selected: <strong>{selectedAutoMarket}</strong></p>}
+                    {scanResults.length > 0 && (
+                        <div className='strategy-lab__market-scan-list'>
+                            {scanResults.slice(0, 5).map((item, index) => (
+                                <div key={item.symbol}>
+                                    <strong>{index + 1}. {item.label}</strong>
+                                    <span>{item.winRate.toFixed(1)}% win rate · {item.trades} signals · max losing streak {item.maxLosingStreak}</span>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                    <small>Markets need at least {MIN_AUTO_SCAN_TRADES} historical signals to qualify. Past results do not predict the next trade.</small>
+                </div>
+            )}
             <div className='strategy-lab__demo-config'>
                 <label><span>Demo stake ({currency})</span><input type='number' min='0.35' step='0.01' value={stake} onChange={event => setStake(event.target.value)} disabled={active} /></label>
                 <label><span>Target profit ({currency})</span><input type='number' min='0.01' step='0.01' value={targetProfit} onChange={event => setTargetProfit(event.target.value)} disabled={active} /></label>
@@ -389,7 +544,7 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
             {error && <p className='strategy-lab__error' role='alert'>{error}</p>}
             <div className='strategy-lab__actions'>
                 {!active && status === 'READY' ? (
-                    <button type='button' onClick={startRun}>RUN STRATEGY #6</button>
+                    <button type='button' onClick={startRun} disabled={scanning}>{scanning ? 'SCANNING MARKETS…' : 'RUN STRATEGY #6'}</button>
                 ) : !active && status !== 'READY' ? (
                     <button type='button' onClick={() => void connectDemo()} disabled={status === 'CONNECTING'}>RECONNECT DEMO</button>
                 ) : status === 'RUNNING' || status === 'STOPPING' || status === 'CONNECTING' ? (
