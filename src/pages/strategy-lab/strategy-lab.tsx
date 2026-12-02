@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api_base } from '@/external/bot-skeleton';
 import { doUntilDone, getLastDigitForList } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 import { useApiBase } from '@/hooks/useApiBase';
+import { getVolatilityMarketCandidates } from '@/utils/safety-market-hunter';
 import './strategy-lab.scss';
 
 type TickPoint = { epoch: number; quote: number; digit: number };
@@ -72,7 +73,13 @@ const StrategyLab = () => {
     const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const cursorRef = useRef(-1);
 
-    const selectedMarket = MARKETS.find(item => item.value === market)?.label ?? market;
+    const marketOptions = useMemo(() => {
+        const discovered = getVolatilityMarketCandidates(api_base.active_symbols);
+        return discovered.length
+            ? discovered.map(item => ({ label: item.displayName, value: item.symbol }))
+            : MARKETS;
+    }, [isAuthorized, connectionStatus]);
+    const selectedMarket = marketOptions.find(item => item.value === market)?.label ?? market;
     const currentTick = cursor >= 0 ? ticks[cursor] : undefined;
     const wins = visibleTrades.filter(trade => trade.won).length;
     const losses = visibleTrades.length - wins;
@@ -208,7 +215,7 @@ const StrategyLab = () => {
                 <label className='strategy-lab__field'>
                     <span>Volatility market</span>
                     <select value={market} onChange={event => setMarket(event.target.value)} disabled={loading || playing}>
-                        {MARKETS.map(item => <option value={item.value} key={item.value}>{item.label}</option>)}
+                        {marketOptions.map(item => <option value={item.value} key={item.value}>{item.label}</option>)}
                     </select>
                 </label>
                 <div className='strategy-lab__rules'>
