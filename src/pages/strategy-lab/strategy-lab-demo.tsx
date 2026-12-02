@@ -520,6 +520,10 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
             setError('Target profit and maximum loss must both be greater than zero.');
             return;
         }
+        if (stakeAmount > lossAmount) {
+            setError('Base stake cannot exceed the configured maximum-loss amount.');
+            return;
+        }
         if (!Number.isFinite(multiplierAmount) || multiplierAmount < MIN_MARTINGALE_MULTIPLIER || multiplierAmount > MAX_MARTINGALE_MULTIPLIER) {
             setError(`Martingale multiplier must be between ${MIN_MARTINGALE_MULTIPLIER.toFixed(1)}× and ${MAX_MARTINGALE_MULTIPLIER.toFixed(1)}×.`);
             return;
