@@ -125,7 +125,8 @@ const StrategyLab = () => {
                 throw new Error('Deriv returned no historical ticks for this market.');
             }
 
-            const pipSize = Number.isFinite(Number(history.pip_size)) ? Number(history.pip_size) : 2;
+            const pipSizeValue = history.pip_size ?? api_base.pip_sizes?.[market] ?? 2;
+            const pipSize = Number.isFinite(Number(pipSizeValue)) ? Number(pipSizeValue) : 2;
             const parsedTicks: TickPoint[] = history.times.map((time: number, index: number) => {
                 const quote = Number(history.prices[index]);
                 return {
