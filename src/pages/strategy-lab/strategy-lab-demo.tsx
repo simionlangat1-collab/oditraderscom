@@ -416,7 +416,7 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
                 })));
 
                 if (!ranked.length) {
-                    throw new Error(`No market produced at least ${MIN_AUTO_SCAN_TRADES} valid Strategy #6 historical signals. Switch to Manual Selection or try scanning again later.`);
+                    throw new Error(`No market met the minimum requirements of ${MIN_AUTO_SCAN_TRADES} historical signals and ${MIN_AUTO_SCAN_WIN_RATE}% win rate. Switch to Manual Selection or try scanning again later.`);
                 }
 
                 const best = ranked[0];
