@@ -190,6 +190,25 @@ export class StrategyLabDemoConnection {
         });
     }
 
+    async loadTickHistory(symbol: string, count = 26): Promise<{ times: number[]; prices: number[]; pipSize: number }> {
+        this.assertSameDemoAccount();
+        const response = await this.request({
+            ticks_history: symbol,
+            end: 'latest',
+            count: Math.max(26, Math.min(1000, Math.floor(count))),
+            style: 'ticks',
+        });
+        const history = response.history as { times?: number[]; prices?: number[]; pip_size?: number } | undefined;
+        if (!history?.times?.length || !history?.prices?.length) {
+            throw new Error('Deriv returned no recent ticks for the selected Demo market.');
+        }
+        return {
+            times: history.times.map(Number),
+            prices: history.prices.map(Number),
+            pipSize: Number(history.pip_size || 2),
+        };
+    }
+
     async subscribeTicks(symbol: string, onTick: (tick: DerivMessage) => void): Promise<() => void> {
         this.assertSameDemoAccount();
         const response = await this.request({ ticks: symbol, subscribe: 1 }, onTick);
