@@ -506,7 +506,7 @@ const AppWrapper = observer(() => {
                                     </>
                                 }
                                 id='id-strategy-lab'
-                                keep_mounted
+                                {...({ keep_mounted: true } as any)}
                             >
                                 <StrategyLab />
                             </div>
