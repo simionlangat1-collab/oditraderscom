@@ -177,6 +177,79 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
         closeConnection();
     }, [closeConnection]);
 
+    const scanBestMarket = useCallback(async (
+        connection: StrategyLabDemoConnection,
+        canContinue: () => boolean
+    ): Promise<AutoMarketCandidate> => {
+        setScanning(true);
+        setScanProgress(0);
+        setScanResults([]);
+        const candidates: AutoMarketCandidate[] = [];
+        try {
+            for (let index = 0; index < markets.length; index += 1) {
+                if (!canContinue()) throw new Error('Automatic market scan was cancelled.');
+                const item = markets[index];
+                setScanProgress(index + 1);
+                setMessage(`Scanning ${item.label} (${index + 1} of ${markets.length}) using up to 1,000 recent ticks…`);
+                try {
+                    const history = await connection.loadTickHistory(item.value, 1000);
+                    const ticks = parseMarketHistory(history);
+                    if (ticks.length < 27) continue;
+                    const candidate = analyseMarketHistory(item.value, item.label, ticks, history.pipSize);
+                    if (candidate) candidates.push(candidate);
+                } catch (scanError) {
+                    if (!canContinue()) throw scanError;
+                    // Skip an unavailable market and continue evaluating the remaining markets.
+                }
+            }
+
+            if (!canContinue()) throw new Error('Automatic market scan was cancelled.');
+            const ranked = candidates.sort((a, b) =>
+                b.score - a.score ||
+                b.winRate - a.winRate ||
+                a.maxLosingStreak - b.maxLosingStreak ||
+                b.trades - a.trades
+            );
+            setScanResults(ranked.map(item => ({
+                symbol: item.symbol,
+                label: item.label,
+                trades: item.trades,
+                wins: item.wins,
+                losses: item.losses,
+                winRate: item.winRate,
+                maxLosingStreak: item.maxLosingStreak,
+                score: item.score,
+            })));
+
+            if (!ranked.length) {
+                throw new Error(`No market met the minimum requirements of ${MIN_AUTO_SCAN_TRADES} historical signals and ${MIN_AUTO_SCAN_WIN_RATE}% win rate. Switch to Manual Selection or try scanning again later.`);
+            }
+
+            const best = ranked[0];
+            setSelectedAutoMarket(best.label);
+            return best;
+        } finally {
+            setScanning(false);
+        }
+    }, [markets]);
+
+    const subscribeToMarketTicks = useCallback((
+        connection: StrategyLabDemoConnection,
+        symbol: string,
+        pipSize: number
+    ) => connection.subscribeTicks(symbol, message => {
+        const tick = message.tick;
+        if (!tick || !Number.isFinite(Number(tick.quote)) || !Number.isFinite(Number(tick.epoch))) return;
+        if (historyRef.current[historyRef.current.length - 1]?.epoch === Number(tick.epoch)) return;
+        const quote = Number(tick.quote);
+        const pip = Number(tick.pip_size || pipSize || 2);
+        const digit = Number(getLastDigitForList(quote, pip));
+        if (!Number.isInteger(digit) || digit < 0 || digit > 9) return;
+        historyRef.current = [...historyRef.current, { epoch: Number(tick.epoch), quote, digit }].slice(-26);
+        setLastDigit(String(digit));
+        if (runningRef.current && !openContractRef.current) void evaluateRef.current();
+    }), []);
+
     const handleSettlement = useCallback((contract: DemoContractUpdate) => {
         if (Number(contract.is_sold) !== 1 || !openContractRef.current) return;
         if (settlementPollRef.current) clearInterval(settlementPollRef.current);
@@ -209,9 +282,66 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
             closeConnection();
             return;
         }
+        if (selectionMode === 'automatic') {
+            const connection = connectionRef.current;
+            if (!connection?.connected) {
+                finishRun('ERROR', 'Demo connection was lost after settlement. No further entries will be placed.');
+                return;
+            }
+
+            busyRef.current = true;
+            setMessage('Contract settled. Re-scanning all eligible Volatility markets before the next entry…');
+            void scanBestMarket(connection, () => runningRef.current && !stopRequestedRef.current)
+                .then(async best => {
+                    if (!runningRef.current || stopRequestedRef.current) {
+                        busyRef.current = false;
+                        setStatus('STOPPED');
+                        setMessage('Market scan stopped after settlement. No new contract was opened.');
+                        closeConnection();
+                        return;
+                    }
+
+                    // The previous contract is settled; only now release the old market stream.
+                    unsubscribeTicksRef.current?.();
+                    unsubscribeTicksRef.current = null;
+                    runMarketRef.current = best.symbol;
+                    runMarketLabelRef.current = best.label;
+                    historyRef.current = best.ticks.slice(-26);
+                    marketPipSizeRef.current = best.pipSize;
+                    lastSignalEpochRef.current = null;
+                    onMarketChange(best.symbol);
+
+                    const nextUnsubscribe = await subscribeToMarketTicks(connection, best.symbol, best.pipSize);
+                    if (!runningRef.current || stopRequestedRef.current) {
+                        nextUnsubscribe();
+                        busyRef.current = false;
+                        setStatus('STOPPED');
+                        setMessage('Demo stopped safely after the previous contract settled.');
+                        closeConnection();
+                        return;
+                    }
+                    unsubscribeTicksRef.current = nextUnsubscribe;
+                    busyRef.current = false;
+                    setMessage(`Automatic selector chose ${best.label} (${best.winRate.toFixed(1)}% across ${best.trades} historical signals). Monitoring it for the next Strategy #6 setup.`);
+                })
+                .catch(scanError => {
+                    busyRef.current = false;
+                    if (!runningRef.current || stopRequestedRef.current) {
+                        setStatus('STOPPED');
+                        setMessage('Demo stopped safely after the previous contract settled.');
+                        closeConnection();
+                        return;
+                    }
+                    const reason = scanError instanceof Error ? scanError.message : 'Automatic market re-scan failed.';
+                    setError(reason);
+                    finishRun('ERROR', 'Automatic market selection halted safely. No further Demo entries will be placed.');
+                });
+            return;
+        }
+
         setMessage('Contract settled using Deriv result. Monitoring the next Strategy #6 setup.');
         setTimeout(() => void evaluateRef.current(), 0);
-    }, [targetProfit, maxLoss, finishRun, closeConnection]);
+    }, [targetProfit, maxLoss, finishRun, closeConnection, selectionMode, scanBestMarket, onMarketChange, subscribeToMarketTicks]);
 
     const handleSettlementRef = useRef(handleSettlement);
     handleSettlementRef.current = handleSettlement;
@@ -377,49 +507,8 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
 
             if (selectionMode === 'automatic') {
                 if (!markets.length) throw new Error('No Volatility markets are currently available to scan.');
-                setScanning(true);
-                setScanProgress(0);
-                setScanResults([]);
                 setSelectedAutoMarket('');
-                const candidates: AutoMarketCandidate[] = [];
-
-                for (let index = 0; index < markets.length; index += 1) {
-                    const item = markets[index];
-                    setScanProgress(index + 1);
-                    setMessage(`Scanning ${item.label} (${index + 1} of ${markets.length}) using up to 1,000 recent ticks…`);
-                    try {
-                        const history = await connection.loadTickHistory(item.value, 1000);
-                        const ticks = parseMarketHistory(history);
-                        if (ticks.length < 27) continue;
-                        const candidate = analyseMarketHistory(item.value, item.label, ticks, history.pipSize);
-                        if (candidate) candidates.push(candidate);
-                    } catch {
-                        // A market that cannot return valid history is skipped; other markets are still evaluated.
-                    }
-                }
-
-                const ranked = candidates.sort((a, b) =>
-                    b.score - a.score ||
-                    b.winRate - a.winRate ||
-                    a.maxLosingStreak - b.maxLosingStreak ||
-                    b.trades - a.trades
-                );
-                setScanResults(ranked.map(item => ({
-                    symbol: item.symbol,
-                    label: item.label,
-                    trades: item.trades,
-                    wins: item.wins,
-                    losses: item.losses,
-                    winRate: item.winRate,
-                    maxLosingStreak: item.maxLosingStreak,
-                    score: item.score,
-                })));
-
-                if (!ranked.length) {
-                    throw new Error(`No market met the minimum requirements of ${MIN_AUTO_SCAN_TRADES} historical signals and ${MIN_AUTO_SCAN_WIN_RATE}% win rate. Switch to Manual Selection or try scanning again later.`);
-                }
-
-                const best = ranked[0];
+                const best = await scanBestMarket(connection, () => !stopRequestedRef.current);
                 chosenMarket = best.symbol;
                 chosenLabel = best.label;
                 initialTicks = best.ticks.slice(-26);
@@ -443,32 +532,26 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
             lastSignalEpochRef.current = null;
 
             // Establish the private tick stream before the first signal evaluation.
-            unsubscribeTicksRef.current = await connection.subscribeTicks(runMarketRef.current, message => {
-                const tick = message.tick;
-                if (!tick || !Number.isFinite(Number(tick.quote)) || !Number.isFinite(Number(tick.epoch))) return;
-                if (historyRef.current[historyRef.current.length - 1]?.epoch === Number(tick.epoch)) return;
-                const quote = Number(tick.quote);
-                const pip = Number(tick.pip_size || marketPipSizeRef.current || 2);
-                const digit = Number(getLastDigitForList(quote, pip));
-                if (!Number.isInteger(digit) || digit < 0 || digit > 9) return;
-                historyRef.current = [...historyRef.current, { epoch: Number(tick.epoch), quote, digit }].slice(-26);
-                setLastDigit(String(digit));
-                if (runningRef.current && !openContractRef.current) void evaluateRef.current();
-            });
+            unsubscribeTicksRef.current = await subscribeToMarketTicks(connection, runMarketRef.current, marketPipSizeRef.current);
 
             runningRef.current = true;
             setStatus('RUNNING');
             setMessage(selectionMode === 'automatic'
-                ? `Automatic selection chose ${runMarketLabelRef.current}. The market is locked for this Demo session; no switching occurs while a contract is open.`
+                ? `Automatic selection chose ${runMarketLabelRef.current}. The market was selected after a full scan; it will be re-evaluated after settlement, never during an open contract.`
                 : `Demo account verified. Strategy #6 is monitoring ${runMarketLabelRef.current} at real market tick speed.`);
             void evaluateRef.current();
         } catch (startError) {
-            const reason = startError instanceof Error ? startError.message : 'Could not start Demo execution.';
-            setError(reason);
             runningRef.current = false;
             closeConnection();
-            setStatus('ERROR');
-            setMessage('Demo execution halted before continuing. No live-money trading is permitted.');
+            if (stopRequestedRef.current) {
+                setStatus('STOPPED');
+                setMessage('Automatic market scan cancelled. No Demo contract was opened.');
+            } else {
+                const reason = startError instanceof Error ? startError.message : 'Could not start Demo execution.';
+                setError(reason);
+                setStatus('ERROR');
+                setMessage('Demo execution halted before continuing. No live-money trading is permitted.');
+            }
         } finally {
             setScanning(false);
         }
@@ -510,7 +593,7 @@ const StrategyLabDemo = ({ market, marketLabel, markets, onMarketChange, onActiv
                     <button type='button' className={selectionMode === 'automatic' ? 'is-active' : ''} onClick={() => setSelectionMode('automatic')} disabled={active || scanning}>AUTOMATIC BEST MARKET</button>
                 </div>
                 <p>{selectionMode === 'automatic'
-                    ? 'Before RUN, Strategy Lab compares recent historical Strategy #6 signals across available Volatility markets and chooses the strongest eligible result. The chosen market stays fixed for the Demo session.'
+                    ? 'Before RUN, Strategy Lab compares recent historical Strategy #6 signals across available Volatility markets and chooses the strongest eligible result. The selector re-scans after each settled contract and switches markets only between contracts.'
                     : 'Choose the Volatility market yourself. Automatic scanning is disabled.'}</p>
             </div>
             {(scanning || scanResults.length > 0) && (
