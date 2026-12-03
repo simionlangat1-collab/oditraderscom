@@ -327,20 +327,14 @@ export const odiPrompt = (message, initialValue = '1') =>
 
 const patchBlocklyFieldEditors = () => {
     const Blockly = window.Blockly;
-    if (!Blockly) return false;
+    if (!Blockly?.FieldNumber || window.__odiGoldenFieldPromptPatched) return;
 
-    let patched = false;
+    const patchField = FieldClass => {
+        if (!FieldClass?.prototype?.showEditor_) return;
 
-    const patchFieldClass = FieldClass => {
-        if (!FieldClass?.prototype) return;
+        const originalShowEditor = FieldClass.prototype.showEditor_;
 
-        const proto = FieldClass.prototype;
-        if (proto.__odiGoldenShowEditorPatched) return;
-
-        const originalShowEditor = proto.showEditor_;
-        if (typeof originalShowEditor !== 'function') return;
-
-        proto.showEditor_ = function (...args) {
+        FieldClass.prototype.showEditor_ = function (...args) {
             if (typeof window.odiPrompt !== 'function') {
                 return originalShowEditor.apply(this, args);
             }
@@ -348,58 +342,22 @@ const patchBlocklyFieldEditors = () => {
             const field = this;
             const currentValue = field.getValue();
 
-            // Open synchronously from the Blockly click/tap handler so mobile
-            // interaction remains as immediate as the original editor.
             window.odiPrompt('Change value:', currentValue).then(newValue => {
-                if (newValue !== null && newValue !== undefined && newValue !== '') {
+                if (newValue !== null && newValue !== undefined) {
                     field.setValue(newValue);
                 }
             });
 
             return undefined;
         };
-
-        proto.__odiGoldenShowEditorPatched = true;
-        patched = true;
     };
 
-    // Number inputs are the primary targets. Text input is included because
-    // Blockly uses it as the base editor for some numeric-style fields.
-    patchFieldClass(Blockly.FieldNumber);
-    patchFieldClass(Blockly.FieldTextInput);
-
-    // Also walk the inheritance chain so custom numeric/text field classes
-    // receive the same editor without depending on their exact constructor.
-    const patchPrototypeChain = FieldClass => {
-        let proto = FieldClass?.prototype;
-        while (proto) {
-            if (proto !== Object.prototype) {
-                const constructorName = proto.constructor?.name || '';
-                if (/Field(Number|TextInput)/i.test(constructorName)) {
-                    patchFieldClass(proto.constructor);
-                }
-            }
-            proto = Object.getPrototypeOf(proto);
-        }
-    };
-
-    patchPrototypeChain(Blockly.FieldNumber);
-    patchPrototypeChain(Blockly.FieldTextInput);
-
-    return patched;
-};
-
-const ensureBlocklyFieldPromptPatched = () => {
-    if (patchBlocklyFieldEditors()) return;
-
-    // Blockly blocks/fields can be initialized asynchronously. Retry briefly
-    // without delaying the user's tap or changing the existing Blockly flow.
-    [0, 50, 150, 300, 600, 1000].forEach(delay => {
-        window.setTimeout(patchBlocklyFieldEditors, delay);
-    });
+    patchField(Blockly.FieldNumber);
+    patchField(Blockly.FieldTextInput);
+    window.__odiGoldenFieldPromptPatched = true;
 };
 
 if (typeof window !== 'undefined') {
     window.odiPrompt = odiPrompt;
-    ensureBlocklyFieldPromptPatched();
+    patchBlocklyFieldEditors();
 }
