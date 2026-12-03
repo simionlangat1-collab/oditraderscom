@@ -325,39 +325,49 @@ export const odiPrompt = (message, initialValue = '1') =>
     });
 
 
-const patchBlocklyFieldEditors = () => {
+export const installODIGoldenFieldPrompt = () => {
     const Blockly = window.Blockly;
-    if (!Blockly?.FieldNumber || window.__odiGoldenFieldPromptPatched) return;
+    const FieldNumber = Blockly?.FieldNumber;
 
-    const patchField = FieldClass => {
-        if (!FieldClass?.prototype?.showEditor_) return;
+    if (!FieldNumber?.prototype) return false;
 
-        const originalShowEditor = FieldClass.prototype.showEditor_;
+    const prototype = FieldNumber.prototype;
+    if (prototype.__odiGoldenNumberPromptInstalled) return true;
 
-        FieldClass.prototype.showEditor_ = function (...args) {
-            if (typeof window.odiPrompt !== 'function') {
-                return originalShowEditor.apply(this, args);
-            }
+    // FieldNumber inherits Blockly's standard text editor in some Blockly
+    // builds. Install the override on FieldNumber itself so every
+    // field_number, including dynamically-created shadow numbers, inherits it.
+    if (typeof prototype.showEditor_ !== 'function') return false;
 
-            const field = this;
-            const currentValue = field.getValue();
+    prototype.showEditor_ = function (...args) {
+        if (typeof window.odiPrompt !== 'function') return;
 
-            window.odiPrompt('Change value:', currentValue).then(newValue => {
-                if (newValue !== null && newValue !== undefined) {
-                    field.setValue(newValue);
+        const field = this;
+        if (field.__odiGoldenPromptOpen) return;
+
+        field.__odiGoldenPromptOpen = true;
+        const currentValue = field.getValue();
+
+        // Create the modal synchronously during Blockly's original tap gesture.
+        // This is important on mobile, where delayed UI calls can lose focus.
+        window.odiPrompt('Change value:', currentValue)
+            .then(nextValue => {
+                if (nextValue !== null && nextValue !== undefined && nextValue !== '') {
+                    field.setValue(nextValue);
                 }
+            })
+            .finally(() => {
+                field.__odiGoldenPromptOpen = false;
             });
-
-            return undefined;
-        };
     };
 
-    patchField(Blockly.FieldNumber);
-    patchField(Blockly.FieldTextInput);
-    window.__odiGoldenFieldPromptPatched = true;
+    prototype.__odiGoldenNumberPromptInstalled = true;
+    return true;
 };
+
 
 if (typeof window !== 'undefined') {
     window.odiPrompt = odiPrompt;
-    patchBlocklyFieldEditors();
+    window.installODIGoldenFieldPrompt = installODIGoldenFieldPrompt;
+    installODIGoldenFieldPrompt();
 }
