@@ -104,6 +104,80 @@
     &__stats { box-sizing: border-box; width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; max-width: 112rem; margin: 0 auto 1.6rem; }
     &__stats strong { font-size: 2rem; }
     .is-win { color: #18b77c; } .is-loss { color: #e15e67; }
+
+    &__direction-performance {
+        margin-bottom: 1.6rem;
+    }
+    &__direction-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1rem;
+    }
+    &__direction-grid article {
+        display: grid;
+        gap: .7rem;
+        min-width: 0;
+        padding: 1.35rem;
+        border: 1px solid var(--border-normal);
+        border-radius: 1rem;
+        background: var(--general-main-1);
+        transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+    }
+    &__direction-grid article.is-leader {
+        border-color: #d7ad4c;
+        box-shadow: inset 0 0 0 1px rgba(215, 173, 76, .25), 0 .5rem 1.6rem rgba(185, 135, 40, .1);
+        transform: translateY(-1px);
+    }
+    &__direction-title {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: .8rem;
+        color: #e5bd61;
+        font-size: 1.1rem;
+        font-weight: 900;
+        letter-spacing: .04em;
+    }
+    &__direction-title b {
+        padding: .35rem .65rem;
+        border: 1px solid rgba(24, 183, 124, .45);
+        border-radius: 2rem;
+        color: #18b77c;
+        font-size: .78rem;
+        letter-spacing: .06em;
+    }
+    &__direction-rate {
+        color: #f0cf70;
+        font-size: 2.5rem;
+        line-height: 1;
+    }
+    &__direction-detail {
+        color: var(--text-less-prominent);
+        font-size: 1rem;
+        line-height: 1.4;
+    }
+    &__direction-summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: .5rem 1rem;
+        margin-top: 1rem;
+        padding: 1rem 1.15rem;
+        border: 1px solid rgba(207, 165, 75, .28);
+        border-radius: .9rem;
+        background: var(--general-main-1);
+    }
+    &__direction-summary strong {
+        color: #e5bd61;
+        font-size: 1rem;
+        letter-spacing: .04em;
+    }
+    &__direction-summary span {
+        color: var(--text-less-prominent);
+        font-size: 1rem;
+    }
+
     &__analysis-note, &__analysis-footnote { color: var(--text-less-prominent); font-size: 1.05rem; line-height: 1.5; }
     &__assumptions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: 1.4rem 0; }
     &__assumptions label { display: grid; gap: .6rem; font-weight: 700; }
