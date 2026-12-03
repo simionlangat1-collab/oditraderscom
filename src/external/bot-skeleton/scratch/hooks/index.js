@@ -7,6 +7,7 @@ import './field';
 import './flyout_base';
 import './gesture';
 import './icon';
+import './odi-prompt';
 import './procedures';
 import './trashcan';
 import './workspace';
