@@ -325,52 +325,6 @@ export const odiPrompt = (message, initialValue = '1') =>
     });
 
 
-export const installODIGoldenFieldPrompt = () => {
-    const Blockly = window.Blockly;
-    const FieldNumber = Blockly?.FieldNumber;
-
-    if (!FieldNumber?.prototype) return false;
-
-    const prototype = FieldNumber.prototype;
-    if (prototype.__odiGoldenNumberPromptInstalled) return true;
-
-    // FieldNumber inherits Blockly's standard text editor in some Blockly
-    // builds. Install the override on FieldNumber itself so every
-    // field_number, including dynamically-created shadow numbers, inherits it.
-    if (typeof prototype.showEditor_ !== 'function') return false;
-
-    const originalShowEditor = prototype.showEditor_;
-    prototype.showEditor_ = function (...args) {
-        if (typeof window.odiPrompt !== 'function') {
-            return originalShowEditor.apply(this, args);
-        }
-
-        const field = this;
-        if (field.__odiGoldenPromptOpen) return;
-
-        field.__odiGoldenPromptOpen = true;
-        const currentValue = field.getValue();
-
-        // Create the modal synchronously during Blockly's original tap gesture.
-        // This is important on mobile, where delayed UI calls can lose focus.
-        window.odiPrompt('Change value:', currentValue)
-            .then(nextValue => {
-                if (nextValue !== null && nextValue !== undefined && nextValue !== '') {
-                    field.setValue(nextValue);
-                }
-            })
-            .finally(() => {
-                field.__odiGoldenPromptOpen = false;
-            });
-    };
-
-    prototype.__odiGoldenNumberPromptInstalled = true;
-    return true;
-};
-
-
 if (typeof window !== 'undefined') {
     window.odiPrompt = odiPrompt;
-    window.installODIGoldenFieldPrompt = installODIGoldenFieldPrompt;
-    installODIGoldenFieldPrompt();
 }
