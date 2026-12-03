@@ -325,6 +325,41 @@ export const odiPrompt = (message, initialValue = '1') =>
     });
 
 
+
+
+const patchBlocklyFieldEditors = () => {
+    const Blockly = window.Blockly;
+    if (!Blockly?.FieldNumber || window.__odiGoldenFieldPromptPatched) return;
+
+    const patchField = FieldClass => {
+        if (!FieldClass?.prototype?.showEditor_) return;
+
+        const originalShowEditor = FieldClass.prototype.showEditor_;
+
+        FieldClass.prototype.showEditor_ = function (...args) {
+            if (typeof window.odiPrompt !== 'function') {
+                return originalShowEditor.apply(this, args);
+            }
+
+            const field = this;
+            const currentValue = field.getValue();
+
+            window.odiPrompt('Change value:', currentValue).then(newValue => {
+                if (newValue !== null && newValue !== undefined) {
+                    field.setValue(newValue);
+                }
+            });
+
+            return undefined;
+        };
+    };
+
+    patchField(Blockly.FieldNumber);
+    patchField(Blockly.FieldTextInput);
+    window.__odiGoldenFieldPromptPatched = true;
+};
+
 if (typeof window !== 'undefined') {
     window.odiPrompt = odiPrompt;
+    patchBlocklyFieldEditors();
 }
