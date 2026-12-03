@@ -45,8 +45,4 @@ export const loadBlockly = async isDarkMode => {
     setColors(isDarkMode);
     await import('./hooks/index.js');
     await import('./blocks');
-
-    // Re-apply after Blockly and all custom blocks are fully registered so
-    // dynamically-created math_number shadow fields use the ODI modal too.
-    window.installODIGoldenFieldPrompt?.();
 };
