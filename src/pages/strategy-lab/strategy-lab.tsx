@@ -80,6 +80,29 @@ const StrategyLab = () => {
     const wins = visibleTrades.filter(trade => trade.won).length;
     const losses = visibleTrades.length - wins;
     const winRate = visibleTrades.length ? (wins / visibleTrades.length) * 100 : 0;
+    const directionPerformance = useMemo(() => {
+        const overTrades = visibleTrades.filter(trade => trade.contract === 'OVER 2');
+        const underTrades = visibleTrades.filter(trade => trade.contract === 'UNDER 7');
+        const overWins = overTrades.filter(trade => trade.won).length;
+        const underWins = underTrades.filter(trade => trade.won).length;
+        const overWinRate = overTrades.length ? (overWins / overTrades.length) * 100 : 0;
+        const underWinRate = underTrades.length ? (underWins / underTrades.length) * 100 : 0;
+        const difference = overTrades.length && underTrades.length ? Math.abs(overWinRate - underWinRate) : 0;
+        const leader = overTrades.length && underTrades.length
+            ? overWinRate === underWinRate ? 'TIED' : overWinRate > underWinRate ? 'OVER 2' : 'UNDER 7'
+            : null;
+
+        return {
+            overTrades,
+            underTrades,
+            overWins,
+            underWins,
+            overWinRate,
+            underWinRate,
+            difference,
+            leader,
+        };
+    }, [visibleTrades]);
     const balanceInput = Number(startingBalance);
     const stakeInput = Number(stake);
     const profitRateInput = Number(winProfitPercent);
@@ -350,6 +373,57 @@ const StrategyLab = () => {
                 <article><span>WINS</span><strong className='is-win'>{wins}</strong></article>
                 <article><span>LOSSES</span><strong className='is-loss'>{losses}</strong></article>
                 <article><span>WIN RATE</span><strong>{visibleTrades.length ? winRate.toFixed(1) + '%' : '—'}</strong></article>
+            </section>
+
+            <section className='strategy-lab__panel strategy-lab__direction-performance'>
+                <div className='strategy-lab__section-heading'>
+                    <div><span className='strategy-lab__step'>02A</span><h2>Strategy #6 · Direction Performance</h2></div>
+                    <span className='strategy-lab__mode'>CONTRACT BREAKDOWN</span>
+                </div>
+                <div className='strategy-lab__direction-grid'>
+                    <article className={directionPerformance.leader === 'OVER 2' ? 'is-leader' : ''}>
+                        <div className='strategy-lab__direction-title'>
+                            <span>OVER 2</span>
+                            {directionPerformance.leader === 'OVER 2' && <b>STRONGER</b>}
+                        </div>
+                        <strong className='strategy-lab__direction-rate'>
+                            {directionPerformance.overTrades.length ? directionPerformance.overWinRate.toFixed(1) + '%' : '—'}
+                        </strong>
+                        <span className='strategy-lab__direction-detail'>
+                            {directionPerformance.overTrades.length
+                                ? directionPerformance.overWins + ' wins · ' + (directionPerformance.overTrades.length - directionPerformance.overWins) + ' losses · ' + directionPerformance.overTrades.length + ' trades'
+                                : 'No OVER 2 settlements yet'}
+                        </span>
+                    </article>
+                    <article className={directionPerformance.leader === 'UNDER 7' ? 'is-leader' : ''}>
+                        <div className='strategy-lab__direction-title'>
+                            <span>UNDER 7</span>
+                            {directionPerformance.leader === 'UNDER 7' && <b>STRONGER</b>}
+                        </div>
+                        <strong className='strategy-lab__direction-rate'>
+                            {directionPerformance.underTrades.length ? directionPerformance.underWinRate.toFixed(1) + '%' : '—'}
+                        </strong>
+                        <span className='strategy-lab__direction-detail'>
+                            {directionPerformance.underTrades.length
+                                ? directionPerformance.underWins + ' wins · ' + (directionPerformance.underTrades.length - directionPerformance.underWins) + ' losses · ' + directionPerformance.underTrades.length + ' trades'
+                                : 'No UNDER 7 settlements yet'}
+                        </span>
+                    </article>
+                </div>
+                <div className='strategy-lab__direction-summary'>
+                    {directionPerformance.leader ? (
+                        <>
+                            <strong>{directionPerformance.leader === 'TIED' ? 'OVER 2 & UNDER 7 ARE TIED' : 'BETTER PERFORMER: ' + directionPerformance.leader}</strong>
+                            <span>
+                                {directionPerformance.leader === 'TIED'
+                                    ? 'Both directions are at ' + directionPerformance.overWinRate.toFixed(1) + '%.'
+                                    : directionPerformance.leader + ' leads by ' + directionPerformance.difference.toFixed(1) + ' percentage points.'}
+                            </span>
+                        </>
+                    ) : (
+                        <span>Run the replay until both contract types have settled to compare their win rates.</span>
+                    )}
+                </div>
             </section>
 
             <section className='strategy-lab__panel strategy-lab__results'>
