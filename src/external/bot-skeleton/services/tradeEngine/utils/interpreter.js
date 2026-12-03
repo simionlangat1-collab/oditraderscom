@@ -101,7 +101,7 @@ const Interpreter = () => {
 
         js_interpreter.setProperty(scope, 'console', js_interpreter.nativeToPseudo(custom_console));
         js_interpreter.setProperty(scope, 'alert', js_interpreter.nativeToPseudo(alert));
-        js_interpreter.setProperty(scope, 'prompt', js_interpreter.nativeToPseudo(prompt));
+        js_interpreter.setProperty(scope, 'prompt', createAsync(js_interpreter, prompt));
         js_interpreter.setProperty(
             scope,
             'getPurchaseReference',
