@@ -20,15 +20,15 @@ const ensureStyles = () => {
 
         .odi-prompt-modal {
             width: min(92vw, 520px);
-            border: 2px solid #d9a441;
+            border: 3px double #D4AF37;
             border-radius: 22px;
             background:
-                radial-gradient(circle at 50% 0%, rgba(255, 208, 72, 0.12), transparent 42%),
-                linear-gradient(145deg, #171717 0%, #080808 100%);
+                radial-gradient(circle at 50% 0%, rgba(245, 215, 110, 0.16), transparent 44%),
+                linear-gradient(145deg, #172641 0%, #101B30 58%, #0B1425 100%);
             box-shadow:
-                0 0 0 1px rgba(255, 214, 86, 0.18),
-                0 0 28px rgba(255, 193, 7, 0.42),
-                0 18px 60px rgba(0, 0, 0, 0.7);
+                0 0 0 1px rgba(212, 175, 55, 0.24),
+                0 0 30px rgba(212, 175, 55, 0.30),
+                0 18px 60px rgba(0, 0, 0, 0.72);
             color: #fff;
             overflow: hidden;
             font-family: Arial, Helvetica, sans-serif;
@@ -40,8 +40,8 @@ const ensureStyles = () => {
             gap: 12px;
             min-height: 68px;
             padding: 0 20px;
-            border-bottom: 1px solid rgba(218, 164, 65, 0.65);
-            background: linear-gradient(180deg, rgba(255, 193, 7, 0.08), transparent);
+            border-bottom: 1px solid rgba(212, 175, 55, 0.72);
+            background: linear-gradient(180deg, rgba(212, 175, 55, 0.12), rgba(16, 27, 48, 0.12));
         }
 
         .odi-prompt-brand {
@@ -58,9 +58,9 @@ const ensureStyles = () => {
             flex: 0 0 38px;
             display: grid;
             place-items: center;
-            border: 2px solid #e0ad45;
+            border: 2px solid #D4AF37;
             border-radius: 50%;
-            color: #ffd34d;
+            color: #F5D76E;
             font-size: 20px;
             font-weight: 800;
             box-shadow: 0 0 12px rgba(255, 193, 7, 0.35);
@@ -75,7 +75,7 @@ const ensureStyles = () => {
         }
 
         .odi-prompt-title {
-            color: #f5c84b;
+            color: #F5D76E;
             font-size: 18px;
             font-weight: 700;
             white-space: nowrap;
@@ -84,7 +84,7 @@ const ensureStyles = () => {
         .odi-prompt-close {
             width: 40px;
             height: 40px;
-            border: 1px solid #e0ad45;
+            border: 1px solid #D4AF37;
             border-radius: 50%;
             background: transparent;
             color: #ffd34d;
@@ -110,10 +110,10 @@ const ensureStyles = () => {
             min-height: 56px;
             box-sizing: border-box;
             padding: 12px 16px;
-            border: 2px solid #d9a441;
+            border: 2px solid #D4AF37;
             border-radius: 14px;
             outline: none;
-            background: #0d0d0d;
+            background: #0B1425;
             color: #fff;
             font-size: 20px;
             caret-color: #ffd34d;
@@ -121,7 +121,7 @@ const ensureStyles = () => {
         }
 
         .odi-prompt-input:focus {
-            border-color: #ffd34d;
+            border-color: #F5D76E;
             box-shadow:
                 0 0 0 2px rgba(255, 211, 77, 0.12),
                 0 0 18px rgba(255, 193, 7, 0.28);
@@ -137,7 +137,7 @@ const ensureStyles = () => {
             flex: 1;
             min-height: 52px;
             border-radius: 15px;
-            border: 2px solid #d9a441;
+            border: 2px solid #D4AF37;
             font-size: 17px;
             font-weight: 800;
             letter-spacing: 0.3px;
@@ -145,14 +145,14 @@ const ensureStyles = () => {
         }
 
         .odi-prompt-cancel {
-            background: #0d0d0d;
-            color: #fff;
+            background: #101B30;
+            color: #F5D76E;
         }
 
         .odi-prompt-ok {
-            color: #090909;
-            background: linear-gradient(135deg, #ffd34d 0%, #e7a91f 100%);
-            box-shadow: 0 0 18px rgba(255, 193, 7, 0.35);
+            color: #101B30;
+            background: linear-gradient(135deg, #F5D76E 0%, #D4AF37 62%, #9C7620 100%);
+            box-shadow: 0 0 18px rgba(212, 175, 55, 0.38);
         }
 
         @media (max-width: 480px) {
@@ -287,7 +287,7 @@ export const odiPrompt = (message, initialValue = '1') =>
         const ok = document.createElement('button');
         ok.type = 'button';
         ok.className = 'odi-prompt-button odi-prompt-ok';
-        ok.textContent = 'OK';
+        ok.textContent = 'SAVE';
 
         actions.append(cancel, ok);
         body.append(label, input, actions);
