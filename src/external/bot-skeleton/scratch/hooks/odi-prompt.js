@@ -339,8 +339,11 @@ export const installODIGoldenFieldPrompt = () => {
     // field_number, including dynamically-created shadow numbers, inherits it.
     if (typeof prototype.showEditor_ !== 'function') return false;
 
+    const originalShowEditor = prototype.showEditor_;
     prototype.showEditor_ = function (...args) {
-        if (typeof window.odiPrompt !== 'function') return;
+        if (typeof window.odiPrompt !== 'function') {
+            return originalShowEditor.apply(this, args);
+        }
 
         const field = this;
         if (field.__odiGoldenPromptOpen) return;
