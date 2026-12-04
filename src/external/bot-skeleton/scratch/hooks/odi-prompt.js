@@ -84,12 +84,16 @@ const ensureStyles = () => {
         .odi-prompt-close {
             width: 40px;
             height: 40px;
+            display: grid;
+            place-items: center;
+            padding: 0;
             border: 1px solid #D4AF37;
             border-radius: 50%;
             background: transparent;
             color: #ffd34d;
             font-size: 27px;
             line-height: 1;
+            text-align: center;
             cursor: pointer;
         }
 
@@ -116,6 +120,7 @@ const ensureStyles = () => {
             background: #0B1425;
             color: #fff;
             font-size: 20px;
+            text-align: center;
             caret-color: #ffd34d;
             box-shadow: inset 0 0 12px rgba(255, 193, 7, 0.05);
         }
@@ -136,11 +141,16 @@ const ensureStyles = () => {
         .odi-prompt-button {
             flex: 1;
             min-height: 52px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0 12px;
             border-radius: 15px;
             border: 2px solid #D4AF37;
             font-size: 17px;
             font-weight: 800;
             letter-spacing: 0.3px;
+            text-align: center;
             cursor: pointer;
         }
 
