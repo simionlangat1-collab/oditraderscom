@@ -135,6 +135,19 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
 
         const is_load_event = /^dbot-load/.test(event.group);
 
+        // Listen from Trade Options itself so a Contract Type dropdown selection
+        // updates the two digit fields without coupling to Trade Type refresh events.
+        if (
+            event.type === window.Blockly.Events.BLOCK_CHANGE &&
+            event.name === 'TYPE_LIST' &&
+            !is_load_event
+        ) {
+            const changed_block = this.workspace.getBlockById(event.blockId);
+            if (changed_block?.type === 'trade_definition_contracttype') {
+                this.updateContractDigitDefaults(changed_block.getFieldValue('TYPE_LIST'));
+            }
+        }
+
         if (event.type === window.Blockly.Events.BLOCK_CREATE && event.ids.includes(this.id)) {
             if (is_load_event) {
                 // Do NOT touch any values when a strategy is being loaded.
