@@ -302,6 +302,11 @@ export const odiPrompt = (message, initialValue = '1') =>
         actions.append(cancel, ok);
         body.append(label, input, actions);
         modal.append(header, body);
+        // Capture the current focus before inserting the prompt. The editor
+        // must take focus synchronously inside Blockly's tap handler so Android
+        // keeps the user-activation window needed to open its keyboard.
+        const previouslyFocused = document.activeElement;
+
         backdrop.appendChild(modal);
         document.body.appendChild(backdrop);
 
@@ -309,7 +314,6 @@ export const odiPrompt = (message, initialValue = '1') =>
         // Android may otherwise keep the detached prompt input as the active
         // element, causing the next Blockly field tap to dismiss the keyboard
         // instead of opening its editor.
-        const previouslyFocused = document.activeElement;
         let finished = false;
         const finish = value => {
             if (finished) return;
@@ -349,13 +353,11 @@ export const odiPrompt = (message, initialValue = '1') =>
             if (event.target === backdrop) finish(null);
         });
 
-        requestAnimationFrame(() => {
-            // Do not focus a prompt that has already been dismissed.
-            if (!finished && backdrop.isConnected) {
-                input.focus();
-                input.select();
-            }
-        });
+        // Focus immediately, not in requestAnimationFrame. Deferring focus
+        // can lose Android's transient user activation and leave the numeric
+        // editor visible but unresponsive to typing on the first tap.
+        input.focus();
+        input.select();
     });
 
 // Open the ODI editor from Blockly's own field tap handler.
