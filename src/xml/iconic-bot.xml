@@ -11,7 +11,7 @@
             <field name="ICONIC_STOP_LOSS">0</field>
             <next>
               <block type="trade_definition_martingale" id="iconic_martingale" deletable="false" movable="false">
-                <field name="ICONIC_MARTINGALE">0</field>
+                <field name="ICONIC_MARTINGALE">2.5</field>
               </block>
             </next>
           </block>
