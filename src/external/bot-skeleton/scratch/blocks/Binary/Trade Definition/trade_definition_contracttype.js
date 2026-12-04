@@ -36,7 +36,18 @@ window.Blockly.Blocks.trade_definition_contracttype = {
         const is_load_event = /^dbot-load/.test(event.group);
 
         if (event.type === window.Blockly.Events.BLOCK_CHANGE) {
-            if (event.blockId === this.id && event.name === 'TYPE_LIST' && !is_load_event) {
+            // Contract dropdown options can be refreshed as a side effect of changing Trade Type.
+            // Remember that event group so it cannot accidentally trigger digit defaults.
+            if (event.name === 'TRADETYPE_LIST') {
+                this.trade_type_change_event_group = event.group;
+            }
+
+            if (
+                event.blockId === this.id &&
+                event.name === 'TYPE_LIST' &&
+                !is_load_event &&
+                (!event.group || event.group !== this.trade_type_change_event_group)
+            ) {
                 const trade_options_block = this.workspace
                     .getAllBlocks(true)
                     .find(block => block.type === 'trade_definition_tradeoptions');
