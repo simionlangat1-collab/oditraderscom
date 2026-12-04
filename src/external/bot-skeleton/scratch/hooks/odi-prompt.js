@@ -323,3 +323,16 @@ export const odiPrompt = (message, initialValue = '1') =>
             input.select();
         });
     });
+
+// Blockly uses its prompt service for editable fields on mobile devices.
+// Route that existing callback API through the ODI modal without changing
+// Blockly's field validators, value conversion, or change-event handling.
+if (window.Blockly) {
+    window.Blockly.prompt = (message, defaultValue, callback) => {
+        odiPrompt(message, defaultValue).then(value => {
+            if (typeof callback === 'function') {
+                callback(value);
+            }
+        });
+    };
+}
