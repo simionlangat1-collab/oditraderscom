@@ -359,48 +359,36 @@ export const odiPrompt = (message, initialValue = '1') =>
     });
 
 // Open the ODI editor from Blockly's own field tap handler.
-// Blockly's FieldNumber inherits its editor implementation from FieldTextInput
-// in some builds. Patch the prototype that actually owns showEditor_ so every
-// numeric shadow field (Ticks, Stake, Prediction, Recovery Digit, etc.) takes
-// the same synchronous path on mobile.
+// Find the actual prototype in the FieldNumber inheritance chain that owns
+// showEditor_. Blockly versions/builds differ in where this method is defined.
 const installODINumberFieldEditor = () => {
     const Blockly = window.Blockly;
     const FieldNumber = Blockly?.FieldNumber;
-    const FieldTextInput = Blockly?.FieldTextInput;
-
     if (!FieldNumber?.prototype) return false;
 
     const numberPrototype = FieldNumber.prototype;
-    const textPrototype = FieldTextInput?.prototype;
-    const numberOwnsEditor = Object.prototype.hasOwnProperty.call(numberPrototype, 'showEditor_');
-    const targetPrototype = numberOwnsEditor ? numberPrototype : textPrototype;
+    let targetPrototype = numberPrototype;
+    while (targetPrototype && !Object.prototype.hasOwnProperty.call(targetPrototype, 'showEditor_')) {
+        targetPrototype = Object.getPrototypeOf(targetPrototype);
+    }
 
     if (!targetPrototype || typeof targetPrototype.showEditor_ !== 'function') return false;
     if (targetPrototype.__odiDirectGoldenEditorInstalled) return true;
 
     const originalShowEditor = targetPrototype.showEditor_;
-
     targetPrototype.showEditor_ = function (...args) {
-        // Keep ordinary text fields and any unrelated Blockly inputs native.
-        const isNumberField =
-            this instanceof FieldNumber ||
-            numberPrototype.isPrototypeOf(this);
-
+        const isNumberField = numberPrototype.isPrototypeOf(this);
         if (!isNumberField || typeof window.odiPrompt !== 'function') {
             return originalShowEditor.apply(this, args);
         }
 
         const field = this;
         if (field.__odiGoldenPromptOpen) return;
-
         field.__odiGoldenPromptOpen = true;
 
         try {
-            // odiPrompt appends the complete modal synchronously before
-            // returning its Promise, while still inside Blockly's tap event.
-            const promptResult = window.odiPrompt('Change value:', field.getValue());
-
-            promptResult.then(
+            // The golden modal is inserted synchronously within Blockly's tap.
+            window.odiPrompt('Change value:', field.getValue()).then(
                 nextValue => {
                     if (nextValue !== null && nextValue !== undefined && nextValue !== '') {
                         field.setValue(nextValue);
@@ -417,7 +405,6 @@ const installODINumberFieldEditor = () => {
             console.error('ODI numeric editor could not open:', error);
             return originalShowEditor.apply(this, args);
         }
-
         return undefined;
     };
 
@@ -425,7 +412,16 @@ const installODINumberFieldEditor = () => {
     return true;
 };
 
+// Blockly can finish loading after the hook module is evaluated. Retry only
+// the one-time installation until its numeric field class is available.
+const ensureODINumberFieldEditor = () => {
+    if (installODINumberFieldEditor()) return;
+    [0, 50, 150, 300, 600, 1000, 2000, 4000].forEach(delay => {
+        window.setTimeout(installODINumberFieldEditor, delay);
+    });
+};
+
 if (typeof window !== 'undefined') {
     window.odiPrompt = odiPrompt;
-    installODINumberFieldEditor();
+    ensureODINumberFieldEditor();
 }
