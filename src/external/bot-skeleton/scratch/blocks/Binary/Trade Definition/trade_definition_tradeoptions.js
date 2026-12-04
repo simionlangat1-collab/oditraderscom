@@ -529,10 +529,10 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
             const recovery_digit_block = this.getInput('RECOVERY_DIGIT')?.connection?.targetBlock();
 
             runIrreversibleEvents(() => {
-                if (prediction_block) {
+                if (prediction_block?.isShadow()) {
                     prediction_block.setFieldValue(digit_defaults.prediction, 'NUM');
                 }
-                if (recovery_digit_block) {
+                if (recovery_digit_block?.isShadow()) {
                     recovery_digit_block.setFieldValue(digit_defaults.recovery_digit, 'NUM');
                 }
             });
