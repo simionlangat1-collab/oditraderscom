@@ -512,8 +512,31 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
             });
     },
     updatePredictionInput(should_use_default_value) {
-        // Render the numeric input immediately; API data may arrive later or be unavailable.
+        // Render the numeric inputs immediately; API data may arrive later or be unavailable.
         this.createPredictionInput([1]);
+
+        const trade_type = String(this.selected_trade_type || '').toUpperCase();
+        const digit_defaults = trade_type.includes('OVER')
+            ? { prediction: 2, recovery_digit: 3 }
+            : trade_type.includes('UNDER')
+              ? { prediction: 7, recovery_digit: 6 }
+              : null;
+
+        // These are starting values only. The numeric Blockly fields remain editable.
+        // Apply them synchronously when the contract type changes, not after the API responds.
+        if (should_use_default_value && digit_defaults) {
+            const prediction_block = this.getInput('PREDICTION')?.connection?.targetBlock();
+            const recovery_digit_block = this.getInput('RECOVERY_DIGIT')?.connection?.targetBlock();
+
+            runIrreversibleEvents(() => {
+                if (prediction_block) {
+                    prediction_block.setFieldValue(digit_defaults.prediction, 'NUM');
+                }
+                if (recovery_digit_block) {
+                    recovery_digit_block.setFieldValue(digit_defaults.recovery_digit, 'NUM');
+                }
+            });
+        }
 
         const { contracts_for } = ApiHelpers?.instance ?? {};
         if (!contracts_for) return;
@@ -523,7 +546,9 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
                 Array.isArray(prediction_range) && prediction_range.length > 0 ? prediction_range : [1];
             this.createPredictionInput(available_range);
 
-            if (should_use_default_value) {
+            // Keep the existing API-derived default for other contract types. For Digit Over/Under,
+            // retain the synchronous contract-specific starting value above.
+            if (should_use_default_value && !digit_defaults) {
                 const prediction_input = this.getInput('PREDICTION');
                 const { connection } = prediction_input ?? {};
 
