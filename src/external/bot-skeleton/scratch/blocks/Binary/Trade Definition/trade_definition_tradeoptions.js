@@ -191,12 +191,14 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
             }
         }
     },
-    createPredictionInput(prediction_range) {
+    createPredictionInput(prediction_range = [1]) {
         runIrreversibleEvents(() => {
-            if (prediction_range.length === 0) {
-                this.removeInput('PREDICTION_LABEL', true);
-                this.removeInput('PREDICTION', true);
-            } else if (!this.getInput('PREDICTION')) {
+            // Keep Prediction visible in Trade Options even when the selected
+            // contract does not provide a prediction range from the API.
+            const available_range =
+                Array.isArray(prediction_range) && prediction_range.length > 0 ? prediction_range : [1];
+
+            if (!this.getInput('PREDICTION')) {
                 this.appendDummyInput('PREDICTION_LABEL').appendField(localize('Prediction:'));
 
                 const prediction_input = this.appendValueInput('PREDICTION');
@@ -204,10 +206,24 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
 
                 shadow_block.setInputsInline(true);
                 shadow_block.setShadow(true);
-                shadow_block.setFieldValue(prediction_range[0], 'NUM');
+                shadow_block.setFieldValue(available_range[0], 'NUM');
                 shadow_block.outputConnection.connect(prediction_input.connection);
                 shadow_block.initSvg();
                 shadow_block.renderEfficiently();
+            }
+
+            // Keep Recovery Digit directly after Prediction in the same Trade Options row.
+            if (!this.getInput('RECOVERY_DIGIT')) {
+                this.appendDummyInput('RECOVERY_DIGIT_LABEL').appendField(localize('Recovery Digit:'));
+
+                const recovery_digit_input = this.appendValueInput('RECOVERY_DIGIT');
+                const recovery_digit_shadow = this.workspace.newBlock('math_number');
+                recovery_digit_shadow.setInputsInline(true);
+                recovery_digit_shadow.setShadow(true);
+                recovery_digit_shadow.setFieldValue(0, 'NUM');
+                recovery_digit_shadow.outputConnection.connect(recovery_digit_input.connection);
+                recovery_digit_shadow.initSvg();
+                recovery_digit_shadow.renderEfficiently();
             }
         });
     },
@@ -496,21 +512,26 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
             });
     },
     updatePredictionInput(should_use_default_value) {
+        // Render the numeric input immediately; API data may arrive later or be unavailable.
+        this.createPredictionInput([1]);
+
         const { contracts_for } = ApiHelpers?.instance ?? {};
         if (!contracts_for) return;
 
         contracts_for.getPredictionRange(this.selected_symbol, this.selected_trade_type).then(prediction_range => {
-            this.createPredictionInput(prediction_range);
+            const available_range =
+                Array.isArray(prediction_range) && prediction_range.length > 0 ? prediction_range : [1];
+            this.createPredictionInput(available_range);
 
-            if (prediction_range.length > 0) {
+            if (should_use_default_value) {
                 const prediction_input = this.getInput('PREDICTION');
-                const { connection } = prediction_input;
+                const { connection } = prediction_input ?? {};
 
-                if (should_use_default_value && connection) {
+                if (connection) {
                     const target_block = connection.targetBlock();
 
                     if (target_block && target_block.isShadow()) {
-                        const initial_prediction = Math.max(1, prediction_range[0]);
+                        const initial_prediction = Math.max(1, available_range[0]);
 
                         runIrreversibleEvents(() => {
                             target_block.setFieldValue(initial_prediction, 'NUM');
@@ -545,12 +566,13 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
         const has_first_barrier = xmlElement.getAttribute('has_first_barrier') === 'true';
         const has_second_barrier = xmlElement.getAttribute('has_second_barrier') === 'true';
         const has_prediction = xmlElement.getAttribute('has_prediction') === 'true';
+        const has_recovery_digit = xmlElement.getAttribute('has_recovery_digit') === 'true';
 
         if (has_first_barrier && has_second_barrier) {
             this.createBarrierInputs({ values: [1, -1] }); // These values are overwritten with XML values.
         } else if (has_first_barrier) {
             this.createBarrierInputs({ values: [1] });
-        } else if (has_prediction) {
+        } else if (has_prediction || has_recovery_digit) {
             this.createPredictionInput([1]);
         }
     },
@@ -560,6 +582,7 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
         container.setAttribute('has_first_barrier', !!this.getInput('BARRIEROFFSET'));
         container.setAttribute('has_second_barrier', !!this.getInput('SECONDBARRIEROFFSET'));
         container.setAttribute('has_prediction', !!this.getInput('PREDICTION'));
+        container.setAttribute('has_recovery_digit', !!this.getInput('RECOVERY_DIGIT'));
 
         return container;
     },
@@ -661,6 +684,14 @@ window.Blockly.JavaScript.javascriptGenerator.forBlock.trade_definition_tradeopt
             ) || '-1';
     }
 
+    const recovery_digit_value = block.getInput('RECOVERY_DIGIT')
+        ? window.Blockly.JavaScript.javascriptGenerator.valueToCode(
+              block,
+              'RECOVERY_DIGIT',
+              window.Blockly.JavaScript.javascriptGenerator.ORDER_ATOMIC
+          ) || 'undefined'
+        : 'undefined';
+
     if (block.getInput('BARRIEROFFSET')) {
         const barrier_offset_type = block.getFieldValue('BARRIEROFFSETTYPE_LIST');
         const value =
@@ -691,6 +722,7 @@ window.Blockly.JavaScript.javascriptGenerator.forBlock.trade_definition_tradeopt
             currency           : '${currency}',
             amount             : ${stake_amount},
             prediction         : ${prediction_value || 'undefined'},
+            recoveryDigit      : ${recovery_digit_value},
             barrierOffset      : ${barrier_offset_value || 'undefined'},
             secondBarrierOffset: ${second_barrier_offset_value || 'undefined'},
             basis              : '${block.type === 'trade_definition_tradeoptions' ? 'stake' : 'payout'}',

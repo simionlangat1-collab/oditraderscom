@@ -26,7 +26,7 @@ const Interface = $scope => {
             watch: (...args) => tradeEngine.watch(...args),
             sleep: (...args) => sleep(observer, ...args),
             alert: (...args) => alert(...args), // eslint-disable-line no-alert
-            prompt: (...args) => prompt(...args), // eslint-disable-line no-alert
+            prompt: (...args) => window.odiPrompt(...args),
             console: {
                 log(...args) {
                     // eslint-disable-next-line no-console

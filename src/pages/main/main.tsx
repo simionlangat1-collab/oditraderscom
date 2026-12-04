@@ -42,7 +42,10 @@ import RunPanel from '../../components/run-panel';
 import ChartModal from '../chart/chart-modal';
 import Dashboard from '../dashboard';
 import TradingCenter from '../trading-center/trading-center';
+import FreeBots from '../free-bots/free-bots';
 import ManualTrader from '../manual-trader/manual-trader';
+import StrategyLab from '../strategy-lab/strategy-lab';
+import iconic_bot_xml from '@/xml/iconic-bot.xml?raw';
 import RunStrategy from '../dashboard/run-strategy';
 import './main.scss';
 
@@ -80,7 +83,7 @@ const AppWrapper = observer(() => {
     const { clear } = summary_card;
     const { DASHBOARD, BOT_BUILDER } = DBOT_TABS;
     const init_render = React.useRef(true);
-    const hash = ['dashboard', 'bot_builder', 'trading_center', 'chart', 'tutorial', 'manual_trader'];
+    const hash = ['dashboard', 'bot_builder', 'free_bots', 'trading_center', 'manual_trader', 'chart', 'strategy_lab', 'tutorial'];
     const { isDesktop } = useDevice();
     const location = useLocation();
     const navigate = useNavigate();
@@ -356,7 +359,7 @@ const AppWrapper = observer(() => {
             if (el_id) {
                 const el_tab = document.getElementById(el_id);
                 setTimeout(() => {
-                    el_tab?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+                    el_tab?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
                 }, 10);
             }
         },
@@ -376,7 +379,7 @@ const AppWrapper = observer(() => {
     // [/AI]
     return (
         <React.Fragment>
-            <div className='main'>
+            <div className={classNames('main', { 'main--strategy-lab': active_tab === DBOT_TABS.STRATEGY_LAB })}>
                 <div
                     className={classNames('main__container', {
                         'main__container--active': active_tour && active_tab === DASHBOARD && !isDesktop,
@@ -413,6 +416,30 @@ const AppWrapper = observer(() => {
                                 }
                                 id='id-bot-builder'
                             />
+                            <div
+                                label={
+                                    <>
+                                        <LabelPairedPuzzlePieceTwoCaptionBoldIcon
+                                            height='24px'
+                                            width='24px'
+                                            fill='var(--text-general)'
+                                        />
+                                        <Localize i18n_default_text='Free Bots' />
+                                    </>
+                                }
+                                id='id-free-bots'
+                            >
+                                <FreeBots
+                                    onOpenBotBuilder={() => {
+                                        window.dispatchEvent(
+                                            new CustomEvent('odt-open-iconic-bot', {
+                                                detail: { xml: iconic_bot_xml },
+                                            })
+                                        );
+                                        handleTabChange(BOT_BUILDER);
+                                    }}
+                                />
+                            </div>
                             <div
                                 label={
                                     <>
@@ -466,6 +493,22 @@ const AppWrapper = observer(() => {
                                 >
                                     <ChartWrapper show_digits_stats={false} />
                                 </Suspense>
+                            </div>
+                            <div
+                                label={
+                                    <>
+                                        <LabelPairedChartLineCaptionRegularIcon
+                                            height='24px'
+                                            width='24px'
+                                            fill='var(--text-general)'
+                                        />
+                                        <Localize i18n_default_text='Strategy Lab' />
+                                    </>
+                                }
+                                id='id-strategy-lab'
+                                {...({ keep_mounted: true } as any)}
+                            >
+                                <StrategyLab />
                             </div>
                             <div
                                 label={

@@ -55,6 +55,18 @@ const FormikWrapper: React.FC<TFormikWrapper> = observer(({ children }) => {
         let data: TFormData | null = null;
         try {
             data = JSON.parse(localStorage.getItem('qs-fields') ?? '{}');
+
+            // Undo the v3 migration's forced Even/Odd -> Over/Under rewrite.
+            // This restores the prior saved Trade Type once, then removes its marker.
+            if (
+                localStorage.getItem('qs-defaults-v3-migrated') &&
+                localStorage.getItem('qs-defaults-v2') === '1' &&
+                data?.tradetype === 'overunder'
+            ) {
+                data = { ...data, tradetype: 'evenodd' };
+                localStorage.setItem('qs-fields', JSON.stringify(data));
+                localStorage.removeItem('qs-defaults-v3-migrated');
+            }
         } catch {
             data = null;
         }
@@ -62,17 +74,31 @@ const FormikWrapper: React.FC<TFormikWrapper> = observer(({ children }) => {
     };
 
     const getInitialValue = () => {
-        const data = getSavedValues();
+        let data = getSavedValues();
+        const defaults_migrated = localStorage.getItem('qs-defaults-v2') === '1';
+
+        // Migrate the old Quick Strategy defaults once, without affecting
+        // future user-selected values.
+        if (!defaults_migrated) {
+            if (data?.size === 0 || data?.size === '0') {
+                data = { ...data, size: '2.5' };
+            }
+            if (data?.tradetype === 'evenodd') {
+                data = { ...data, tradetype: 'overunder' };
+            }
+            localStorage.setItem('qs-defaults-v2', '1');
+        }
+
         initial_value = {
             symbol: data?.symbol ?? qs_config().QUICK_STRATEGY.DEFAULT.symbol,
-            tradetype: data?.tradetype ?? '',
+            tradetype: data?.tradetype ?? qs_config().QUICK_STRATEGY.DEFAULT.tradetype,
             type: data?.type ?? '',
             durationtype: data?.durationtype ?? qs_config().QUICK_STRATEGY.DEFAULT.durationtype,
             duration: data?.duration ?? '1',
             stake: data?.stake ?? '1',
             loss: data?.loss ?? '',
             profit: data?.profit ?? '',
-            size: data?.size ?? String(qs_config().QUICK_STRATEGY.DEFAULT.size),
+            size: data?.size !== undefined && data?.size !== null && data?.size !== '' && Number(data.size) === 0 ? '2.5' : data?.size ?? String(qs_config().QUICK_STRATEGY.DEFAULT.size),
             unit: data?.unit ?? String(qs_config().QUICK_STRATEGY.DEFAULT.unit),
             action: data?.action ?? 'RUN',
             max_stake: data?.max_stake ?? 10,

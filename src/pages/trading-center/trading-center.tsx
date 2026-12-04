@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { isDemoAccount } from '@/utils/account-helpers';
 import { api_base } from '@/external/bot-skeleton';
 import { CONNECTION_STATUS } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
@@ -54,7 +55,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
     const [tradeCount, setTradeCount] = useState(0);
     const [tradeHistory, setTradeHistory] = useState<TradeRecord[]>([]);
     const [latestTradeResult, setLatestTradeResult] = useState<{ profit: number; status: 'WON' | 'LOST' } | null>(null);
-    const [targetProfitAchieved, setTargetProfitAchieved] = useState<number | null>(null);
+    const [limitNotification, setLimitNotification] = useState<{ type: 'profit' | 'loss'; amount: number } | null>(null);
     const [executionMessage, setExecutionMessage] = useState('Demo account required. Select EVEN or ODD to begin.');
     const contractMap = useRef(new Map<number, number>());
     const contractSubscriptionMap = useRef(new Map<number, string>());
@@ -134,7 +135,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
                 tradeGenerationRef.current += 1;
                 if (!targetProfitPopupShownRef.current) {
                     targetProfitPopupShownRef.current = true;
-                    setTargetProfitAchieved(sessionProfitRef.current);
+                    setLimitNotification({ type: 'profit', amount: sessionProfitRef.current });
                 }
                 tradingRef.current = false;
                 setIsTrading(false);
@@ -144,6 +145,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
                 tradeGenerationRef.current += 1;
                 tradingRef.current = false;
                 setIsTrading(false);
+                setLimitNotification({ type: 'loss', amount: sessionProfitRef.current });
                 setExecutionMessage('Stop Loss reached. New trades stopped; open contracts remain monitored.');
             }
         });
@@ -157,6 +159,29 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
             setExecutionMessage('Connection lost. Trading stopped.');
         }
     }, [connectionStatus]);
+
+    // Safety net: the UI limit notification is driven directly by the settled
+    // session profit as well as the trading scheduler. This keeps the notification
+    // visible even if the scheduler path that stopped the bot is not the path that
+    // settled the final contract.
+    useEffect(() => {
+        const targetReached = appliedSettings.targetProfit > 0 && sessionProfit >= appliedSettings.targetProfit;
+        const stopLossReached = appliedSettings.stopLoss > 0 && sessionProfit <= -appliedSettings.stopLoss;
+
+        if (targetReached && limitNotification === null) {
+            targetStopTriggeredRef.current = true;
+            tradingRef.current = false;
+            setIsTrading(false);
+            setLimitNotification({ type: 'profit', amount: sessionProfit });
+            setExecutionMessage('Target Profit reached. Trading stopped automatically.');
+        } else if (stopLossReached && limitNotification === null) {
+            targetStopTriggeredRef.current = true;
+            tradingRef.current = false;
+            setIsTrading(false);
+            setLimitNotification({ type: 'loss', amount: sessionProfit });
+            setExecutionMessage('Stop Loss reached. Trading stopped automatically.');
+        }
+    }, [sessionProfit, appliedSettings.targetProfit, appliedSettings.stopLoss, limitNotification]);
 
     const startTrading = () => {
         if (!isDemoAccount(activeLoginid) || !authData?.is_virtual) {
@@ -190,7 +215,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
         targetStopTriggeredRef.current = false;
         tradeGenerationRef.current += 1;
         buyRequestInFlightRef.current = false;
-        setTargetProfitAchieved(null);
+        setLimitNotification(null);
         tradingRef.current = true;
         setIsTrading(true);
         setExecutionMessage('Demo trading active · one purchase cycle every second.');
@@ -214,8 +239,16 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
             const lossLimitReached = appliedSettings.stopLoss > 0 && sessionProfitRef.current <= -appliedSettings.stopLoss;
             if (profitLimitReached || lossLimitReached) {
                 targetStopTriggeredRef.current = true;
+                tradeGenerationRef.current += 1;
                 tradingRef.current = false;
                 setIsTrading(false);
+                if (profitLimitReached) {
+                    targetProfitPopupShownRef.current = true;
+                    setLimitNotification({ type: 'profit', amount: sessionProfitRef.current });
+                } else {
+                    setStopLossReachedAmount(sessionProfitRef.current);
+                    setTargetProfitAchieved(null);
+                }
                 setExecutionMessage(profitLimitReached
                     ? 'Target Profit reached. Trading permanently stopped for this session.'
                     : 'Stop Loss reached. Trading permanently stopped for this session.');
@@ -287,6 +320,12 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
                     tradeGenerationRef.current += 1;
                     tradingRef.current = false;
                     setIsTrading(false);
+                    if (profitLimitReachedBeforeBuy) {
+                        targetProfitPopupShownRef.current = true;
+                        setLimitNotification({ type: 'profit', amount: sessionProfitRef.current });
+                    } else if (lossLimitReachedBeforeBuy) {
+                        setLimitNotification({ type: 'loss', amount: sessionProfitRef.current });
+                    }
                     setExecutionMessage(profitLimitReachedBeforeBuy
                         ? 'Target Profit reached. No further purchases will be sent.'
                         : 'Stop Loss reached. No further purchases will be sent.');
@@ -557,7 +596,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
 
             <div className='tc-performance-grid'>
                 <article className='tc-panel tc-stat-panel'><small>{isDemoAccountState === null ? 'BALANCE' : isDemoAccountState ? 'D. Bal =' : 'R. Bal ='}</small><strong>{accountBalance === null || !Number.isFinite(accountBalance) ? '—' : accountBalance.toFixed(2)} {accountCurrency}</strong></article>
-                <button type='button' className='tc-panel tc-stat-panel tc-stat-panel--start tc-start-button' onClick={isTrading ? () => { tradingRef.current = false; setIsTrading(false); setExecutionMessage('Trading stopped. Existing contracts remain tracked.'); } : startTrading}>{isTrading ? 'STOP TRADES' : 'START TRADES'}<small>{isTrading ? 'RUNNING · 1s CYCLE' : 'DEMO ONLY'}</small></button>
+                <button type='button' className='tc-panel tc-stat-panel tc-stat-panel--start tc-start-button' onClick={isTrading && limitNotification === null ? () => { tradingRef.current = false; targetStopTriggeredRef.current = true; tradeGenerationRef.current += 1; setIsTrading(false); setExecutionMessage('Trading stopped. Existing contracts remain tracked.'); } : startTrading}>{isTrading && limitNotification === null ? 'STOP TRADES' : 'START TRADES'}<small>{isTrading && limitNotification === null ? 'RUNNING · 1s CYCLE' : 'DEMO ONLY'}</small></button>
                 <article className='tc-panel tc-stat-panel tc-stat-panel--money'><small>PROFIT / LOSS</small><strong>{sessionProfit >= 0 ? '+' : ''}{sessionProfit.toFixed(2)} {accountCurrency}</strong></article>
             </div>
 
@@ -647,24 +686,69 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
                 </div>
             )}
 
-            {targetProfitAchieved !== null && (
-                <div className='tc-target-backdrop' role='presentation' onMouseDown={event => { if (event.target === event.currentTarget) setTargetProfitAchieved(null); }}>
-                    <section className='tc-target-modal' role='dialog' aria-modal='true' aria-labelledby='tc-target-title' aria-describedby='tc-target-description'>
-                        <button type='button' className='tc-target-close' aria-label='Close target profit notification' onClick={() => setTargetProfitAchieved(null)}>×</button>
-                        <div className='tc-target-confetti' aria-hidden='true'>✦　✧　✦　✧　✦</div>
-                        <div className='tc-target-trophy' aria-hidden='true'>🏆</div>
-                        <div className='tc-target-success'><span aria-hidden='true'>✓</span><h2 id='tc-target-title'>TARGET PROFIT <strong>ACHIEVED!</strong></h2></div>
-                        <div className='tc-target-amount'>
-                            <span>SESSION PROFIT</span>
-                            <strong>+{targetProfitAchieved.toFixed(2)} {accountCurrency}</strong>
-                            <small>Target: {appliedSettings.targetProfit.toFixed(2)} {accountCurrency}</small>
+            {limitNotification !== null && createPortal(
+                <div
+                    className='tc-iconic-backdrop'
+                    role='presentation'
+                    onMouseDown={event => {
+                        if (event.target === event.currentTarget) {
+                            setLimitNotification(null);
+                        }
+                    }}
+                >
+                    <section
+                        className={'tc-iconic-modal ' + (limitNotification.type === 'profit' ? 'tc-iconic-modal--profit' : 'tc-iconic-modal--loss')}
+                        role='dialog'
+                        aria-modal='true'
+                        aria-labelledby='tc-iconic-title'
+                        aria-describedby='tc-iconic-description'
+                    >
+                        <button
+                            type='button'
+                            className='tc-iconic-close'
+                            aria-label='Close notification'
+                            onClick={() => {
+                                setLimitNotification(null);
+                            }}
+                        >×</button>
+                        <div className='tc-iconic-brand' aria-hidden='true'>♛ ICONIC BOT</div>
+                        <div className='tc-iconic-trophy' aria-hidden='true'>{limitNotification.type === 'profit' ? '🏆' : '🛑'}</div>
+                        <div className='tc-iconic-titlebar'>
+                            <span aria-hidden='true'>{limitNotification.type === 'profit' ? '✓' : '!'}</span>
+                            <h2 id='tc-iconic-title'>
+                                {limitNotification.type === 'profit' ? 'ICONIC TARGET PROFIT ACHIEVED' : 'STOP LOSS LIMIT REACHED'}
+                            </h2>
                         </div>
-                        <p className='tc-target-message' id='tc-target-description'><span aria-hidden='true'>✓</span> New trades stopped automatically.</p>
-                        <p className='tc-target-submessage'>Any open contracts will continue to be monitored until settlement.</p>
-                        <button type='button' className='tc-target-acknowledge' onClick={() => setTargetProfitAchieved(null)}>👍 &nbsp; GREAT, GOT IT</button>
+                        <div className='tc-iconic-amount'>
+                            <span>{limitNotification.type === 'profit' ? 'SESSION PROFIT' : 'SESSION LOSS'}</span>
+                            <strong>
+                                {limitNotification.type === 'profit'
+                                    ? '+ ' + limitNotification.amount.toFixed(2) + ' ' + accountCurrency
+                                    : '- ' + Math.abs(limitNotification.amount).toFixed(2) + ' ' + accountCurrency}
+                            </strong>
+                            <small>
+                                {limitNotification.type === 'profit'
+                                    ? 'Target: ' + appliedSettings.targetProfit.toFixed(2) + ' ' + accountCurrency
+                                    : 'Limit: -' + appliedSettings.stopLoss.toFixed(2) + ' ' + accountCurrency}
+                            </small>
+                        </div>
+                        <p className='tc-iconic-message' id='tc-iconic-description'>
+                            <span aria-hidden='true'>{limitNotification.type === 'profit' ? '✓' : '!'}</span>
+                            {limitNotification.type === 'profit'
+                                ? 'Trading has been stopped automatically.'
+                                : 'Trading has been stopped automatically.'}
+                        </p>
+                        <p className='tc-iconic-submessage'>Any open contracts will continue to be monitored until settlement.</p>
+                        <button
+                            type='button'
+                            className='tc-iconic-acknowledge'
+                            onClick={() => {
+                                setLimitNotification(null);
+                            }}
+                        >OK</button>
                     </section>
                 </div>
-            )}
+            , document.body)}
         </section>
     );
 };

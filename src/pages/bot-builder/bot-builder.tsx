@@ -13,6 +13,7 @@ import SaveModal from '../dashboard/bot-list/save-modal';
 import BotBuilderTourHandler from '../tutorials/dbot-tours/bot-builder-tour';
 import QuickStrategy1 from './quick-strategy';
 import WorkspaceWrapper from './workspace-wrapper';
+import SuperAnalysisTool from './super-analysis-tool';
 
 const BotBuilder = observer(() => {
     const { dashboard, app, run_panel, toolbar, quick_strategy, blockly_store } = useStore();
@@ -23,8 +24,26 @@ const BotBuilder = observer(() => {
     const is_blockly_listener_registered = React.useRef(false);
     const is_blockly_delete_listener_registered = React.useRef(false);
     const { isDesktop } = useDevice();
-    const { onMount, onUnmount } = app;
     const el_ref = React.useRef<HTMLInputElement | null>(null);
+
+    const loadIconicBot = React.useCallback((xml: string) => {
+        const workspace = window.Blockly?.derivWorkspace;
+        if (!workspace || !xml) return false;
+
+        try {
+            workspace.clear();
+            window.Blockly.Xml.domToWorkspace(window.Blockly.utils.xml.textToDom(xml), workspace);
+            workspace.strategy_to_load = xml;
+            window.Blockly.getMainWorkspace().strategy_to_load = xml;
+            workspace.clearUndo();
+            workspace.cleanUp(0, 56);
+            window.dispatchEvent(new Event('resize'));
+            return true;
+        } catch (error) {
+            console.error('Failed to load Iconic Bot strategy:', error);
+            return false;
+        }
+    }, []);
 
     // TODO: fix
     // const isMounted = useIsMounted();
@@ -32,9 +51,30 @@ const BotBuilder = observer(() => {
     let deleted_block_id: null | string = null;
 
     React.useEffect(() => {
-        onMount();
-        return () => onUnmount();
-    }, [onMount, onUnmount]);
+        let retry_timer: ReturnType<typeof setTimeout> | null = null;
+        let cancelled = false;
+
+        const handleIconicBotRequest = (event: Event) => {
+            const xml = (event as CustomEvent<{ xml?: string }>).detail?.xml;
+            if (!xml) return;
+
+            const tryLoad = () => {
+                if (cancelled) return;
+                if (loadIconicBot(xml)) return;
+                retry_timer = setTimeout(tryLoad, 300);
+            };
+
+            tryLoad();
+        };
+
+        window.addEventListener('odt-open-iconic-bot', handleIconicBotRequest);
+
+        return () => {
+            cancelled = true;
+            if (retry_timer) clearTimeout(retry_timer);
+            window.removeEventListener('odt-open-iconic-bot', handleIconicBotRequest);
+        };
+    }, [loadIconicBot]);
 
     React.useEffect(() => {
         const workspace = window.Blockly?.derivWorkspace;
@@ -121,6 +161,7 @@ const BotBuilder = observer(() => {
             >
                 <div id='scratch_div' ref={el_ref}>
                     <WorkspaceWrapper />
+                    <SuperAnalysisTool />
                 </div>
             </div>
             {active_tab === 1 && <BotBuilderTourHandler is_mobile={!isDesktop} />}

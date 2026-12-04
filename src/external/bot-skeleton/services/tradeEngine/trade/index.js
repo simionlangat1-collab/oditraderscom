@@ -7,6 +7,7 @@ import { api_base } from '../../api/api-base';
 import { checkBlocksForProposalRequest, doUntilDone } from '../utils/helpers';
 import { expectInitArg } from '../utils/sanitize';
 import { proposalsReady, start } from './state/actions';
+import { getSafetyModeEnabled } from '@/utils/safety-mode';
 import * as constants from './state/constants';
 import rootReducer from './state/reducers';
 import Balance from './Balance';
@@ -88,20 +89,33 @@ export default class TradeEngine extends Balance(Purchase(Sell(OpenContract(Prop
         if (!this.checkTicksPromiseExists()) this.watchTicks(symbol);
     }
 
-    start(tradeOptions) {
+    async start(tradeOptions) {
         if (!this.options) {
             throw createError('NotInitialized', getLocalizedErrorMessage('NotInitialized'));
         }
 
+        if (this.isRiskManagementStopped()) return;
+
+        // Safety Mode makes its authoritative market/contract decision at the
+        // purchase boundary. Do not hold the Run button behind the separate UI
+        // preview scanner; the trading engine will scan and execute itself.
+
         globalObserver.emit('bot.running');
 
         const validated_trade_options = this.validateTradeOptions(tradeOptions);
+        const managed_trade_options = this.applyRiskManagement(validated_trade_options);
 
-        this.tradeOptions = { ...validated_trade_options, symbol: this.options.symbol };
+        this.tradeOptions = { ...managed_trade_options, symbol: this.options.symbol };
         this.store.dispatch(start());
-        this.checkLimits(validated_trade_options);
+        this.checkLimits(managed_trade_options);
 
         this.makeDirectPurchaseDecision();
+
+        // Start Safety Mode from Run itself. It must not depend on the user's
+        // Blockly purchase conditions reaching a Purchase block.
+        if (getSafetyModeEnabled()) {
+            this.startSafetyModeRunner();
+        }
     }
 
     loginAndGetBalance(token) {

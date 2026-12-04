@@ -648,6 +648,21 @@ drag a block and selected text moves instead.
         fill: transparent;
     }
 
+    .blocklyWidgetDiv.fieldTextInput {
+        overflow: hidden;
+        border: 2px solid #d9a441 !important;
+        border-radius: 10px;
+        background: #101010;
+        box-shadow: 0 0 16px rgb(255 193 7 / 28%);
+    }
+
+    .blocklyWidgetDiv.fieldTextInput .blocklyHtmlInput {
+        color: #fff;
+        background: transparent;
+        caret-color: #ffd34d;
+        font-size: 16px;
+    }
+
     .blocklyHtmlInput {
         border: none;
         font-size: 12px;

@@ -85,6 +85,7 @@ export default Engine =>
                                 ...error.echo_req.passthrough,
                                 error: localizedError,
                             });
+                            this.checkProposalReady();
 
                             return null;
                         }
@@ -124,6 +125,7 @@ export default Engine =>
                             ...passthrough,
                             error: localizedError,
                         });
+                        this.checkProposalReady();
                         return;
                     }
 
@@ -173,10 +175,13 @@ export default Engine =>
                 'amount',
                 'barrierOffset',
                 'basis',
+                'recoveryDigit',
                 'duration',
                 'duration_unit',
                 'prediction',
+                'contractTypes',
                 'secondBarrierOffset',
+                'symbol',
                 'underlying_symbol',
             ].some(value => this.trade_option[value] !== trade_option[value]);
         }

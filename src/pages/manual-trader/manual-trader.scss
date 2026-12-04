@@ -802,3 +802,231 @@
         .analysis-tool__selected-window { min-width: 3.2rem; min-height: 2.8rem; }
     }
 }
+
+
+/* Golden Floating Analysis skin — Digit Frequency panel only. */
+.manual-trader .manual-trader-analysis .analysis-tool__frequency {
+    border: 1px solid rgba(245, 184, 0, .72);
+    border-radius: 1.15rem;
+    background:
+        radial-gradient(ellipse at 100% 0%, rgba(245, 184, 0, .13), transparent 42%),
+        linear-gradient(145deg, #11141d 0%, #090b11 100%);
+    box-shadow:
+        0 0 1.15rem rgba(245, 184, 0, .16),
+        inset 0 0 1.4rem rgba(245, 184, 0, .045);
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__section-heading h2 {
+    color: #ffd84d;
+    text-shadow: 0 0 .8rem rgba(245, 184, 0, .2);
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__section-heading > span {
+    border: 1px solid rgba(245, 184, 0, .62);
+    border-radius: .7rem;
+    background: linear-gradient(145deg, rgba(185, 133, 24, .24), rgba(128, 86, 13, .18));
+    color: #ffdc83;
+    padding: .35rem .75rem;
+    font-weight: 900;
+    box-shadow: 0 0 .85rem rgba(212, 160, 23, .12);
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__window-selector {
+    color: #f5d77b;
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__window-button {
+    border: 1px solid #f5b800;
+    border-radius: .65rem;
+    background: #11141d;
+    color: #fff4c2;
+    box-shadow: 0 0 .5rem rgba(245, 184, 0, .16);
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__window-button:hover {
+    border-color: #ffd84d;
+    color: #ffd84d;
+    box-shadow: 0 0 .85rem rgba(245, 184, 0, .32);
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__window-button.is-selected {
+    border-color: #ffe08a;
+    background: linear-gradient(135deg, #f5b800, #a87500);
+    color: #11141d;
+    box-shadow: 0 0 .9rem rgba(245, 184, 0, .65), inset 0 1px 0 rgba(255, 255, 255, .28);
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__window-button:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card {
+    border: 1px solid rgba(245, 184, 0, .42);
+    border-radius: .9rem;
+    background:
+        radial-gradient(circle at 35% 20%, rgba(255, 255, 255, .065), transparent 48%),
+        linear-gradient(145deg, #171a22, #0d1017);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, .055),
+        0 .45rem 1rem rgba(0, 0, 0, .22);
+    transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card > span {
+    color: #c9b779;
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-circle {
+    border: .15rem solid #f5b800;
+    background:
+        radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .09), transparent 46%),
+        #11141d;
+    color: #fff8df;
+    box-shadow:
+        0 0 .6rem rgba(245, 184, 0, .2),
+        inset 0 0 .8rem rgba(245, 184, 0, .07);
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-number {
+    color: #fff;
+    font-weight: 850;
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-percentage {
+    color: #ffd84d !important;
+    font-variant-numeric: tabular-nums;
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-leading,
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-second,
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-lowest,
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-second-lowest {
+    border-color: rgba(245, 184, 0, .7);
+    background: linear-gradient(145deg, rgba(185, 133, 24, .13), rgba(13, 16, 23, .98));
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-leading .analysis-tool__digit-circle,
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-second .analysis-tool__digit-circle,
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-lowest .analysis-tool__digit-circle,
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-second-lowest .analysis-tool__digit-circle {
+    border-color: #f5b800;
+    background: linear-gradient(145deg, #6e4b08, #211a0b);
+    color: #fff8df;
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-current .analysis-tool__digit-circle {
+    animation: manual-trader-golden-tick-pulse 850ms ease-out infinite;
+    border-color: #ffe08a;
+    box-shadow:
+        0 0 0 3px rgba(245, 184, 0, .2),
+        0 0 1.35rem rgba(245, 184, 0, .72),
+        inset 0 0 .9rem rgba(255, 216, 77, .16);
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__tick-cursor {
+    border-bottom-color: #ffd84d;
+    filter: drop-shadow(0 0 .4rem #f5b800);
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__bar {
+    background: rgba(245, 184, 0, .15);
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__bar i {
+    background: linear-gradient(90deg, #a87500, #f5b800 58%, #ffe08a);
+    box-shadow: 0 0 .7rem rgba(245, 184, 0, .42);
+    transition: width 420ms cubic-bezier(.2, .75, .25, 1);
+}
+
+@keyframes manual-trader-golden-tick-pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.08); }
+}
+
+
+/* Minimal Digit Frequency presentation: keep only each golden digit/percentage circle. */
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card {
+    min-height: 0;
+    padding: .35rem 0;
+    gap: 0;
+    border: 0 !important;
+    border-radius: 0;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-selected,
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-leading,
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-second,
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-lowest,
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-second-lowest {
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card > span,
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-count,
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__bar,
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__tick-cursor {
+    display: none !important;
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-circle {
+    margin: 0 auto;
+}
+
+/* Floating Analysis parity: live cursor, frequency-rank colors, and movable barrier marker. */
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-leading .analysis-tool__digit-circle {
+    border-color: #22c55e !important;
+    background: #22c55e !important;
+    color: #ffffff !important;
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-second .analysis-tool__digit-circle {
+    border-color: #2583ff !important;
+    background: #2583ff !important;
+    color: #ffffff !important;
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-lowest .analysis-tool__digit-circle {
+    border-color: #ef4444 !important;
+    background: #ef4444 !important;
+    color: #ffffff !important;
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-second-lowest .analysis-tool__digit-circle {
+    border-color: #eab308 !important;
+    background: #eab308 !important;
+    color: #ffffff !important;
+}
+
+/* Match Floating Analysis: the latest digit pulses and carries its moving cursor. */
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-card.is-current .analysis-tool__digit-circle {
+    animation: analysis-tick-pulse 850ms ease-out infinite !important;
+    box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.24), 0 0 1.2rem rgba(34, 211, 238, 0.55) !important;
+}
+
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__tick-cursor {
+    display: block !important;
+    position: absolute;
+    left: 50%;
+    bottom: 0.12rem;
+    width: 0;
+    height: 0;
+    border-left: 0.42rem solid transparent;
+    border-right: 0.42rem solid transparent;
+    border-bottom: 0.72rem solid #22d3ee;
+    transform: translateX(-50%);
+    filter: drop-shadow(0 0 0.35rem #22d3ee);
+}
+
+/* The active barrier is always a full grey circle, regardless of its frequency rank. */
+.manual-trader .manual-trader-analysis .analysis-tool__frequency .analysis-tool__digit-circle.is-barrier {
+    border-color: #d1d5db !important;
+    background: #6b7280 !important;
+    color: #ffffff !important;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16), 0 0 .8rem rgba(107, 114, 128, .42) !important;
+}
+

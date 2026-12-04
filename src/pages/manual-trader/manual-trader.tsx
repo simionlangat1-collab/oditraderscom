@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
-import { CONNECTION_STATUS, connectionStatus$ } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
+import { CONNECTION_STATUS } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
+
 import { manualTradeService } from './services/manual-trade-service';
 import { TradeControls } from './components/trade-controls';
 import { TradeHistory } from './components/trade-history';
@@ -36,7 +37,6 @@ const ManualTrader = () => {
     const [tickConnection, setTickConnection] = useState<'connecting' | 'connected' | 'disconnected'>('connecting');
     const [socketReady, setSocketReady] = useState(false);
     const [socketGeneration, setSocketGeneration] = useState(0);
-    const [tickStreamRestartKey, setTickStreamRestartKey] = useState(0);
     const [tickError, setTickError] = useState('');
     const [payoutQuotes, setPayoutQuotes] = useState<PayoutQuotes>({ over: null, under: null });
     const [buyingSide, setBuyingSide] = useState<TradeSide | null>(null);
@@ -48,6 +48,8 @@ const ManualTrader = () => {
     const recoveryStartedContracts = useRef(new Set<number>());
     const latestDigitTickRef = useRef<TDigitTick | null>(null);
     const lastLiveTickAtRef = useRef(0);
+    const loadingSymbolsRef = useRef(false);
+    const lastSocketRef = useRef<{ api: any; ready: boolean }>({ api: null, ready: false });
     const buyLock = useRef(false);
     const accountKey = String((api_base.account_info as any)?.loginid || 'guest');
     const historyStorageKey = `gtraders_manual_trader_history_${accountKey}`;
@@ -62,18 +64,23 @@ const ManualTrader = () => {
     const currency = String((api_base.account_info as any)?.currency || 'USD');
 
     const loadSymbols = useCallback(async () => {
+        if (loadingSymbolsRef.current) return;
+        loadingSymbolsRef.current = true;
         try {
-            if (!api_base.api) return;
-            const available = api_base.active_symbols.length ? api_base.active_symbols : await api_base.getActiveSymbols();
+            // The shared API can be created/replaced asynchronously. Only
+            // discover symbols once its current socket is actually open.
+            const currentApi = api_base.api;
+            if (!currentApi || currentApi.connection?.readyState !== 1) return;
+
+            const available = api_base.has_active_symbols && api_base.active_symbols.length
+                ? api_base.active_symbols
+                : await api_base.getActiveSymbols();
+
             const orderedMarkets = (available || [])
-                // Manual Trader is intentionally restricted to Volatility Indices.
-                // Do not load/display Forex, Crypto, Commodities, Boom/Crash, etc.
-                .filter(
-                    (item: any) =>
-                        item.market === 'synthetic_index' &&
-                        /^Volatility\b/i.test(String(item.display_name || '')) &&
-                        item.exchange_is_open &&
-                        !item.is_trading_suspended
+                .filter((item: any) =>
+                    /^Volatility\b/i.test(String(item.display_name || '')) &&
+                    item.exchange_is_open !== false &&
+                    item.is_trading_suspended !== true
                 )
                 .map((item: any) => ({
                     symbol: item.symbol,
@@ -82,125 +89,111 @@ const ManualTrader = () => {
                     exchange_is_open: item.exchange_is_open,
                     is_trading_suspended: item.is_trading_suspended,
                 }))
-                .sort((a: ManualMarketSymbol, b: ManualMarketSymbol) => {
-                    const aIsVolatility = a.market === 'synthetic_index';
-                    const bIsVolatility = b.market === 'synthetic_index';
+                .sort((a: ManualMarketSymbol, b: ManualMarketSymbol) =>
+                    a.display_name.localeCompare(b.display_name, undefined, { numeric: true, sensitivity: 'base' })
+                );
 
-                    // Keep all Volatility Indices at the top. Within that group,
-                    // put the regular indices before their 1-second variants.
-                    if (aIsVolatility !== bIsVolatility) return aIsVolatility ? -1 : 1;
-
-                    if (aIsVolatility && bIsVolatility) {
-                        const aIsOneSecond = /\\(1s\\)/i.test(a.display_name);
-                        const bIsOneSecond = /\\(1s\\)/i.test(b.display_name);
-                        if (aIsOneSecond !== bIsOneSecond) return aIsOneSecond ? 1 : -1;
-                    }
-
-                    return a.display_name.localeCompare(b.display_name, undefined, { numeric: true, sensitivity: 'base' });
-                });
+            if (!orderedMarkets.length) {
+                throw new Error(`The Deriv connection returned ${available?.length || 0} symbols, but none matched the tradable Volatility Index list.`);
+            }
 
             setSymbols(orderedMarkets);
-            setSymbol(current => orderedMarkets.some(item => item.symbol === current) ? current : orderedMarkets[0]?.symbol || '');
-        } catch {
-            setSymbols([]);
+            setSymbol(current => orderedMarkets.some(item => item.symbol === current) ? current : orderedMarkets[0].symbol);
+            setTickError('');
+        } catch (error: any) {
+            setTickError(error?.message || 'Unable to load Volatility markets from the Deriv connection.');
+        } finally {
+            loadingSymbolsRef.current = false;
         }
     }, []);
 
+    // Track the actual API object, not only the global status event. APIBase
+    // can replace its socket during reconnect; this polling detects that
+    // replacement and restarts this page's own tick subscription.
     useEffect(() => {
-        const refresh = () => setConnection(api_base.getConnectionStatus());
-        refresh();
-        const interval = window.setInterval(refresh, 1500);
-        void loadSymbols();
-        return () => window.clearInterval(interval);
-    }, [loadSymbols]);
+        const syncConnection = () => {
+            const currentApi = api_base.api;
+            const ready = currentApi?.connection?.readyState === 1;
+            const previous = lastSocketRef.current;
+            setConnection(api_base.getConnectionStatus());
+            setSocketReady(ready);
 
-    useEffect(() => {
-        const updateSocketReady = (status: string) => {
-            const isOpen = status === CONNECTION_STATUS.OPENED;
-            setSocketReady(isOpen);
-            if (isOpen) setSocketGeneration(previous => previous + 1);
+            if (ready && (!previous.ready || previous.api !== currentApi)) {
+                setSocketGeneration(generation => generation + 1);
+            }
+            lastSocketRef.current = { api: currentApi, ready };
+
+            if (ready && symbols.length === 0) {
+                void loadSymbols();
+            }
         };
-        const statusSubscription = connectionStatus$.subscribe(updateSocketReady);
-        updateSocketReady(connectionStatus$.value);
-        if (api_base.api?.connection?.readyState === 1) setSocketReady(true);
-        return () => statusSubscription.unsubscribe();
-    }, []);
+
+        syncConnection();
+        const interval = window.setInterval(syncConnection, 500);
+        return () => window.clearInterval(interval);
+    }, [loadSymbols, symbols.length]);
 
     useEffect(() => {
-        if (connection === CONNECTION_STATUS.OPENED && symbols.length === 0) {
-            void loadSymbols();
+        if (!socketReady) {
+            setTickConnection(symbol ? 'connecting' : 'disconnected');
         }
-    }, [connection, symbols.length, loadSymbols]);
+    }, [socketReady, symbol]);
 
     useEffect(() => {
-        const api = api_base.api as any;
-        if (!socketReady || !api || api.connection?.readyState !== 1 || !symbol) {
-            setTickConnection('disconnected');
-            setDigitTicks([]);
+        const sharedApi = api_base.api as any;
+        if (!symbol || !socketReady || !sharedApi || sharedApi.connection?.readyState !== 1) {
+            setTickConnection(symbol ? 'connecting' : 'disconnected');
+            if (!symbol) setDigitTicks([]);
             return undefined;
         }
 
         let active = true;
         let subscriptionId = '';
+        const precision = (api_base.pip_sizes as Record<string, number>)?.[symbol];
         latestDigitTickRef.current = null;
         lastLiveTickAtRef.current = Date.now();
         setDigitTicks([]);
         setTickError('');
         setTickConnection('connecting');
 
-        const precision = (api_base.pip_sizes as Record<string, number>)?.[symbol];
-        const messageSubscription = api.onMessage().subscribe((message: any) => {
-            if (!active) return;
-
-            const rawData = message?.data ?? message;
-            let data = rawData;
-            if (typeof rawData === 'string') {
-                try {
-                    data = JSON.parse(rawData);
-                } catch {
-                    return;
-                }
-            }
-
-            if (data?.msg_type !== 'tick' || data.tick?.symbol !== symbol) return;
-            const quote = Number(data.tick.quote);
-            const epoch = Number(data.tick.epoch);
+        const handleTick = (tick: any) => {
+            if (!active || tick?.symbol !== symbol) return;
+            const quote = Number(tick.quote);
+            const epoch = Number(tick.epoch);
             if (!Number.isFinite(quote) || !Number.isFinite(epoch)) return;
 
-            const nextTick = { quote, epoch, digit: getLastDigit(data.tick.quote, precision) };
+            const nextTick = { quote, epoch, digit: getLastDigit(tick.quote, precision) };
             latestDigitTickRef.current = nextTick;
             lastLiveTickAtRef.current = Date.now();
             setTickConnection('connected');
-            setDigitTicks(previous => [...previous, nextTick].slice(-TICK_WINDOW));
+            setTickError('');
+            setDigitTicks(previous => {
+                const last = previous[previous.length - 1];
+                if (last?.epoch === nextTick.epoch && last?.quote === nextTick.quote) return previous;
+                return [...previous, nextTick].slice(-TICK_WINDOW);
+            });
+        };
+
+        const messageSubscription = sharedApi.onMessage().subscribe(({ data }: { data: any }) => {
+            if (data?.msg_type === 'tick') handleTick(data.tick);
         });
 
-        const startStream = async () => {
+        const startSubscription = async () => {
             try {
-                // One Deriv subscription supplies both initial history and live ticks.
-                const response: any = await api.send({
+                const response = await sharedApi.send({
                     ticks_history: symbol,
-                    end: 'latest',
+                    adjust_start_time: 1,
                     count: TICK_WINDOW,
+                    end: 'latest',
                     style: 'ticks',
                     subscribe: 1,
                 });
-
-                const responseData = response?.data ?? response;
-                if (responseData?.error || response?.error) {
-                    const apiError = responseData?.error || response.error;
-                    throw new Error(apiError.message || 'Unable to subscribe to market ticks.');
+                if (!active) return;
+                if (response?.error) {
+                    throw new Error(response.error.message || response.error.code || 'Deriv rejected the tick request.');
                 }
 
-                subscriptionId = responseData?.subscription?.id || response?.subscription?.id || '';
-                if (!active) {
-                    if (subscriptionId) void api.send({ forget: subscriptionId });
-                    return;
-                }
-                if (!subscriptionId) {
-                    throw new Error('Deriv did not create the live tick subscription.');
-                }
-
-                const history = responseData?.history;
+                const history = response?.history;
                 const prices: (number | string)[] = history?.prices || [];
                 const times: number[] = history?.times || [];
                 const historicalTicks = prices.map((price, index) => ({
@@ -210,44 +203,39 @@ const ManualTrader = () => {
                 })).filter(tick => Number.isFinite(tick.quote) && Number.isFinite(tick.epoch));
 
                 if (historicalTicks.length) {
-                    const latestHistoricalTick = historicalTicks[historicalTicks.length - 1];
-                    if (!latestDigitTickRef.current || latestHistoricalTick.epoch >= latestDigitTickRef.current.epoch) {
-                        latestDigitTickRef.current = latestHistoricalTick;
-                    }
-                    setDigitTicks(previous => [...historicalTicks, ...previous]
-                        .sort((a, b) => a.epoch - b.epoch)
-                        .slice(-TICK_WINDOW));
+                    setDigitTicks(historicalTicks.slice(-TICK_WINDOW));
+                    latestDigitTickRef.current = historicalTicks[historicalTicks.length - 1];
                 }
 
-                // Wait for an actual tick message before showing Connected.
-            } catch (requestError) {
+                subscriptionId = String(response?.subscription?.id || '');
+                if (!subscriptionId) {
+                    throw new Error('Deriv returned history but did not confirm a live tick subscription.');
+                }
+                if (response?.tick) handleTick(response.tick);
+                setTickError('');
+                setTickConnection('connected');
+                lastLiveTickAtRef.current = Date.now();
+            } catch (error: any) {
                 if (!active) return;
-                setTickError(requestError instanceof Error ? requestError.message : 'Unable to stream market ticks.');
+                setTickError(error?.message || 'Unable to subscribe to live ticks through the shared Deriv connection.');
                 setTickConnection('disconnected');
             }
         };
 
-        void startStream();
+        void startSubscription();
+
         return () => {
             active = false;
             messageSubscription?.unsubscribe?.();
-            if (subscriptionId) void api.send({ forget: subscriptionId });
-        };
-    }, [symbol, socketReady, socketGeneration, tickStreamRestartKey]);
-
-    // Only live tick arrivals reset this watchdog; history cannot mask a stalled stream.
-    useEffect(() => {
-        const watchdog = window.setInterval(() => {
-            const api = api_base.api as any;
-            if (!socketReady || !symbol || !api || api.connection?.readyState !== 1) return;
-
-            if (!lastLiveTickAtRef.current || Date.now() - lastLiveTickAtRef.current > 20000) {
-                lastLiveTickAtRef.current = Date.now();
-                setTickStreamRestartKey(previous => previous + 1);
+            if (subscriptionId && sharedApi?.connection?.readyState === 1) {
+                try {
+                    void sharedApi.send({ forget: subscriptionId });
+                } catch {
+                    // The shared API may already be reconnecting.
+                }
             }
-        }, 5000);
-        return () => window.clearInterval(watchdog);
-    }, [socketReady, symbol]);
+        };
+    }, [symbol, socketReady, socketGeneration]);
 
     useEffect(() => {
         let active = true;
@@ -271,8 +259,7 @@ const ManualTrader = () => {
         const types = quoteTypes[group] || quoteTypes.DIGITOVER;
         const options = (side: TradeSide) => ({
             symbol,
-            contractType: types[side],
-            amount,
+            contractType: types[side],            amount,
             currency,
             duration,
             prediction,
@@ -313,8 +300,7 @@ const ManualTrader = () => {
         buyLock.current = true;
         setBuyingSide(side);
         setTradeError('');
-        const amount = Number(stake);
-        let tradeStage: 'proposal' | 'purchase' | 'monitoring' = 'proposal';
+        const amount = Number(stake);        let tradeStage: 'proposal' | 'purchase' | 'monitoring' = 'proposal';
 
         try {
             if (!api_base.api || !api_base.is_authorized) {
@@ -471,8 +457,7 @@ const ManualTrader = () => {
                                 // Once the single recovery contract settles, restore the
                                 // original contract and barrier selected for the manual trade.
                                 if (recoveryStatus === 'won' || recoveryStatus === 'lost') {
-                                    setContractType(selectedContract);
-                                    setPrediction(prediction);
+                                    setContractType(selectedContract);                                    setPrediction(prediction);
                                 }
 
                                 const recoveryProfit = Number(recoveryContract.profit);
@@ -534,8 +519,7 @@ const ManualTrader = () => {
                 error?.message ||
                 error?.data?.message ||
                 (error?.code ? `${error.code}: ${error?.message || 'Request rejected'}` : '');
-            const fallback = 'Deriv returned an unexpected response. Please try again.';
-            setTradeError(`${tradeStage === 'proposal' ? 'Quote request' : tradeStage === 'purchase' ? 'Purchase request' : 'Contract monitoring'} failed: ${apiMessage || fallback}`);
+            const fallback = 'Deriv returned an unexpected response. Please try again.';            setTradeError(`${tradeStage === 'proposal' ? 'Quote request' : tradeStage === 'purchase' ? 'Purchase request' : 'Contract monitoring'} failed: ${apiMessage || fallback}`);
         } finally {
             buyLock.current = false;
             setBuyingSide(null);

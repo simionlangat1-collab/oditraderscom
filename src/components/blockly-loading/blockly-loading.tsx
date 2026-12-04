@@ -1,12 +1,15 @@
 import { observer } from 'mobx-react-lite';
 import { useStore } from '@/hooks/useStore';
-import ChunkLoader from '@/components/loader/chunk-loader';
 
+/**
+ * Blockly initialization continues in the background.
+ * The six-second premium startup is the only visual startup gate, so the
+ * legacy five-bar loader must never appear over the dashboard.
+ */
 const BlocklyLoading = observer(() => {
     const { blockly_store } = useStore();
-    const { is_loading } = blockly_store;
-
-    return is_loading ? <ChunkLoader message='Preparing your trading workspace...' /> : null;
+    void blockly_store.is_loading;
+    return null;
 });
 
 export default BlocklyLoading;

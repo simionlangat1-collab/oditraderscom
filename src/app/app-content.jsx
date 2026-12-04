@@ -36,7 +36,6 @@ const PreviewBranding =
 const AppContent = observer(() => {
     const [is_api_initialized, setIsApiInitialized] = React.useState(false);
     const [is_loading, setIsLoading] = React.useState(true);
-
     const store = useStore();
     const { app, transactions, common, client } = store;
     const { is_dark_mode_on } = useThemeSwitcher();
@@ -44,7 +43,16 @@ const AppContent = observer(() => {
     const { recovered_transactions, recoverPendingContracts } = transactions;
     const is_subscribed_to_msg_listener = React.useRef(false);
     const msg_listener = React.useRef(null);
+    // AppContent can initialize more than once as the socket/auth state settles.
+    // Blockly must be injected exactly once; concurrent initWorkspace calls can
+    // replace the workspace instance and leave the Bot Builder surface empty.
+    const workspaceInitializationStarted = React.useRef(false);
     const { connectionStatus } = useApiBase();
+
+    // AppContent owns the Blockly lifecycle. BotBuilder is a visual consumer only.
+    React.useEffect(() => () => {
+        if (workspaceInitializationStarted.current) app.onUnmount();
+    }, [app]);
 
     // Initialize dev mode keyboard shortcuts
     useDevMode();
@@ -131,6 +139,18 @@ const AppContent = observer(() => {
         ServerTime.init(common);
         app.setDBotEngineStores();
         ApiHelpers.setInstance(app.api_helpers_store);
+
+        // BotBuilder is already mounted before API initialization completes.
+        // Initialize Blockly only after its stores exist and #scratch_div is in the DOM.
+        if (document.getElementById('scratch_div') && !workspaceInitializationStarted.current) {
+            workspaceInitializationStarted.current = true;
+            app.onMount().catch(error => {
+                // Permit a clean retry after a genuine initialization failure.
+                workspaceInitializationStarted.current = false;
+                console.error('Failed to initialize Bot Builder workspace:', error);
+            });
+        }
+
         import('@/utils/gtm').then(({ default: GTM }) => {
             GTM.init(store);
         });
@@ -179,6 +199,10 @@ const AppContent = observer(() => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [is_api_initialized, client.loginid]);
 
+    // Startup timing is controlled exclusively by the six-second golden-orb
+    // animation in App.tsx. Initialization is allowed to continue in the
+    // already-mounted dashboard instead of replacing it with a second loader.
+
     if (common?.error) return null;
 
     return (
@@ -188,23 +212,19 @@ const AppContent = observer(() => {
                     <PreviewBranding />
                 </Suspense>
             )}
-            {is_loading ? (
-                <ChunkLoader message={localize('Initializing Deriv Bot account...')} />
-            ) : (
-                <AuthLoadingWrapper>
-                    <ThemeProvider theme={is_dark_mode_on ? 'dark' : 'light'}>
-                        <BlocklyLoading />
-                        <div className='bot-dashboard bot' data-testid='dt_bot_dashboard'>
-                            <Audio />
-                            <Main />
-                            <BotBuilder />
-                            <BotStopped />
-                            <TransactionDetailsModal />
-                            <ToastContainer limit={3} draggable={false} />
-                        </div>
-                    </ThemeProvider>
-                </AuthLoadingWrapper>
-            )}
+            <AuthLoadingWrapper>
+                <ThemeProvider theme={is_dark_mode_on ? 'dark' : 'light'}>
+                    <BlocklyLoading />
+                    <div className='bot-dashboard bot' data-testid='dt_bot_dashboard'>
+                        <Audio />
+                        <Main />
+                        <BotBuilder />
+                        <BotStopped />
+                        <TransactionDetailsModal />
+                        <ToastContainer limit={3} draggable={false} />
+                    </div>
+                </ThemeProvider>
+            </AuthLoadingWrapper>
         </React.Fragment>
     );
 });

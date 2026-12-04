@@ -4,6 +4,7 @@ import { LogTypes } from '../../../constants/messages';
 import { createError } from '../../../utils/error';
 import { observer as globalObserver } from '../../../utils/observer';
 import { info, log } from '../utils/broadcast';
+import { getSafetyModeEnabled } from '../../../../../utils/safety-mode';
 
 const skeleton = {
     totalProfit: 0,
@@ -22,8 +23,75 @@ export default Engine =>
             super();
             this.sessionRuns = 0;
             this.sessionProfit = 0;
+            this.safetyRecoveryDigit = null;
+            this.riskManagement = { targetProfit: 0, stopLoss: 0, martingale: 0 };
+            this.riskManagementState = {
+                initialStake: null,
+                multiplier: 1,
+                recoveryActive: false,
+                recoveryDigit: null,
+                consecutiveLosses: 0,
+                stopped: false,
+            };
 
             globalObserver.register('statistics.clear', this.clearStatistics.bind(this));
+        }
+
+        configureRiskManagement(options = {}) {
+            const asPositiveNumber = value => {
+                const number = Number(value);
+                return Number.isFinite(number) && number > 0 ? number : 0;
+            };
+
+            this.riskManagement = {
+                targetProfit: asPositiveNumber(options.targetProfit),
+                stopLoss: asPositiveNumber(options.stopLoss),
+                martingale: asPositiveNumber(options.martingale),
+            };
+            this.sessionRuns = 0;
+            this.sessionProfit = 0;
+            this.safetyRecoveryDigit = null;
+            this.riskManagementState = {
+                initialStake: null,
+                multiplier: 1,
+                recoveryActive: false,
+                recoveryDigit: null,
+                consecutiveLosses: 0,
+                stopped: false,
+            };
+        }
+
+        isRiskManagementStopped() {
+            return Boolean(this.riskManagementState?.stopped);
+        }
+
+        applyRiskManagement(tradeOptions) {
+            const state = this.riskManagementState;
+            const amount = Number(tradeOptions.amount);
+
+            if (!Number.isFinite(amount) || amount <= 0) return tradeOptions;
+            if (state.initialStake === null) state.initialStake = amount;
+
+            const configuredRecoveryDigit =
+                getSafetyModeEnabled() && this.safetyRecoveryDigit !== null && this.safetyRecoveryDigit !== undefined
+                    ? this.safetyRecoveryDigit
+                    : tradeOptions.recoveryDigit;
+            const recoveryDigit = Number(configuredRecoveryDigit);
+            state.recoveryDigit =
+                Number.isInteger(recoveryDigit) && recoveryDigit >= 0 && recoveryDigit <= 9
+                    ? recoveryDigit
+                    : null;
+
+            const adjustedOptions = {
+                ...tradeOptions,
+                amount: getRoundedNumber(state.initialStake * state.multiplier, tradeOptions.currency),
+            };
+
+            if (state.recoveryActive && state.recoveryDigit !== null) {
+                adjustedOptions.prediction = state.recoveryDigit;
+            }
+
+            return adjustedOptions;
         }
 
         clearStatistics() {
@@ -48,6 +116,46 @@ export default Engine =>
             accountStat.totalLosses += !win ? 1 : 0;
 
             this.sessionProfit = getRoundedNumber(Number(this.sessionProfit) + Number(profit), currency);
+
+            const risk_state = this.riskManagementState;
+            if (risk_state) {
+                if (win) {
+                    risk_state.multiplier = 1;
+                    risk_state.recoveryActive = false;
+                    risk_state.consecutiveLosses = 0;
+                } else if (profit < 0) {
+                    risk_state.consecutiveLosses = (risk_state.consecutiveLosses || 0) + 1;
+                    if (this.riskManagement.martingale > 1) {
+                        risk_state.multiplier *= this.riskManagement.martingale;
+                    }
+                    if (risk_state.recoveryDigit !== null) {
+                        risk_state.recoveryActive = true;
+                    }
+                } else {
+                    // A break-even contract is not a loss and breaks the losing streak.
+                    risk_state.consecutiveLosses = 0;
+                }
+
+                const reached_target =
+                    this.riskManagement.targetProfit > 0 &&
+                    this.sessionProfit >= this.riskManagement.targetProfit;
+                const reached_stop_loss =
+                    this.riskManagement.stopLoss > 0 &&
+                    this.sessionProfit <= -this.riskManagement.stopLoss;
+                if (!risk_state.stopped && (reached_target || reached_stop_loss)) {
+                    risk_state.stopped = true;
+                    globalObserver.emit('bot.risk_limit_reached', {
+                        limit: reached_target
+                            ? 'target_profit'
+                            : 'stop_loss',
+                        limitValue: reached_target
+                            ? this.riskManagement.targetProfit
+                            : this.riskManagement.stopLoss,
+                        sessionProfit: this.sessionProfit,
+                        currency,
+                    });
+                }
+            }
 
             accountStat.totalProfit = getRoundedNumber(Number(accountStat.totalProfit) + Number(profit), currency);
 

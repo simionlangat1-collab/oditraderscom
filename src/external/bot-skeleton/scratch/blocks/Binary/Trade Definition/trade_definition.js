@@ -22,9 +22,10 @@ window.Blockly.Blocks.trade_definition = {
             message1: '%1',
             message2: '%1 %2 %3',
             message3: '%1',
-            message4: '%1 %2 %3',
-            message5: '%1',
+            message4: '%1',
+            message5: '%1 %2 %3',
             message6: '%1',
+            message7: '%1',
             args0: [
                 {
                     type: 'field_image',
@@ -51,7 +52,7 @@ window.Blockly.Blocks.trade_definition = {
             args2: [
                 {
                     type: 'field_image',
-                    src: ' ', // this is here to add extra padding
+                    src: ' ',
                     width: 4,
                     height: 25,
                 },
@@ -73,6 +74,13 @@ window.Blockly.Blocks.trade_definition = {
             ],
             args4: [
                 {
+                    type: 'input_statement',
+                    name: 'RISK_PARAMETERS',
+                    check: null,
+                },
+            ],
+            args5: [
+                {
                     type: 'field_image',
                     src: ' ', // this is here to add extra padding
                     width: 4,
@@ -87,13 +95,13 @@ window.Blockly.Blocks.trade_definition = {
                     type: 'input_dummy',
                 },
             ],
-            args5: [
+            args6: [
                 {
                     type: 'input_statement',
                     name: 'SUBMARKET',
                 },
             ],
-            args6: [
+            args7: [
                 {
                     type: 'field_image',
                     src: ' ', // this is here to add extra padding
@@ -137,6 +145,22 @@ window.Blockly.Blocks.trade_definition = {
             (event.type === window.Blockly.Events.BLOCK_DRAG && !event.isStart)
         ) {
             // Enforce only trade_definition_<type> blocks in TRADE_OPTIONS statement.
+            const blocks_in_risk_parameters = this.getBlocksInStatement('RISK_PARAMETERS');
+
+            blocks_in_risk_parameters.forEach(block => {
+                if (
+                    ![
+                        'trade_definition_targetprofit',
+                        'trade_definition_stoploss',
+                        'trade_definition_martingale',
+                    ].includes(block.type)
+                ) {
+                    runIrreversibleEvents(() => {
+                        block.unplug(true);
+                    });
+                }
+            });
+
             const blocks_in_trade_options = this.getBlocksInStatement('TRADE_OPTIONS');
 
             if (blocks_in_trade_options.length > 0) {
@@ -190,6 +214,21 @@ window.Blockly.JavaScript.javascriptGenerator.forBlock.trade_definition = block 
 
     const initialization = window.Blockly.JavaScript.javascriptGenerator.statementToCode(block, 'INITIALIZATION');
     const trade_options_statement = window.Blockly.JavaScript.javascriptGenerator.statementToCode(block, 'SUBMARKET');
+    const risk_parameters = block.getBlocksInStatement('RISK_PARAMETERS');
+    const getRiskValue = type => {
+        const risk_block = risk_parameters.find(item => item.type === type);
+        const field_name =
+            type === 'trade_definition_targetprofit'
+                ? 'ICONIC_TARGET_PROFIT'
+                : type === 'trade_definition_stoploss'
+                  ? 'ICONIC_STOP_LOSS'
+                  : 'ICONIC_MARTINGALE';
+        const value = Number(risk_block?.getFieldValue(field_name));
+        return Number.isFinite(value) && value > 0 ? value : 0;
+    };
+    const target_profit = getRiskValue('trade_definition_targetprofit');
+    const stop_loss = getRiskValue('trade_definition_stoploss');
+    const martingale = getRiskValue('trade_definition_martingale');
 
     const code = `  
     BinaryBotPrivateInit = function BinaryBotPrivateInit() {
@@ -199,6 +238,11 @@ window.Blockly.JavaScript.javascriptGenerator.forBlock.trade_definition = block 
           candleInterval      : '${candle_interval || 'FALSE'}',
           shouldRestartOnError: ${should_restart_on_error},
           timeMachineEnabled  : ${should_restart_on_buy_sell},
+        });
+        Bot.setRiskManagement({
+            targetProfit: ${target_profit},
+            stopLoss: ${stop_loss},
+            martingale: ${martingale},
         });
         ${initialization.trim()}
     };

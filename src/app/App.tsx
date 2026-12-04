@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import React from 'react';
 import { createBrowserRouter, createRoutesFromElements, Route, RouterProvider } from 'react-router-dom';
 import { cleanupUrl, handleOAuthCallback } from '@/external/deriv-core';
@@ -17,14 +17,6 @@ import './app-root.scss';
 const Layout = lazy(() => import('../components/layout'));
 const AppRoot = lazy(() => import('./app-root'));
 
-const StartupReadySignal = ({ onReady }: { onReady: () => void }) => {
-    useEffect(() => {
-        onReady();
-    }, [onReady]);
-
-    return null;
-};
-
 /**
  * Keeps the premium startup animation visible for one complete orbital lap.
  * The dashboard is revealed only after both the app shell is ready and the
@@ -32,9 +24,10 @@ const StartupReadySignal = ({ onReady }: { onReady: () => void }) => {
  */
 const StartupGate = () => {
     const [orbitComplete, setOrbitComplete] = useState(false);
-    const [appReady, setAppReady] = useState(false);
-    const markAppReady = useCallback(() => setAppReady(true), []);
-    const startupComplete = orbitComplete && appReady;
+    // The golden orb is the startup clock. The dashboard must be released
+    // exactly when its single six-second lap finishes; initialization continues
+    // underneath the already-mounted dashboard.
+    const startupComplete = orbitComplete;
 
     return (
         <>
@@ -47,7 +40,6 @@ const StartupGate = () => {
                                     <RoutePromptDialog />
                                     <CoreStoreProvider>
                                         <Layout />
-                                        <StartupReadySignal onReady={markAppReady} />
                                     </CoreStoreProvider>
                                 </LocalStorageSyncWrapper>
                             </StoreProvider>

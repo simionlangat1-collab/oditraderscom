@@ -2,26 +2,25 @@
 import debounce from 'lodash.debounce';
 import { getLocalizedErrorMessage } from '@/constants/backend-error-messages';
 import { localize } from '@deriv-com/translations';
-import { getLast } from '../../../utils/binary-utils';
+import { getLast, historyToTicks } from '../../../utils/binary-utils';
 import { observer as globalObserver } from '../../../utils/observer';
 import { api_base } from '../../api/api-base';
 import { getDirection, getLastDigit } from '../utils/helpers';
 import { expectPositiveInteger } from '../utils/sanitize';
 import * as constants from './state/constants';
 
-let tickListenerKey;
+let safetyHistoryRequestId = 1;
 
 export default Engine =>
     class Ticks extends Engine {
-        async watchTicks(symbol) {
+        async watchTicks(symbol, shouldCancel = () => false) {
             if (symbol && this.symbol !== symbol) {
-                this.symbol = symbol;
                 const { ticksService } = this.$scope;
+                const previousSymbol = this.symbol;
+                const previousListenerKey = this.tickListenerKey;
 
-                await ticksService.stopMonitor({
-                    symbol,
-                    key: tickListenerKey,
-                });
+                // Start the new stream first. Keep the old stream alive until the
+                // replacement has delivered its initial history and registered a listener.
                 const callback = ticks => {
                     if (this.is_proposal_subscription_required) {
                         this.checkProposalReady();
@@ -32,8 +31,89 @@ export default Engine =>
                 };
 
                 const key = await ticksService.monitor({ symbol, callback });
-                tickListenerKey = key;
+
+                // A Safety Mode market switch may be cancelled while the new
+                // history request is still pending. In that case, remove only
+                // the late listener and preserve the previous live stream.
+                if (shouldCancel()) {
+                    await ticksService.stopMonitor({ symbol, key });
+                    return false;
+                }
+
+                if (previousSymbol && previousListenerKey) {
+                    await ticksService.stopMonitor({
+                        symbol: previousSymbol,
+                        key: previousListenerKey,
+                    });
+                }
+
+                this.symbol = symbol;
+                this.tickListenerKey = key;
             }
+            return true;
+        }
+
+        async getSafetyMarketSnapshot(symbol) {
+            const api = api_base.api;
+            if (!symbol || !api) return [];
+
+            const reqId = safetyHistoryRequestId++;
+            return new Promise((resolve, reject) => {
+                let timeout;
+                let subscription;
+
+                const cleanup = () => {
+                    if (timeout) clearTimeout(timeout);
+                    subscription?.unsubscribe?.();
+                };
+
+                try {
+                    // DerivAPIBasic.send() transmits the request but does not
+                    // return its response. Match the reply by req_id so parallel
+                    // market scans cannot mix histories.
+                    subscription = api.onMessage().subscribe(({ data }) => {
+                        if (Number(data?.echo_req?.req_id) !== reqId) return;
+
+                        cleanup();
+                        if (data?.error) {
+                            reject(Object.assign(
+                                new Error(data.error.message || 'Unable to inspect market ticks'),
+                                { code: data.error.code }
+                            ));
+                            return;
+                        }
+
+                        const history = data?.history;
+                        if (
+                            !Array.isArray(history?.times) ||
+                            !Array.isArray(history?.prices) ||
+                            history.times.length !== history.prices.length
+                        ) {
+                            resolve([]);
+                            return;
+                        }
+
+                        resolve(historyToTicks(history));
+                    });
+
+                    timeout = setTimeout(() => {
+                        cleanup();
+                        reject(new Error('Safety market tick history request timed out'));
+                    }, 8000);
+
+                    api.send({
+                        ticks_history: symbol,
+                        end: 'latest',
+                        count: 100,
+                        style: 'ticks',
+                        subscribe: 0,
+                        req_id: reqId,
+                    });
+                } catch (error) {
+                    cleanup();
+                    reject(error);
+                }
+            });
         }
 
         checkTicksPromiseExists() {

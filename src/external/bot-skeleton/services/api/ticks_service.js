@@ -160,13 +160,20 @@ export default class TicksService {
     }
 
     unsubscribeAllAndSubscribeListeners(symbol) {
+        const tickSubscription = this.subscriptions.getIn(['tick', symbol]);
         const ohlcSubscriptions = this.subscriptions.getIn(['ohlc', symbol]);
+        const subscriptionIds = [
+            ...(tickSubscription ? [tickSubscription] : []),
+            ...(ohlcSubscriptions ? Array.from(ohlcSubscriptions.values()) : []),
+        ];
 
-        const subscription = [...(ohlcSubscriptions ? Array.from(ohlcSubscriptions.values()) : [])];
+        // Forget only this symbol's streams. Clearing the entire map here loses
+        // unrelated active subscriptions and previously left tick streams alive.
+        Promise.all(
+            subscriptionIds.map(id => doUntilDone(() => api_base.api.forget(id)))
+        ).catch(error => globalObserver.emit('Error', error));
 
-        Promise.all(subscription.map(id => doUntilDone(() => api_base.api.forget(id))));
-
-        this.subscriptions = new Map();
+        this.subscriptions = this.subscriptions.deleteIn(['tick', symbol]).deleteIn(['ohlc', symbol]);
     }
 
     updateTicksAndCallListeners(symbol, ticks) {
@@ -271,11 +278,20 @@ export default class TicksService {
                 .then(r => {
                     if (style === 'ticks') {
                         const ticks = historyToTicks(r.history);
+                        if (r.subscription?.id) {
+                            this.subscriptions = this.subscriptions.setIn(['tick', symbol], r.subscription.id);
+                        }
 
                         this.updateTicksAndCallListeners(symbol, ticks);
                         resolve(ticks);
                     } else {
                         const candles = parseCandles(r.candles);
+                        if (r.subscription?.id) {
+                            this.subscriptions = this.subscriptions.setIn(
+                                ['ohlc', symbol, Number(granularity)],
+                                r.subscription.id
+                            );
+                        }
 
                         this.updateCandlesAndCallListeners([symbol, Number(granularity)], candles);
 
