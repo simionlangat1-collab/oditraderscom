@@ -46,7 +46,7 @@ window.Blockly.Blocks.trade_definition_contracttype = {
                 event.blockId === this.id &&
                 event.name === 'TYPE_LIST' &&
                 !is_load_event &&
-                (!event.group || event.group !== this.trade_type_change_event_group)
+                event.group !== this.trade_type_change_event_group
             ) {
                 const trade_options_block = this.workspace
                     .getAllBlocks(true)
