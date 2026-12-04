@@ -295,8 +295,29 @@ export const odiPrompt = (message, initialValue = '1') =>
         backdrop.appendChild(modal);
         document.body.appendChild(backdrop);
 
+        // Return focus cleanly to the page when the mobile editor closes.
+        // Android may otherwise keep the detached prompt input as the active
+        // element, causing the next Blockly field tap to dismiss the keyboard
+        // instead of opening its editor.
+        const previouslyFocused = document.activeElement;
+        let finished = false;
         const finish = value => {
+            if (finished) return;
+            finished = true;
+
+            input.blur();
             removePrompt(backdrop);
+
+            if (
+                previouslyFocused &&
+                previouslyFocused !== document.body &&
+                previouslyFocused !== document.documentElement &&
+                typeof previouslyFocused.focus === 'function' &&
+                document.contains(previouslyFocused)
+            ) {
+                previouslyFocused.focus({ preventScroll: true });
+            }
+
             resolve(value);
         };
 
@@ -319,8 +340,11 @@ export const odiPrompt = (message, initialValue = '1') =>
         });
 
         requestAnimationFrame(() => {
-            input.focus();
-            input.select();
+            // Do not focus a prompt that has already been dismissed.
+            if (!finished && backdrop.isConnected) {
+                input.focus();
+                input.select();
+            }
         });
     });
 
