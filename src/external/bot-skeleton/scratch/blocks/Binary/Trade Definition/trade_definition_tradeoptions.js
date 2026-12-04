@@ -511,32 +511,33 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
                 }
             });
     },
+    updateContractDigitDefaults(contract_type) {
+        const normalized_type = String(contract_type || '').toLowerCase();
+        const digit_defaults =
+            normalized_type === 'over'
+                ? { prediction: 2, recovery_digit: 3 }
+                : normalized_type === 'under'
+                  ? { prediction: 7, recovery_digit: 6 }
+                  : null;
+
+        // "Both" is the neutral initial state and must not set either digit pair.
+        if (!digit_defaults) return;
+
+        const prediction_block = this.getInput('PREDICTION')?.connection?.targetBlock();
+        const recovery_digit_block = this.getInput('RECOVERY_DIGIT')?.connection?.targetBlock();
+
+        runIrreversibleEvents(() => {
+            if (prediction_block?.isShadow()) {
+                prediction_block.setFieldValue(digit_defaults.prediction, 'NUM');
+            }
+            if (recovery_digit_block?.isShadow()) {
+                recovery_digit_block.setFieldValue(digit_defaults.recovery_digit, 'NUM');
+            }
+        });
+    },
     updatePredictionInput(should_use_default_value) {
         // Render the numeric inputs immediately; API data may arrive later or be unavailable.
         this.createPredictionInput([1]);
-
-        const trade_type = String(this.selected_trade_type || '').toUpperCase();
-        const digit_defaults = trade_type.includes('OVER')
-            ? { prediction: 2, recovery_digit: 3 }
-            : trade_type.includes('UNDER')
-              ? { prediction: 7, recovery_digit: 6 }
-              : null;
-
-        // These are starting values only. The numeric Blockly fields remain editable.
-        // Apply them synchronously when the contract type changes, not after the API responds.
-        if (should_use_default_value && digit_defaults) {
-            const prediction_block = this.getInput('PREDICTION')?.connection?.targetBlock();
-            const recovery_digit_block = this.getInput('RECOVERY_DIGIT')?.connection?.targetBlock();
-
-            runIrreversibleEvents(() => {
-                if (prediction_block?.isShadow()) {
-                    prediction_block.setFieldValue(digit_defaults.prediction, 'NUM');
-                }
-                if (recovery_digit_block?.isShadow()) {
-                    recovery_digit_block.setFieldValue(digit_defaults.recovery_digit, 'NUM');
-                }
-            });
-        }
 
         const { contracts_for } = ApiHelpers?.instance ?? {};
         if (!contracts_for) return;
@@ -548,7 +549,7 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
 
             // Keep the existing API-derived default for other contract types. For Digit Over/Under,
             // retain the synchronous contract-specific starting value above.
-            if (should_use_default_value && !digit_defaults) {
+            if (should_use_default_value) {
                 const prediction_input = this.getInput('PREDICTION');
                 const { connection } = prediction_input ?? {};
 
