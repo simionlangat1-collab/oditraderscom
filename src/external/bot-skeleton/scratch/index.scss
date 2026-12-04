@@ -648,19 +648,40 @@ drag a block and selected text moves instead.
         fill: transparent;
     }
 
+    /*
+     * ODI TRADERS classic gold treatment for Blockly's native field editor.
+     * Keep the editor's DOM, positioning, sizing and event handling untouched.
+     */
     .blocklyWidgetDiv.fieldTextInput {
         overflow: hidden;
-        border: 2px solid #d9a441 !important;
-        border-radius: 10px;
-        background: #101010;
-        box-shadow: 0 0 16px rgb(255 193 7 / 28%);
+        border: 3px double #D4AF37 !important;
+        border-radius: 13px;
+        background:
+            radial-gradient(circle at 50% 0%, rgb(245 215 110 / 12%), transparent 58%),
+            linear-gradient(145deg, #172641 0%, #101B30 58%, #0B1425 100%);
+        box-shadow:
+            0 0 0 1px rgb(212 175 55 / 22%),
+            0 0 18px rgb(212 175 55 / 34%),
+            0 8px 24px rgb(0 0 0 / 42%);
+        transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+
+    .blocklyWidgetDiv.fieldTextInput:focus-within {
+        border-color: #F5D76E !important;
+        box-shadow:
+            0 0 0 2px rgb(245 215 110 / 16%),
+            0 0 22px rgb(212 175 55 / 42%),
+            0 8px 24px rgb(0 0 0 / 48%);
     }
 
     .blocklyWidgetDiv.fieldTextInput .blocklyHtmlInput {
-        color: #fff;
+        color: #F5D76E;
         background: transparent;
-        caret-color: #ffd34d;
+        caret-color: #F5D76E;
         font-size: 16px;
+        font-weight: 700;
+        letter-spacing: 0.2px;
+        -webkit-text-fill-color: #F5D76E;
     }
 
     .blocklyHtmlInput {
