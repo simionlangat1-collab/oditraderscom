@@ -547,8 +547,7 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
                 Array.isArray(prediction_range) && prediction_range.length > 0 ? prediction_range : [1];
             this.createPredictionInput(available_range);
 
-            // Keep the existing API-derived default for other contract types. For Digit Over/Under,
-            // retain the synchronous contract-specific starting value above.
+            // Preserve the existing API-derived prediction default for this Trade Type refresh.
             if (should_use_default_value) {
                 const prediction_input = this.getInput('PREDICTION');
                 const { connection } = prediction_input ?? {};
