@@ -526,10 +526,12 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
     },
     updateContractDigitDefaults(contract_type) {
         const normalized_type = String(contract_type || '').toLowerCase();
+        // The Contract Type dropdown stores Deriv contract identifiers,
+        // not the visible labels "Over" and "Under".
         const digit_defaults =
-            normalized_type === 'over'
+            normalized_type === 'digitover' || normalized_type === 'over'
                 ? { prediction: 2, recovery_digit: 3 }
-                : normalized_type === 'under'
+                : normalized_type === 'digitunder' || normalized_type === 'under'
                   ? { prediction: 7, recovery_digit: 6 }
                   : null;
 
