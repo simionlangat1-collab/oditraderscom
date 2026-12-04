@@ -358,14 +358,60 @@ export const odiPrompt = (message, initialValue = '1') =>
         });
     });
 
-// Blockly 10 exposes its prompt hook through Blockly.dialog.setPrompt.
-// FieldTextInput uses this hook for its mobile modal editor.
-if (window.Blockly?.dialog?.setPrompt) {
-    window.Blockly.dialog.setPrompt((message, defaultValue, callback) => {
-        odiPrompt(message, defaultValue).then(value => {
-            if (typeof callback === 'function') {
-                callback(value);
-            }
-        });
+// Open the ODI editor directly from Blockly's field tap handler.
+// odiPrompt builds and inserts its modal synchronously (the Promise executor
+// runs immediately), so the first mobile tap is not waiting for Blockly's
+// asynchronous prompt service.
+const installODINumberFieldEditor = () => {
+    const Blockly = window.Blockly;
+    const FieldNumber = Blockly?.FieldNumber;
+    const prototype = FieldNumber?.prototype;
+
+    if (!prototype || typeof prototype.showEditor_ !== 'function') return false;
+    if (prototype.__odiDirectGoldenEditorInstalled) return true;
+
+    const originalShowEditor = prototype.showEditor_;
+
+    prototype.showEditor_ = function (...args) {
+        if (typeof window.odiPrompt !== 'function') {
+            return originalShowEditor.apply(this, args);
+        }
+
+        const field = this;
+        if (field.__odiGoldenPromptOpen) return;
+
+        field.__odiGoldenPromptOpen = true;
+        const currentValue = field.getValue();
+
+        // The modal is mounted before this call returns, inside the original
+        // Blockly tap event. Keep Blockly's own value validation and event
+        // dispatch by committing through the field's public setValue method.
+        window.odiPrompt('Change value:', currentValue)
+            .then(nextValue => {
+                if (nextValue !== null && nextValue !== undefined && nextValue !== '') {
+                    field.setValue(nextValue);
+                }
+            })
+            .finally(() => {
+                field.__odiGoldenPromptOpen = false;
+            });
+    };
+
+    prototype.__odiDirectGoldenEditorInstalled = true;
+    return true;
+};
+
+const ensureODINumberFieldEditor = () => {
+    if (installODINumberFieldEditor()) return;
+
+    // Blockly may be initialized after this module. Retry installation only;
+    // never delay an actual user tap once the field class is available.
+    [0, 50, 150, 300, 600, 1000].forEach(delay => {
+        window.setTimeout(installODINumberFieldEditor, delay);
     });
+};
+
+if (typeof window !== 'undefined') {
+    window.odiPrompt = odiPrompt;
+    ensureODINumberFieldEditor();
 }
