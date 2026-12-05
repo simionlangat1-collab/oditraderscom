@@ -360,44 +360,77 @@ export const odiPrompt = (message, initialValue = '1') =>
         input.select();
     });
 
-// Use Blockly's supported prompt extension point instead of replacing
-// FieldInput/FieldNumber.showEditor_. On mobile, Blockly's native field
-// editor calls Blockly.dialog.prompt; this hook supplies the ODI Golden UI
-// while Blockly retains its own field lifecycle, validation and change events.
-const installODIGoldenPrompt = () => {
-    const dialog = window.Blockly?.dialog;
-    if (typeof dialog?.setPrompt !== 'function') return false;
-    if (dialog.__odiGoldenPromptInstalled) return true;
+// Open the ODI Golden Editor directly from Blockly's numeric-field tap handler.
+// Blockly may choose its inline editor instead of the mobile prompt service;
+// wrapping the real showEditor_ entry point covers both paths without timers.
+const installODIGoldenNumberEditor = () => {
+    const Blockly = window.Blockly;
+    const FieldNumber = Blockly?.FieldNumber;
+    if (!FieldNumber?.prototype) return false;
 
-    dialog.setPrompt((message, defaultValue, callback) => {
-        let completed = false;
-        const complete = value => {
-            if (completed) return;
-            completed = true;
-            if (typeof callback === 'function') callback(value);
-        };
+    const numberPrototype = FieldNumber.prototype;
+    let targetPrototype = numberPrototype;
+
+    // FieldNumber inherits showEditor_ from FieldInput in Blockly 10.
+    // Resolve the owner instead of assuming the method lives on FieldNumber.
+    while (
+        targetPrototype &&
+        !Object.prototype.hasOwnProperty.call(targetPrototype, 'showEditor_')
+    ) {
+        targetPrototype = Object.getPrototypeOf(targetPrototype);
+    }
+
+    if (!targetPrototype || typeof targetPrototype.showEditor_ !== 'function') return false;
+    if (targetPrototype.__odiGoldenNumberEditorInstalled) return true;
+
+    const originalShowEditor = targetPrototype.showEditor_;
+
+    targetPrototype.showEditor_ = function (...args) {
+        if (!numberPrototype.isPrototypeOf(this) || typeof window.odiPrompt !== 'function') {
+            return originalShowEditor.apply(this, args);
+        }
+
+        const field = this;
+        if (field.__odiGoldenPromptOpen) return undefined;
+
+        field.__odiGoldenPromptOpen = true;
 
         try {
-            // odiPrompt creates and focuses its input synchronously in this
-            // native Blockly prompt call, preserving Android's tap activation.
-            odiPrompt(message, defaultValue).then(
-                complete,
-                error => {
+            // odiPrompt inserts and focuses the ODI modal synchronously during
+            // the original field tap, preserving the direct native response.
+            window.odiPrompt('Change value:', field.getValue())
+                .then(nextValue => {
+                    if (
+                        nextValue !== null &&
+                        nextValue !== undefined &&
+                        nextValue !== '' &&
+                        field.sourceBlock_ &&
+                        field.sourceBlock_.workspace
+                    ) {
+                        // Let Blockly run its own field validation and events.
+                        field.setValue(nextValue);
+                    }
+                })
+                .catch(error => {
                     console.error('ODI Golden Editor failed:', error);
-                    complete(null);
-                }
-            );
+                })
+                .finally(() => {
+                    field.__odiGoldenPromptOpen = false;
+                });
         } catch (error) {
+            field.__odiGoldenPromptOpen = false;
             console.error('ODI Golden Editor could not open:', error);
-            complete(null);
+            return originalShowEditor.apply(this, args);
         }
-    });
 
-    dialog.__odiGoldenPromptInstalled = true;
+        return undefined;
+    };
+
+    targetPrototype.__odiGoldenNumberEditorInstalled = true;
     return true;
 };
 
 if (typeof window !== 'undefined') {
     window.odiPrompt = odiPrompt;
-    installODIGoldenPrompt();
+    installODIGoldenNumberEditor();
 }
