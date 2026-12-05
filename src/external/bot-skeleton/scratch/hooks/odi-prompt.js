@@ -430,7 +430,18 @@ const installODIGoldenNumberEditor = () => {
     return true;
 };
 
+// Blockly's hook bundle can be evaluated before its numeric field class is
+// fully available in some entry/loading paths. Retry installation only; never
+// defer an actual user tap once the editor hook has been attached.
+const ensureODIGoldenNumberEditor = () => {
+    if (installODIGoldenNumberEditor()) return;
+
+    [0, 50, 150, 300, 600, 1000, 2000, 4000].forEach(delay => {
+        window.setTimeout(installODIGoldenNumberEditor, delay);
+    });
+};
+
 if (typeof window !== 'undefined') {
     window.odiPrompt = odiPrompt;
-    installODIGoldenNumberEditor();
+    ensureODIGoldenNumberEditor();
 }
