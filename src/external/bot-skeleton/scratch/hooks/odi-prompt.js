@@ -360,70 +360,44 @@ export const odiPrompt = (message, initialValue = '1') =>
         input.select();
     });
 
-// Open the ODI editor from Blockly's own field tap handler.
-// Find the actual prototype in the FieldNumber inheritance chain that owns
-// showEditor_. Blockly versions/builds differ in where this method is defined.
-const installODINumberFieldEditor = () => {
-    const Blockly = window.Blockly;
-    const FieldNumber = Blockly?.FieldNumber;
-    if (!FieldNumber?.prototype) return false;
+// Use Blockly's supported prompt extension point instead of replacing
+// FieldInput/FieldNumber.showEditor_. On mobile, Blockly's native field
+// editor calls Blockly.dialog.prompt; this hook supplies the ODI Golden UI
+// while Blockly retains its own field lifecycle, validation and change events.
+const installODIGoldenPrompt = () => {
+    const dialog = window.Blockly?.dialog;
+    if (typeof dialog?.setPrompt !== 'function') return false;
+    if (dialog.__odiGoldenPromptInstalled) return true;
 
-    const numberPrototype = FieldNumber.prototype;
-    let targetPrototype = numberPrototype;
-    while (targetPrototype && !Object.prototype.hasOwnProperty.call(targetPrototype, 'showEditor_')) {
-        targetPrototype = Object.getPrototypeOf(targetPrototype);
-    }
-
-    if (!targetPrototype || typeof targetPrototype.showEditor_ !== 'function') return false;
-    if (targetPrototype.__odiDirectGoldenEditorInstalled) return true;
-
-    const originalShowEditor = targetPrototype.showEditor_;
-    targetPrototype.showEditor_ = function (...args) {
-        const isNumberField = numberPrototype.isPrototypeOf(this);
-        if (!isNumberField || typeof window.odiPrompt !== 'function') {
-            return originalShowEditor.apply(this, args);
-        }
-
-        const field = this;
-        if (field.__odiGoldenPromptOpen) return;
-        field.__odiGoldenPromptOpen = true;
+    dialog.setPrompt((message, defaultValue, callback) => {
+        let completed = false;
+        const complete = value => {
+            if (completed) return;
+            completed = true;
+            if (typeof callback === 'function') callback(value);
+        };
 
         try {
-            // The golden modal is inserted synchronously within Blockly's tap.
-            window.odiPrompt('Change value:', field.getValue()).then(
-                nextValue => {
-                    if (nextValue !== null && nextValue !== undefined && nextValue !== '') {
-                        field.setValue(nextValue);
-                    }
-                },
+            // odiPrompt creates and focuses its input synchronously in this
+            // native Blockly prompt call, preserving Android's tap activation.
+            odiPrompt(message, defaultValue).then(
+                complete,
                 error => {
-                    console.error('ODI numeric editor failed:', error);
+                    console.error('ODI Golden Editor failed:', error);
+                    complete(null);
                 }
-            ).finally(() => {
-                field.__odiGoldenPromptOpen = false;
-            });
+            );
         } catch (error) {
-            field.__odiGoldenPromptOpen = false;
-            console.error('ODI numeric editor could not open:', error);
-            return originalShowEditor.apply(this, args);
+            console.error('ODI Golden Editor could not open:', error);
+            complete(null);
         }
-        return undefined;
-    };
-
-    targetPrototype.__odiDirectGoldenEditorInstalled = true;
-    return true;
-};
-
-// Blockly can finish loading after the hook module is evaluated. Retry only
-// the one-time installation until its numeric field class is available.
-const ensureODINumberFieldEditor = () => {
-    if (installODINumberFieldEditor()) return;
-    [0, 50, 150, 300, 600, 1000, 2000, 4000].forEach(delay => {
-        window.setTimeout(installODINumberFieldEditor, delay);
     });
+
+    dialog.__odiGoldenPromptInstalled = true;
+    return true;
 };
 
 if (typeof window !== 'undefined') {
     window.odiPrompt = odiPrompt;
-    ensureODINumberFieldEditor();
+    installODIGoldenPrompt();
 }
