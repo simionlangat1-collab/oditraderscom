@@ -28,6 +28,11 @@ $colour_toolboxSelected: $black;
         fill: $black !important;
     }
 
+    /* Keep the main Bot Builder sheet charcoal while leaving block surfaces unchanged. */
+    .zelos-renderer.zelos_renderer-theme .blocklyMainBackground {
+        fill: #111318 !important;
+    }
+
     .flyout rect.blocklyFieldRect.blocklyDropdownRect,
     .flyout .zelos-renderer.classic-theme .blocklyMainBackground {
         fill: #151816 !important;
