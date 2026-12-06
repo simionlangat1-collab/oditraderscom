@@ -1282,6 +1282,11 @@ drag a block and selected text moves instead.
     }
 }
 
+/* ODI TRADERS: darken the main Blockly workspace sheet only. */
+.blocklySvg .blocklyMainBackground {
+    fill: #111318 !important;
+}
+
 .blocklyNonEditableText:has(> .blocklyCheckbox) .blocklyFieldRect,
 .blocklyEditableText:has(> .blocklyCheckbox) .blocklyFieldRect {
     width: 16px;
