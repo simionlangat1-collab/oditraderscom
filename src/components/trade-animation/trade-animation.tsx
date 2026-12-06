@@ -114,10 +114,7 @@ const TradeAnimation = observer(({ className, should_show_overlay }: TTradeAnima
     const should_show_tooltip = !is_stop_button_visible && !is_bot_builder_tab && has_no_bots;
 
     const button_props = React.useMemo(() => {
-        // Keep the Stop identity while a purchase is pending. The Run Panel
-        // intentionally disables interaction during PURCHASE_SENT; showing a
-        // disabled Run button here incorrectly suggests the bot is ready to start.
-        if (is_stop_button_visible) {
+        if (is_stop_button_visible && !is_stop_button_disabled) {
             return {
                 id: 'db-animation__stop-button',
                 class: 'animation__stop-button',
@@ -131,7 +128,7 @@ const TradeAnimation = observer(({ className, should_show_overlay }: TTradeAnima
             text: <Localize i18n_default_text='Run' />,
             icon: <LabelPairedPlayLgFillIcon fill='#fff' />,
         };
-    }, [is_stop_button_visible]);
+    }, [is_stop_button_visible, is_stop_button_disabled]);
     const show_overlay = should_show_overlay && is_contract_completed;
 
     // Fix TypeScript error by ensuring active_tab is a number
