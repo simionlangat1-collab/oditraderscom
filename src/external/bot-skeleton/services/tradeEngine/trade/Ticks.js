@@ -28,11 +28,21 @@ export default Engine =>
                     const lastTick = ticks.slice(-1)[0];
                     if (!lastTick) return;
                     const epoch = Number(lastTick.epoch);
-                    if (!Number.isFinite(epoch) || epoch <= (this.lastObservedTickEpoch ?? -Infinity)) return;
+                    const quote = Number(lastTick.quote);
+                    const previousEpoch = this.lastObservedTickEpoch;
+                    const previousQuote = this.lastObservedTickQuote;
+                    if (
+                        !Number.isFinite(epoch) ||
+                        !Number.isFinite(quote) ||
+                        (previousEpoch !== undefined &&
+                            (epoch < previousEpoch || (epoch === previousEpoch && quote === previousQuote)))
+                    ) return;
                     this.lastObservedTickEpoch = epoch;
+                    this.lastObservedTickQuote = quote;
+                    this.entryPointTickSequence = (this.entryPointTickSequence ?? 0) + 1;
                     this.store.dispatch({ type: constants.NEW_TICK, payload: epoch });
                     const waiter = this.entryPointWaiter;
-                    if (waiter?.armed && epoch > waiter.afterEpoch) {
+                    if (waiter?.armed && this.entryPointTickSequence > waiter.afterSequence) {
                         const digit = Number(getLastDigit(lastTick.quote.toFixed(this.getPipSize())));
                         if (digit === waiter.digit) waiter.resolve({ epoch, digit });
                     }
@@ -78,14 +88,14 @@ export default Engine =>
                 // Capture the current stream boundary synchronously, then arm immediately.
                 // Waiting for watchTicksPromise here can miss a qualifying live tick that
                 // arrives between Run and stream initialization completing.
-                const currentTicks = this.$scope.ticksService.ticks.get(this.symbol) || [];
-                const latestTick = currentTicks[currentTicks.length - 1];
-                const latestEpoch = Number(latestTick?.epoch);
-                const afterEpoch = Math.max(
-                    this.lastObservedTickEpoch ?? 0,
-                    Number.isFinite(latestEpoch) ? latestEpoch : 0
-                );
-                const waiter = { digit, afterEpoch, armed: true, resolve: finish };
+                // Epoch seconds can be shared by multiple live ticks. Use the
+                // listener's monotonic sequence to define the fresh-tick boundary.
+                const waiter = {
+                    digit,
+                    afterSequence: this.entryPointTickSequence ?? 0,
+                    armed: true,
+                    resolve: finish,
+                };
                 this.entryPointWaiter = waiter;
                 globalObserver.register('bot.stop', onStop, true);
                 if (this.$scope.stopped) finish(false);

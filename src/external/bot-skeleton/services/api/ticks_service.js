@@ -20,7 +20,15 @@ const parseOhlc = ohlc => ({
 
 const parseCandles = candles => candles.map(t => parseOhlc(t));
 
-const updateTicks = (ticks, newTick) => (getLast(ticks).epoch >= newTick.epoch ? ticks : [...ticks.slice(1), newTick]);
+const updateTicks = (ticks, newTick) => {
+    const lastTick = getLast(ticks);
+    // Several distinct price updates can arrive within the same Unix second.
+    // Epoch alone is not a unique tick identifier.
+    if (lastTick.epoch > newTick.epoch || (lastTick.epoch === newTick.epoch && lastTick.quote === newTick.quote)) {
+        return ticks;
+    }
+    return [...ticks.slice(1), newTick];
+};
 
 const updateCandles = (candles, ohlc) => {
     const lastCandle = getLast(candles);
