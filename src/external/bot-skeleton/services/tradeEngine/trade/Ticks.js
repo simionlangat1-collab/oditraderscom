@@ -48,10 +48,8 @@ export default Engine =>
                         digit,
                         sequence: this.entryPointTickSequence,
                     });
-                    const waiter = this.entryPointWaiter;
-                    if (waiter?.armed && this.entryPointTickSequence > waiter.afterSequence && digit === waiter.digit) {
-                        waiter.resolve({ epoch, digit, sequence: this.entryPointTickSequence });
-                    }
+                    // Entry Point consumes the same published live-tick event as the
+                    // moving cursor. Keep one authoritative digit/sequence payload.
                 };
 
                 const key = await ticksService.monitor({ symbol, callback });
@@ -86,11 +84,19 @@ export default Engine =>
                 let settled = false;
                 const cleanup = () => {
                     if (this.entryPointWaiter === waiter) this.entryPointWaiter = null;
+                    globalObserver.unregister('bot.live_tick', onLiveTick);
                     globalObserver.unregister('bot.stop', onStop);
                 };
                 const finish = result => { if (settled) return; settled = true; cleanup(); resolve(result); };
                 const fail = error => { if (settled) return; settled = true; cleanup(); reject(error); };
                 const onStop = () => finish(false);
+                const onLiveTick = tick => {
+                    const activeSymbol = this.symbol || this.options?.symbol;
+                    if (!waiter.armed || !tick || (activeSymbol && tick.symbol !== activeSymbol)) return;
+                    if (tick.sequence > waiter.afterSequence && tick.digit === waiter.digit) {
+                        finish({ epoch: tick.epoch, digit: tick.digit, sequence: tick.sequence });
+                    }
+                };
                 // Capture the current stream boundary synchronously, then arm immediately.
                 // Waiting for watchTicksPromise here can miss a qualifying live tick that
                 // arrives between Run and stream initialization completing.
@@ -103,6 +109,7 @@ export default Engine =>
                     resolve: finish,
                 };
                 this.entryPointWaiter = waiter;
+                globalObserver.register('bot.live_tick', onLiveTick);
                 globalObserver.register('bot.stop', onStop, true);
                 if (this.$scope.stopped) finish(false);
             });
