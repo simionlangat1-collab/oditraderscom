@@ -390,11 +390,11 @@ export default class TicksService {
         this.isUnsubscribed = true;
         this.messageSubscription?.unsubscribe();
         this.messageSubscription = null;
-        this.tickListeners = new Map();
-        this.ohlcListeners = new Map();
-        this.ticks = new Map();
-        this.candles = new Map();
-        this.subscriptions = new Map();
+        this.tickListeners = Map();
+        this.ohlcListeners = Map();
+        this.ticks = Map();
+        this.candles = Map();
+        this.subscriptions = Map();
 
         return new Promise((resolve, reject) => {
             this.forget()
