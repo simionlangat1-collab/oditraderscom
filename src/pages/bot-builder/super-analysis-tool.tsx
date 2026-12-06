@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 import { WS_SERVERS, isProduction } from '@/components/shared/utils/config';
 import './super-analysis-tool.scss';
-import SafetyModeToggle from './safety-mode-toggle';
 
 const VOLATILITY_MARKETS = [
     'Volatility 10 Index',
@@ -339,7 +338,6 @@ const SuperAnalysisTool = () => {
             >
                 <span aria-hidden='true'>▥</span>
             </button>
-            <SafetyModeToggle />
 
             {is_open &&
                 createPortal(
