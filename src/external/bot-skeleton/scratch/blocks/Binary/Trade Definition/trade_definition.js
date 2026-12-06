@@ -82,7 +82,7 @@ window.Blockly.Blocks.trade_definition = {
             args5: [
                 {
                     type: 'field_image',
-                    src: ' ', // this is here to add extra padding
+                    src: ' ',
                     width: 4,
                     height: 25,
                 },
@@ -104,7 +104,7 @@ window.Blockly.Blocks.trade_definition = {
             args7: [
                 {
                     type: 'field_image',
-                    src: ' ', // this is here to add extra padding
+                    src: ' ',
                     width: 380,
                     height: 10,
                 },
@@ -230,12 +230,6 @@ window.Blockly.JavaScript.javascriptGenerator.forBlock.trade_definition = block 
     const target_profit = getRiskValue('trade_definition_targetprofit');
     const stop_loss = getRiskValue('trade_definition_stoploss');
     const martingale = getRiskValue('trade_definition_martingale');
-    const entry_point_block = risk_parameters.find(item => item.type === 'trade_definition_entrypoint');
-    const entry_point_digit = Math.min(9, Math.max(0, Math.trunc(Number(entry_point_block?.getFieldValue('ENTRY_POINT_DIGIT')) || 0)));
-    const entry_point_enabled = entry_point_block?.getFieldValue('ENTRY_POINT_MODE') !== 'DISABLE';
-    const entry_point_code = entry_point_block && entry_point_enabled
-        ? `Bot.waitForEntryPoint(${entry_point_digit});`
-        : '';
 
     const code = `  
     BinaryBotPrivateInit = function BinaryBotPrivateInit() {
@@ -256,7 +250,6 @@ window.Blockly.JavaScript.javascriptGenerator.forBlock.trade_definition = block 
       BinaryBotPrivateStart = function BinaryBotPrivateStart() {
         BinaryBotPrivateHasCalledTradeOptions = false;
         Bot.highlightBlock('${block.id}');
-        ${entry_point_code}
         ${trade_options_statement.trim()}
       };\n`;
     return code;
