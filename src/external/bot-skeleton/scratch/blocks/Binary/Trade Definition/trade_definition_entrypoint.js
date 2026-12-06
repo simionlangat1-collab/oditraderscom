@@ -34,7 +34,7 @@ window.Blockly.Blocks.trade_definition_entrypoint = {
     },
     onchange(event) {
         if (!this.workspace || window.Blockly.derivWorkspace.isFlyoutVisible || this.workspace.isDragging()) return;
-        if (event.type !== window.Blockly.Events.BLOCK_CREATE && event.type !== window.Blockly.Events.BLOCK_CHANGE && event.type !== window.Blockly.Events.BLOCK_DRAG) return;
+        if (event.type !== window.Blockly.Events.BLOCK_CREATE && event.type !== window.Blockly.Events.BLOCK_DRAG) return;
         this.enforceLimitations();
     },
     enforceLimitations() {
