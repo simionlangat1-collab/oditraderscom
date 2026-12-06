@@ -1,9 +1,8 @@
 .safety-mode-toggle {
-    position: absolute;
-    z-index: 20;
-    top: 12.1rem;
-    left: 0.75rem;
+    position: relative;
+    z-index: 3;
     width: 9.2rem;
+    margin: 0 auto;
 }
 
 .safety-mode-toggle__button {
