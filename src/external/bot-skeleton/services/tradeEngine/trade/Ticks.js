@@ -80,7 +80,7 @@ export default Engine =>
             if (!Number.isInteger(digit) || digit < 0 || digit > 9) return Promise.reject(new Error('Entry Point must be a digit from 0 to 9'));
             if (this.$scope.stopped) return Promise.resolve(false);
             if (this.entryPointWaiter) return Promise.reject(new Error('An Entry Point wait is already active'));
-            return new Promise((resolve, reject) => {
+            return new Promise(resolve => {
                 let settled = false;
                 const cleanup = () => {
                     if (this.entryPointWaiter === waiter) this.entryPointWaiter = null;
@@ -88,7 +88,6 @@ export default Engine =>
                     globalObserver.unregister('bot.stop', onStop);
                 };
                 const finish = result => { if (settled) return; settled = true; cleanup(); resolve(result); };
-                const fail = error => { if (settled) return; settled = true; cleanup(); reject(error); };
                 const onStop = () => finish(false);
                 const onLiveTick = tick => {
                     const activeSymbol = this.symbol || this.options?.symbol;
