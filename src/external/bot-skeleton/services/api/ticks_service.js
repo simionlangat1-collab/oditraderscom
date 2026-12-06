@@ -121,7 +121,9 @@ export default class TicksService {
                                 ? this.subscriptions.getIn(['tick', symbol])
                                 : this.subscriptions.getIn(['ohlc', symbol, Number(granularity)]);
                         if (subscriptionId && api_base.api) {
-                            api_base.api.forget(subscriptionId).catch(error => globalObserver.emit('Error', error));
+                            api_base.api
+                                .forget(subscriptionId)
+                                .catch(error => globalObserver.emit('Error', error));
                         }
                         resolve(null);
                         return;
