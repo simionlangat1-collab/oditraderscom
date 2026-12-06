@@ -170,29 +170,70 @@ class DBot {
                 this.addBeforeRunFunction(this.checkForErroredBlocks.bind(this));
                 this.addBeforeRunFunction(this.checkForRequiredBlocks.bind(this));
 
-                // Push main.xml to workspace and reset the undo stack.
-                this.workspace.current_strategy_id = window.Blockly.utils.idGenerator.genUid();
+                // Load a saved strategy only when every referenced block is registered.
+                // A stale or partially incompatible local strategy must never leave the
+                // normal Bot Builder workspace empty.
+                let strategy_to_load = main_xml;
+                let file_name = config().default_file_name;
+                let strategy_id = window.Blockly.utils.idGenerator.genUid();
 
-                window.Blockly.derivWorkspace.strategy_to_load = main_xml;
-                window.Blockly.getMainWorkspace().strategy_to_load = main_xml;
                 window.Blockly.getMainWorkspace().RTL = isDbotRTL();
 
-                let file_name = config().default_file_name;
                 if (recent_files && recent_files.length) {
                     const latest_file = recent_files[0];
-                    window.Blockly.derivWorkspace.strategy_to_load = latest_file.xml;
-                    window.Blockly.getMainWorkspace().strategy_to_load = latest_file.xml;
-                    file_name = latest_file.name;
-                    window.Blockly.derivWorkspace.current_strategy_id = latest_file.id;
-                    window.Blockly.getMainWorkspace().current_strategy_id = latest_file.id;
+                    try {
+                        const candidate_xml = window.Blockly.utils.xml.textToDom(latest_file.xml);
+                        const unsupported_block = [
+                            ...Array.from(candidate_xml.getElementsByTagName('block')),
+                            ...Array.from(candidate_xml.getElementsByTagName('shadow')),
+                        ].find(element => !window.Blockly.Blocks[element.getAttribute('type') || '']);
+
+                        if (!unsupported_block) {
+                            strategy_to_load = latest_file.xml;
+                            file_name = latest_file.name;
+                            strategy_id = latest_file.id;
+                        } else {
+                            console.warn(
+                                'Saved strategy contains an unregistered block; loading the default strategy instead:',
+                                unsupported_block.getAttribute('type')
+                            );
+                        }
+                    } catch (error) {
+                        console.warn('Saved strategy could not be parsed; loading the default strategy instead:', error);
+                    }
                 }
+
+                this.workspace.current_strategy_id = strategy_id;
+                window.Blockly.derivWorkspace.current_strategy_id = strategy_id;
+                window.Blockly.getMainWorkspace().current_strategy_id = strategy_id;
+                window.Blockly.derivWorkspace.strategy_to_load = strategy_to_load;
+                window.Blockly.getMainWorkspace().strategy_to_load = strategy_to_load;
 
                 const event_group = `dbot-load${Date.now()}`;
                 window.Blockly.Events.setGroup(event_group);
-                window.Blockly.Xml.domToWorkspace(
-                    window.Blockly.utils.xml.textToDom(window.Blockly.derivWorkspace.strategy_to_load),
-                    this.workspace
-                );
+                try {
+                    window.Blockly.Xml.domToWorkspace(
+                        window.Blockly.utils.xml.textToDom(strategy_to_load),
+                        this.workspace
+                    );
+                } catch (error) {
+                    if (strategy_to_load === main_xml) throw error;
+
+                    console.error('Saved strategy failed during Blockly loading; restoring the default strategy:', error);
+                    this.workspace.clear();
+                    strategy_to_load = main_xml;
+                    file_name = config().default_file_name;
+                    strategy_id = window.Blockly.utils.idGenerator.genUid();
+                    this.workspace.current_strategy_id = strategy_id;
+                    window.Blockly.derivWorkspace.current_strategy_id = strategy_id;
+                    window.Blockly.getMainWorkspace().current_strategy_id = strategy_id;
+                    window.Blockly.derivWorkspace.strategy_to_load = main_xml;
+                    window.Blockly.getMainWorkspace().strategy_to_load = main_xml;
+                    window.Blockly.Xml.domToWorkspace(
+                        window.Blockly.utils.xml.textToDom(main_xml),
+                        this.workspace
+                    );
+                }
                 const { save_modal } = DBotStore.instance;
 
                 save_modal.updateBotName(file_name);
