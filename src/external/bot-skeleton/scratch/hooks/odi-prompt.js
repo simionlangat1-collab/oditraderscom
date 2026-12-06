@@ -386,7 +386,12 @@ const installODIGoldenNumberEditor = () => {
     const originalShowEditor = targetPrototype.showEditor_;
 
     targetPrototype.showEditor_ = function (...args) {
-        if (!numberPrototype.isPrototypeOf(this) || typeof window.odiPrompt !== 'function') {
+        // Entry Point uses Blockly's native numeric editor; keep the ODI prompt for other number fields.
+        if (
+            !numberPrototype.isPrototypeOf(this) ||
+            this.getSourceBlock?.()?.type === 'trade_definition_entrypoint' ||
+            typeof window.odiPrompt !== 'function'
+        ) {
             return originalShowEditor.apply(this, args);
         }
 
