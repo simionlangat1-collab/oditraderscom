@@ -4,8 +4,18 @@ import { excludeOptionFromContextMenu, modifyContextMenu, runIrreversibleEvents 
 window.Blockly.Blocks.trade_definition_entrypoint = {
     init() {
         this.jsonInit({
-            message0: localize('Entry Point: %1'),
-            args0: [{ type: 'field_number', name: 'ENTRY_POINT_DIGIT', value: 0, min: 0, max: 9, precision: 1 }],
+            message0: localize('Entry Point: %1 %2'),
+            args0: [
+                { type: 'field_number', name: 'ENTRY_POINT_DIGIT', value: 0, min: 0, max: 9, precision: 1 },
+                {
+                    type: 'field_dropdown',
+                    name: 'ENTRY_POINT_MODE',
+                    options: [
+                        [localize('Enable'), 'ENABLE'],
+                        [localize('Disable'), 'DISABLE'],
+                    ],
+                },
+            ],
             colour: window.Blockly.Colours.Base.colour,
             colourSecondary: window.Blockly.Colours.Base.colourSecondary,
             colourTertiary: window.Blockly.Colours.Base.colourTertiary,
