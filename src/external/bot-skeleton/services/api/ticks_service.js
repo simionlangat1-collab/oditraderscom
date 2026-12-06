@@ -113,6 +113,16 @@ export default class TicksService {
             this.request(options)
                 .then(() => {
                     if (this.isUnsubscribed) {
+                        // The history request may finish after Stop. Forget its
+                        // late subscription explicitly so it cannot leak into
+                        // the next interpreter session.
+                        const subscriptionId =
+                            type === 'ticks'
+                                ? this.subscriptions.getIn(['tick', symbol])
+                                : this.subscriptions.getIn(['ohlc', symbol, Number(granularity)]);
+                        if (subscriptionId && api_base.api) {
+                            api_base.api.forget(subscriptionId).catch(error => globalObserver.emit('Error', error));
+                        }
                         resolve(null);
                         return;
                     }
