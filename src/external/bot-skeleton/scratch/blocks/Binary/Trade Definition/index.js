@@ -14,4 +14,3 @@ import './trade_definition_accumulator';
 import './trade_definition_targetprofit';
 import './trade_definition_stoploss';
 import './trade_definition_martingale';
-import './trade_definition_entrypoint';

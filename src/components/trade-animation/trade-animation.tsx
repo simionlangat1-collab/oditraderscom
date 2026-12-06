@@ -194,7 +194,7 @@ const TradeAnimation = observer(({ className, should_show_overlay }: TTradeAnima
                 </div>
             ) : (
                 <Button
-                    is_disabled={(is_disabled && !is_unavailable_for_payment_agent) || (contract_stage === 3 && is_stop_button_visible)}
+                    is_disabled={(is_disabled && !is_unavailable_for_payment_agent) || contract_stage === 3}
                     className={button_props.class}
                     id={button_props.id}
                     icon={button_props.icon}
