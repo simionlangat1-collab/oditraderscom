@@ -60,6 +60,8 @@ export default class TicksService {
         this.ticks_history_promise = null;
         this.active_symbols_promise = null;
         this.candles_promise = null;
+        this.messageSubscription = null;
+        this.isUnsubscribed = false;
 
         this.observe();
     }
@@ -110,6 +112,10 @@ export default class TicksService {
             const key = getUUID();
             this.request(options)
                 .then(() => {
+                    if (this.isUnsubscribed) {
+                        resolve(null);
+                        return;
+                    }
                     if (type === 'ticks') {
                         this.tickListeners = this.tickListeners.setIn([symbol, key], callback);
                         globalObserver.emit('bot.bot_ready');
@@ -213,8 +219,8 @@ export default class TicksService {
     }
 
     observe() {
-        if (api_base.api) {
-            const subscription = api_base.api.onMessage().subscribe(({ data }) => {
+        if (api_base.api && !this.messageSubscription) {
+            this.messageSubscription = api_base.api.onMessage().subscribe(({ data }) => {
                 if (data.msg_type === 'tick') {
                     const { tick } = data;
                     const { symbol, id } = tick;
@@ -237,7 +243,6 @@ export default class TicksService {
                     }
                 }
             });
-            api_base.pushSubscription(subscription);
         }
     }
 
@@ -367,6 +372,18 @@ export default class TicksService {
     };
 
     unsubscribeFromTicksService() {
+        // A stopped interpreter must no longer observe shared API messages.
+        // Otherwise its stale tick listener can publish bot.live_tick events
+        // into the next run's Entry Point waiter.
+        this.isUnsubscribed = true;
+        this.messageSubscription?.unsubscribe();
+        this.messageSubscription = null;
+        this.tickListeners = new Map();
+        this.ohlcListeners = new Map();
+        this.ticks = new Map();
+        this.candles = new Map();
+        this.subscriptions = new Map();
+
         return new Promise((resolve, reject) => {
             this.forget()
                 .then(() => {
