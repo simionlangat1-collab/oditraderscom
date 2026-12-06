@@ -5,6 +5,7 @@ import { useStore } from '@/hooks/useStore';
 import { useDevice } from '@deriv-com/ui';
 import { localize } from '@deriv-com/translations';
 import Cards from './cards';
+import SafetyModeToggle from '../bot-builder/safety-mode-toggle';
 import './dashboard.scss';
 
 type TMobileIconGuide = {
@@ -40,6 +41,10 @@ const DashboardComponent = observer(({ handleTabChange: _handleTabChange }: TMob
                     <img className='gtr-dashboard__logo' src='/assets/odi-traders-logo.svg' alt='ODI Traders' />
                     <p>“Cut losses short, let winners run.”</p>
                 </div>
+            </div>
+
+            <div className='gtr-dashboard__safety-mode'>
+                <SafetyModeToggle />
             </div>
 
             <section className='gtr-dashboard__actions'>
