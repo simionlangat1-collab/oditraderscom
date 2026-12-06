@@ -232,7 +232,10 @@ window.Blockly.JavaScript.javascriptGenerator.forBlock.trade_definition = block 
     const martingale = getRiskValue('trade_definition_martingale');
     const entry_point_block = risk_parameters.find(item => item.type === 'trade_definition_entrypoint');
     const entry_point_digit = Math.min(9, Math.max(0, Math.trunc(Number(entry_point_block?.getFieldValue('ENTRY_POINT_DIGIT')) || 0)));
-    const entry_point_code = entry_point_block ? `Bot.waitForEntryPoint(${entry_point_digit});` : '';
+    const entry_point_enabled = entry_point_block?.getFieldValue('ENTRY_POINT_MODE') !== 'DISABLE';
+    const entry_point_code = entry_point_block && entry_point_enabled
+        ? `Bot.waitForEntryPoint(${entry_point_digit});`
+        : '';
 
     const code = `  
     BinaryBotPrivateInit = function BinaryBotPrivateInit() {
