@@ -1,6 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
+import { observer as globalObserver } from '@/external/bot-skeleton/utils/observer';
 import { WS_SERVERS, isProduction } from '@/components/shared/utils/config';
 import './super-analysis-tool.scss';
 
@@ -36,6 +37,7 @@ const SuperAnalysisTool = () => {
     const [selectedWindow, setSelectedWindow] = React.useState(30);
     const analysisWindows = [30, 60, 120, 1000];
     const [ticks, setTicks] = React.useState<AnalysisTick[]>([]);
+    const [botLiveTick, setBotLiveTick] = React.useState<{ symbol: string; digit: number; sequence: number } | null>(null);
     const [tickStatus, setTickStatus] = React.useState<'connecting' | 'connected' | 'disconnected'>('disconnected');
     const [tickError, setTickError] = React.useState('');
     const [position, setPosition] = React.useState({ x: 0, y: 0 });
@@ -77,6 +79,26 @@ const SuperAnalysisTool = () => {
         }));
     }, [frequencies, analysisTicks.length]);
     const latestTick = analysisTicks.length ? analysisTicks[analysisTicks.length - 1] : null;
+    const botTickMarket = botLiveTick
+        ? api_base.active_symbols.find((item: any) => String(item.symbol) === botLiveTick.symbol)?.display_name
+        : null;
+    const cursorDigit = api_base.is_running
+        ? (String(botTickMarket || '').toLowerCase() === market.toLowerCase() ? botLiveTick?.digit ?? null : null)
+        : latestTick?.digit ?? null;
+
+    React.useEffect(() => {
+        const onBotLiveTick = (tick: { symbol: string; digit: number; sequence: number }) => {
+            if (api_base.is_running) setBotLiveTick(tick);
+        };
+        const onBotStop = () => setBotLiveTick(null);
+
+        globalObserver.register('bot.live_tick', onBotLiveTick);
+        globalObserver.register('bot.stop', onBotStop);
+        return () => {
+            globalObserver.unregister('bot.live_tick', onBotLiveTick);
+            globalObserver.unregister('bot.stop', onBotStop);
+        };
+    }, []);
 
     React.useEffect(() => {
         if (!is_open) {
@@ -399,12 +421,12 @@ const SuperAnalysisTool = () => {
                                 {frequencies.map(item => (
                                     <div
                                         key={item.digit}
-                                        className={['super-analysis-tool__digit-card', rankClassByDigit.get(item.digit) || '', latestTick?.digit === item.digit ? 'is-current' : ''].filter(Boolean).join(' ')}
+                                        className={['super-analysis-tool__digit-card', rankClassByDigit.get(item.digit) || '', cursorDigit === item.digit ? 'is-current' : ''].filter(Boolean).join(' ')}
                                     >
                                         <div className='super-analysis-tool__digit' aria-label={`Digit ${item.digit}, ${item.percentage.toFixed(1)} percent`}>
                                             <span className='super-analysis-tool__digit-number'>{item.digit}</span>
                                             <strong className='super-analysis-tool__digit-percentage'>{item.percentage.toFixed(1)}%</strong>
-                                            {latestTick?.digit === item.digit && <span className='super-analysis-tool__tick-cursor' aria-label='Latest tick' />}
+                                            {cursorDigit === item.digit && <span className='super-analysis-tool__tick-cursor' aria-label='Latest tick' />}
                                         </div>
                                     </div>
                                 ))}
