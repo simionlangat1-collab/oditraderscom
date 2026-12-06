@@ -75,17 +75,19 @@ export default Engine =>
                 const finish = result => { if (settled) return; settled = true; cleanup(); resolve(result); };
                 const fail = error => { if (settled) return; settled = true; cleanup(); reject(error); };
                 const onStop = () => finish(false);
-                const waiter = { digit, afterEpoch: 0, armed: false, resolve: finish };
+                // Capture the current stream boundary synchronously, then arm immediately.
+                // Waiting for watchTicksPromise here can miss a qualifying live tick that
+                // arrives between Run and stream initialization completing.
+                const currentTicks = this.$scope.ticksService.ticks.get(this.symbol) || [];
+                const latestTick = currentTicks[currentTicks.length - 1];
+                const latestEpoch = Number(latestTick?.epoch);
+                const afterEpoch = Math.max(
+                    this.lastObservedTickEpoch ?? 0,
+                    Number.isFinite(latestEpoch) ? latestEpoch : 0
+                );
+                const waiter = { digit, afterEpoch, armed: true, resolve: finish };
                 this.entryPointWaiter = waiter;
                 globalObserver.register('bot.stop', onStop, true);
-                Promise.resolve(this.watchTicksPromise).then(() => {
-                    if (settled || this.$scope.stopped) return;
-                    const currentTicks = this.$scope.ticksService.ticks.get(this.symbol) || [];
-                    const latestTick = currentTicks[currentTicks.length - 1];
-                    const latestEpoch = Number(latestTick?.epoch);
-                    waiter.afterEpoch = Math.max(this.lastObservedTickEpoch ?? 0, Number.isFinite(latestEpoch) ? latestEpoch : 0);
-                    waiter.armed = true;
-                }).catch(fail);
                 if (this.$scope.stopped) finish(false);
             });
         }
