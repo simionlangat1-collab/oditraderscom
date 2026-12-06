@@ -86,7 +86,7 @@ export default class TradeEngine extends Balance(Purchase(Sell(OpenContract(Prop
         this.options = options;
         this.startPromise = this.loginAndGetBalance(token);
 
-        if (!this.checkTicksPromiseExists()) this.watchTicks(symbol);
+        this.watchTicksPromise = this.watchTicks(symbol);
     }
 
     async start(tradeOptions) {

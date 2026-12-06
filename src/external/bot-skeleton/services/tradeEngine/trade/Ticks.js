@@ -26,8 +26,16 @@ export default Engine =>
                         this.checkProposalReady();
                     }
                     const lastTick = ticks.slice(-1)[0];
-                    const { epoch } = lastTick;
+                    if (!lastTick) return;
+                    const epoch = Number(lastTick.epoch);
+                    if (!Number.isFinite(epoch) || epoch <= (this.lastObservedTickEpoch ?? -Infinity)) return;
+                    this.lastObservedTickEpoch = epoch;
                     this.store.dispatch({ type: constants.NEW_TICK, payload: epoch });
+                    const waiter = this.entryPointWaiter;
+                    if (waiter?.armed && epoch > waiter.afterEpoch) {
+                        const digit = Number(getLastDigit(lastTick.quote.toFixed(this.getPipSize())));
+                        if (digit === waiter.digit) waiter.resolve({ epoch, digit });
+                    }
                 };
 
                 const key = await ticksService.monitor({ symbol, callback });
@@ -51,6 +59,35 @@ export default Engine =>
                 this.tickListenerKey = key;
             }
             return true;
+        }
+
+        waitForEntryPoint(targetDigit) {
+            const digit = Number(targetDigit);
+            if (!Number.isInteger(digit) || digit < 0 || digit > 9) return Promise.reject(new Error('Entry Point must be a digit from 0 to 9'));
+            if (this.$scope.stopped) return Promise.resolve(false);
+            if (this.entryPointWaiter) return Promise.reject(new Error('An Entry Point wait is already active'));
+            return new Promise((resolve, reject) => {
+                let settled = false;
+                const cleanup = () => {
+                    if (this.entryPointWaiter === waiter) this.entryPointWaiter = null;
+                    globalObserver.unregister('bot.stop', onStop);
+                };
+                const finish = result => { if (settled) return; settled = true; cleanup(); resolve(result); };
+                const fail = error => { if (settled) return; settled = true; cleanup(); reject(error); };
+                const onStop = () => finish(false);
+                const waiter = { digit, afterEpoch: 0, armed: false, resolve: finish };
+                this.entryPointWaiter = waiter;
+                globalObserver.register('bot.stop', onStop, true);
+                Promise.resolve(this.watchTicksPromise).then(() => {
+                    if (settled || this.$scope.stopped) return;
+                    const currentTicks = this.$scope.ticksService.ticks.get(this.symbol) || [];
+                    const latestTick = currentTicks[currentTicks.length - 1];
+                    const latestEpoch = Number(latestTick?.epoch);
+                    waiter.afterEpoch = Math.max(this.lastObservedTickEpoch ?? 0, Number.isFinite(latestEpoch) ? latestEpoch : 0);
+                    waiter.armed = true;
+                }).catch(fail);
+                if (this.$scope.stopped) finish(false);
+            });
         }
 
         async getSafetyMarketSnapshot(symbol) {

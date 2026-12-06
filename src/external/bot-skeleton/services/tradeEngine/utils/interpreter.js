@@ -128,6 +128,11 @@ const Interpreter = () => {
 
         js_interpreter.setProperty(
             pseudo_bot_interface,
+            'waitForEntryPoint',
+            createAsync(js_interpreter, bot_interface.waitForEntryPoint)
+        );
+        js_interpreter.setProperty(
+            pseudo_bot_interface,
             'purchase',
             createAsync(js_interpreter, bot_interface.purchase)
         );

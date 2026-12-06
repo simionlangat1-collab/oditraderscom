@@ -12,6 +12,11 @@
             <next>
               <block type="trade_definition_martingale" id="iconic_martingale" deletable="false" movable="false">
                 <field name="ICONIC_MARTINGALE">2.5</field>
+                <next>
+                  <block type="trade_definition_entrypoint" id="iconic_entry_point" deletable="false" movable="false">
+                    <field name="ENTRY_POINT_DIGIT">0</field>
+                  </block>
+                </next>
               </block>
             </next>
           </block>
