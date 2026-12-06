@@ -30,18 +30,50 @@ const BotBuilder = observer(() => {
         const workspace = window.Blockly?.derivWorkspace;
         if (!workspace || !xml) return false;
 
+        const Blockly = window.Blockly;
+        const parsed_xml = Blockly.utils.xml.textToDom(xml);
+        const unsupported_block = [
+            ...Array.from(parsed_xml.getElementsByTagName('block')),
+            ...Array.from(parsed_xml.getElementsByTagName('shadow')),
+        ].find(element => !Blockly.Blocks[element.getAttribute('type') || '']);
+
+        if (unsupported_block) {
+            console.error(
+                'Iconic Bot strategy contains an unregistered block:',
+                unsupported_block.getAttribute('type')
+            );
+            // The workspace is ready, but this strategy cannot be loaded.
+            // Stop retrying without clearing the user's existing blocks.
+            return true;
+        }
+
+        const previous_xml = Blockly.Xml.workspaceToDom(workspace);
+        const previous_strategy = workspace.strategy_to_load;
+        const previous_main_strategy = Blockly.getMainWorkspace().strategy_to_load;
+
         try {
             workspace.clear();
-            window.Blockly.Xml.domToWorkspace(window.Blockly.utils.xml.textToDom(xml), workspace);
+            Blockly.Xml.domToWorkspace(parsed_xml, workspace);
             workspace.strategy_to_load = xml;
-            window.Blockly.getMainWorkspace().strategy_to_load = xml;
+            Blockly.getMainWorkspace().strategy_to_load = xml;
             workspace.clearUndo();
             workspace.cleanUp(0, 56);
             window.dispatchEvent(new Event('resize'));
             return true;
         } catch (error) {
-            console.error('Failed to load Iconic Bot strategy:', error);
-            return false;
+            console.error('Failed to load Iconic Bot strategy; restoring the previous workspace:', error);
+            try {
+                workspace.clear();
+                Blockly.Xml.domToWorkspace(previous_xml, workspace);
+                workspace.strategy_to_load = previous_strategy;
+                Blockly.getMainWorkspace().strategy_to_load = previous_main_strategy;
+                workspace.clearUndo();
+                workspace.cleanUp(0, 56);
+            } catch (restore_error) {
+                console.error('Failed to restore the previous Blockly workspace:', restore_error);
+            }
+            // Do not retry a strategy that has already failed to load.
+            return true;
         }
     }, []);
 
