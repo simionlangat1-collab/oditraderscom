@@ -8,7 +8,6 @@ const getBotInterface = tradeEngine => {
         init: (...args) => tradeEngine.init(...args),
         setRiskManagement: options => tradeEngine.configureRiskManagement(options),
         start: (...args) => tradeEngine.start(...args),
-        waitForEntryPoint: digit => tradeEngine.waitForEntryPoint(digit),
         stop: (...args) => tradeEngine.stop(...args),
         purchase: contract_type => tradeEngine.purchase(contract_type),
         getAskPrice: contract_type => Number(getProposal(contract_type, tradeEngine).ask_price),
