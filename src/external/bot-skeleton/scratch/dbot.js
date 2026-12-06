@@ -327,16 +327,11 @@ class DBot {
                 return false;
             }
             function BinaryBotPrivateTickAnalysis() {
-                var currentTickTime = Bot.getLastTick(true);
-                while (currentTickTime === 'MarketIsClosed') {
-                    sleep(5);
-                    currentTickTime = Bot.getLastTick(true);
-                }
-                currentTickTime = currentTickTime.epoch;
-                if (currentTickTime === BinaryBotPrivateLastTickTime) {
+                var currentTickSequence = Bot.getTickSequence();
+                if (currentTickSequence === BinaryBotPrivateLastTickTime) {
                     return;
                 }
-                BinaryBotPrivateLastTickTime = currentTickTime;
+                BinaryBotPrivateLastTickTime = currentTickSequence;
                 for (var BinaryBotPrivateI = 0; BinaryBotPrivateI < BinaryBotPrivateTickAnalysisList.length; BinaryBotPrivateI++) {
                     BinaryBotPrivateRun(BinaryBotPrivateTickAnalysisList[BinaryBotPrivateI]);
                 }
