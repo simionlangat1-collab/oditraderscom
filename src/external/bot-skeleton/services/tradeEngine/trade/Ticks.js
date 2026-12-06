@@ -10,6 +10,7 @@ import { expectPositiveInteger } from '../utils/sanitize';
 import * as constants from './state/constants';
 
 let safetyHistoryRequestId = 1;
+let liveTickSequence = 0;
 
 export default Engine =>
     class Ticks extends Engine {
@@ -30,21 +31,26 @@ export default Engine =>
                     const epoch = Number(lastTick.epoch);
                     const quote = Number(lastTick.quote);
                     const previousEpoch = this.lastObservedTickEpoch;
-                    const previousQuote = this.lastObservedTickQuote;
                     if (
                         !Number.isFinite(epoch) ||
                         !Number.isFinite(quote) ||
-                        (previousEpoch !== undefined &&
-                            (epoch < previousEpoch || (epoch === previousEpoch && quote === previousQuote)))
+                        (previousEpoch !== undefined && epoch < previousEpoch)
                     ) return;
                     this.lastObservedTickEpoch = epoch;
                     this.lastObservedTickQuote = quote;
-                    this.entryPointTickSequence = (this.entryPointTickSequence ?? 0) + 1;
-                    this.store.dispatch({ type: constants.NEW_TICK, payload: epoch });
+                    this.entryPointTickSequence = ++liveTickSequence;
+                    const digit = Number(getLastDigit(quote.toFixed(this.getPipSize())));
+                    this.store.dispatch({ type: constants.NEW_TICK, payload: this.entryPointTickSequence });
+                    globalObserver.emit('bot.live_tick', {
+                        symbol,
+                        quote,
+                        epoch,
+                        digit,
+                        sequence: this.entryPointTickSequence,
+                    });
                     const waiter = this.entryPointWaiter;
-                    if (waiter?.armed && this.entryPointTickSequence > waiter.afterSequence) {
-                        const digit = Number(getLastDigit(lastTick.quote.toFixed(this.getPipSize())));
-                        if (digit === waiter.digit) waiter.resolve({ epoch, digit });
+                    if (waiter?.armed && this.entryPointTickSequence > waiter.afterSequence && digit === waiter.digit) {
+                        waiter.resolve({ epoch, digit, sequence: this.entryPointTickSequence });
                     }
                 };
 
