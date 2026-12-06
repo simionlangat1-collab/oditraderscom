@@ -38,18 +38,16 @@ export default Engine =>
                     ) return;
                     this.lastObservedTickEpoch = epoch;
                     this.lastObservedTickQuote = quote;
-                    this.entryPointTickSequence = ++liveTickSequence;
+                    const sequence = ++liveTickSequence;
                     const digit = Number(getLastDigit(quote.toFixed(this.getPipSize())));
-                    this.store.dispatch({ type: constants.NEW_TICK, payload: this.entryPointTickSequence });
+                    this.store.dispatch({ type: constants.NEW_TICK, payload: sequence });
                     globalObserver.emit('bot.live_tick', {
                         symbol,
                         quote,
                         epoch,
                         digit,
-                        sequence: this.entryPointTickSequence,
+                        sequence,
                     });
-                    // Entry Point consumes the same published live-tick event as the
-                    // moving cursor. Keep one authoritative digit/sequence payload.
                 };
 
                 const key = await ticksService.monitor({ symbol, callback });
@@ -73,45 +71,6 @@ export default Engine =>
                 this.tickListenerKey = key;
             }
             return true;
-        }
-
-        waitForEntryPoint(targetDigit) {
-            const digit = Number(targetDigit);
-            if (!Number.isInteger(digit) || digit < 0 || digit > 9) return Promise.reject(new Error('Entry Point must be a digit from 0 to 9'));
-            if (this.$scope.stopped) return Promise.resolve(false);
-            if (this.entryPointWaiter) return Promise.reject(new Error('An Entry Point wait is already active'));
-            return new Promise(resolve => {
-                let settled = false;
-                const cleanup = () => {
-                    if (this.entryPointWaiter === waiter) this.entryPointWaiter = null;
-                    globalObserver.unregister('bot.live_tick', onLiveTick);
-                    globalObserver.unregister('bot.stop', onStop);
-                };
-                const finish = result => { if (settled) return; settled = true; cleanup(); resolve(result); };
-                const onStop = () => finish(false);
-                const onLiveTick = tick => {
-                    const activeSymbol = this.symbol || this.options?.symbol;
-                    if (!waiter.armed || !tick || (activeSymbol && tick.symbol !== activeSymbol)) return;
-                    if (tick.sequence > waiter.afterSequence && tick.digit === waiter.digit) {
-                        finish({ epoch: tick.epoch, digit: tick.digit, sequence: tick.sequence });
-                    }
-                };
-                // Capture the current stream boundary synchronously, then arm immediately.
-                // Waiting for watchTicksPromise here can miss a qualifying live tick that
-                // arrives between Run and stream initialization completing.
-                // Epoch seconds can be shared by multiple live ticks. Use the
-                // listener's monotonic sequence to define the fresh-tick boundary.
-                const waiter = {
-                    digit,
-                    afterSequence: this.entryPointTickSequence ?? 0,
-                    armed: true,
-                    resolve: finish,
-                };
-                this.entryPointWaiter = waiter;
-                globalObserver.register('bot.live_tick', onLiveTick);
-                globalObserver.register('bot.stop', onStop, true);
-                if (this.$scope.stopped) finish(false);
-            });
         }
 
         async getSafetyMarketSnapshot(symbol) {
