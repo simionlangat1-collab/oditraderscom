@@ -24,7 +24,9 @@ const updateTicks = (ticks, newTick) => {
     const lastTick = getLast(ticks);
     // Several distinct price updates can arrive within the same Unix second.
     // Epoch alone is not a unique tick identifier.
-    if (lastTick.epoch > newTick.epoch || (lastTick.epoch === newTick.epoch && lastTick.quote === newTick.quote)) {
+    // A repeated quote in the same Unix second can still be a distinct live tick.
+    // Only reject out-of-order messages; each accepted message advances the tick sequence.
+    if (lastTick.epoch > newTick.epoch) {
         return ticks;
     }
     return [...ticks.slice(1), newTick];
