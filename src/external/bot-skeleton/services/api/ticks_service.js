@@ -289,6 +289,7 @@ export default class TicksService {
         }
 
         if (style === 'candles') {
+            // Check if we already have a promise for these exact options
             if (!this.candles_promise || this.candles_promise.stringified_options !== stringified_options) {
                 this.candles_promise = {
                     promise: this.requestPipSizes().then(() => this.requestTicks(options)),
@@ -341,6 +342,7 @@ export default class TicksService {
                 .catch(error => {
                     // Handle AlreadySubscribed errors gracefully - they're not fatal
                     if (error?.error?.code === 'AlreadySubscribed') {
+                        // For AlreadySubscribed errors, we can still resolve with existing data
                         if (style === 'ticks' && this.ticks.has(symbol)) {
                             resolve(this.ticks.get(symbol));
                         } else if (style === 'candles' && this.candles.hasIn([symbol, Number(granularity)])) {
@@ -350,6 +352,8 @@ export default class TicksService {
                         }
                         return;
                     }
+                    // Don't clear auth data for InvalidSymbol errors as it causes unwanted logouts
+                    // InvalidSymbol errors can occur for various reasons and don't necessarily mean the user is unauthorized
                     reject(error);
                 });
         });
