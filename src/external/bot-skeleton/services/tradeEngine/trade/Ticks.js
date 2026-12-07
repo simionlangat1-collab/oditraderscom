@@ -20,6 +20,11 @@ export default Engine =>
                 const previousSymbol = this.symbol;
                 const previousListenerKey = this.tickListenerKey;
 
+                // The UI market selector stops this interpreter's previous
+                // tick service before asking it to watch the newly selected market.
+                // Explicitly resume with a fresh generation so the new monitor
+                // can register while late pre-stop requests remain invalid.
+
                 // Start the new stream first. Keep the old stream alive until the
                 // replacement has delivered its initial history and registered a listener.
                 const callback = ticks => {
@@ -50,7 +55,10 @@ export default Engine =>
                     });
                 };
 
+                ticksService.resume();
                 const key = await ticksService.monitor({ symbol, callback });
+
+                if (!key) return false;
 
                 // A Safety Mode market switch may be cancelled while the new
                 // history request is still pending. In that case, remove only
