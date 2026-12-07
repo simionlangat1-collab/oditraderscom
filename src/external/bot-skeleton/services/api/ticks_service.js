@@ -62,6 +62,7 @@ export default class TicksService {
         this.candles_promise = null;
         this.messageSubscription = null;
         this.isUnsubscribed = false;
+        this.subscriptionGeneration = 0;
 
         this.observe();
     }
@@ -103,8 +104,16 @@ export default class TicksService {
         });
     }
 
+    resume() {
+        // A market change intentionally reuses this interpreter after its old
+        // tick stream was stopped. Invalidate pending pre-stop monitor requests.
+        this.subscriptionGeneration += 1;
+        this.isUnsubscribed = false;
+    }
+
     monitor(options) {
         return new Promise((resolve, reject) => {
+            const generation = this.subscriptionGeneration;
             const { symbol, granularity, callback } = options;
 
             const type = getType(granularity);
@@ -112,7 +121,7 @@ export default class TicksService {
             const key = getUUID();
             this.request(options)
                 .then(() => {
-                    if (this.isUnsubscribed) {
+                    if (this.isUnsubscribed || generation !== this.subscriptionGeneration) {
                         // The history request may finish after Stop. Forget its
                         // late subscription explicitly so it cannot leak into
                         // the next interpreter session.
@@ -388,6 +397,7 @@ export default class TicksService {
         // Otherwise its stale tick listener can publish bot.live_tick events
         // into the next run's Entry Point waiter.
         this.isUnsubscribed = true;
+        this.subscriptionGeneration += 1;
         this.messageSubscription?.unsubscribe();
         this.messageSubscription = null;
         this.tickListeners = Map();
