@@ -128,21 +128,13 @@ const renderWorkspaceGoldFrame = workspace => {
         frame.appendChild(line);
     };
 
-    // One shared right rail joins both sections; there is no separate,
-    // floating frame for each root block and no unconnected purple gap.
-    addRail(anchorX, top, railX, top);
+    // Each section's horizontal rails begin exactly at its own yellow
+    // root-block edge. Both sections share one uninterrupted right rail.
+    addRail(tradeAnchor, trade.top, railX, trade.top);
+    addRail(tradeAnchor, trade.bottom, railX, trade.bottom);
+    addRail(purchaseAnchor, purchase.top, railX, purchase.top);
+    addRail(purchaseAnchor, purchase.bottom, railX, purchase.bottom);
     addRail(railX, top, railX, bottom);
-    addRail(anchorX, bottom, railX, bottom);
-
-    // Keep the two original section boundaries visible while sharing the
-    // same continuous outer rail.
-    if (trade.bottom < purchase.top) {
-        const separatorY = (trade.bottom + purchase.top) / 2;
-        addRail(anchorX, separatorY, railX, separatorY);
-    } else if (purchase.bottom < trade.top) {
-        const separatorY = (purchase.bottom + trade.top) / 2;
-        addRail(anchorX, separatorY, railX, separatorY);
-    }
 
     if (!tradeBlock.isCollapsed?.()) {
         ['RISK_PARAMETERS', 'SUBMARKET'].forEach(inputName => {
