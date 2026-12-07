@@ -128,12 +128,17 @@ const renderWorkspaceGoldFrame = workspace => {
         frame.appendChild(line);
     };
 
-    // Each section's horizontal rails begin exactly at its own yellow
-    // root-block edge. Both sections share one uninterrupted right rail.
-    addRail(tradeAnchor, trade.top, railX, trade.top);
-    addRail(tradeAnchor, trade.bottom, railX, trade.bottom);
-    addRail(purchaseAnchor, purchase.top, railX, purchase.top);
-    addRail(purchaseAnchor, purchase.bottom, railX, purchase.bottom);
+    // Extend horizontal rails beneath the yellow root-block edge by
+    // half their stroke width. Since the frame sits behind Blockly blocks,
+    // the block fill masks the overlap and the visible gold edges meet flush.
+    const jointOverlap = FRAME_STROKE_WIDTH / 2;
+    const tradeJointX = tradeAnchor - direction * jointOverlap;
+    const purchaseJointX = purchaseAnchor - direction * jointOverlap;
+
+    addRail(tradeJointX, trade.top, railX, trade.top);
+    addRail(tradeJointX, trade.bottom, railX, trade.bottom);
+    addRail(purchaseJointX, purchase.top, railX, purchase.top);
+    addRail(purchaseJointX, purchase.bottom, railX, purchase.bottom);
     addRail(railX, top, railX, bottom);
 
     if (!tradeBlock.isCollapsed?.()) {
