@@ -2,38 +2,74 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const FRAME_CLASS = 'odt-root-block-gold-frame';
 const FRAME_EXTENSION = 280;
 const FRAME_COLOR = '#d7ad3d';
+const FRAME_STROKE_WIDTH = 8;
 
 const makeLine = () => {
     const line = document.createElementNS(SVG_NS, 'line');
     line.setAttribute('stroke', FRAME_COLOR);
-    line.setAttribute('stroke-width', '5');
-    line.setAttribute('stroke-linecap', 'round');
+    line.setAttribute('stroke-width', String(FRAME_STROKE_WIDTH));
+    line.setAttribute('stroke-linecap', 'butt');
     line.setAttribute('fill', 'none');
     return line;
 };
 
-const getInputOffsetY = (block, inputName) => {
-    const connection = block.getInput(inputName)?.connection;
-    if (!connection) return null;
-
-    if (typeof connection.getOffsetInBlock === 'function') {
-        return connection.getOffsetInBlock().y;
+const getRootBlockBounds = block => {
+    // getHeightWidth() includes connected statement contents in Blockly.
+    // The SVG path bounding box measures only the visible root block itself.
+    const bounds = block.svgPath_?.getBBox?.();
+    if (
+        bounds &&
+        Number.isFinite(bounds.x) &&
+        Number.isFinite(bounds.y) &&
+        Number.isFinite(bounds.width) &&
+        Number.isFinite(bounds.height) &&
+        bounds.width > 0 &&
+        bounds.height > 0
+    ) {
+        return bounds;
     }
 
-    const blockPosition = block.getRelativeToSurfaceXY();
-    return Number.isFinite(connection.y) ? connection.y - blockPosition.y : null;
+    const dimensions = block.getHeightWidth();
+    if (!dimensions || !Number.isFinite(dimensions.width) || !Number.isFinite(dimensions.height)) return null;
+    return {
+        x: 0,
+        y: 0,
+        width: dimensions.width,
+        height: dimensions.height,
+    };
+};
+
+const getInputOffsetY = (block, inputName, bounds) => {
+    const input = block.getInput(inputName);
+    const connection = input?.connection;
+    if (!input) return null;
+
+    // Blockly's input coordinates are relative to the block's SVG origin.
+    // Use the rendered input row position so the divider tracks actual layout.
+    const inputSvg = input.fieldRow?.find(field => field?.getSvgRoot?.())?.getSvgRoot?.();
+    if (inputSvg?.getBBox) {
+        const fieldBounds = inputSvg.getBBox();
+        if (Number.isFinite(fieldBounds.y)) return fieldBounds.y + fieldBounds.height / 2;
+    }
+
+    if (typeof connection?.getOffsetInBlock === 'function') {
+        const offset = connection.getOffsetInBlock();
+        if (Number.isFinite(offset.y)) return offset.y;
+    }
+
+    return null;
 };
 
 /**
- * Draws the gold rails beside a root Blockly block.
- * The decoration lives inside the block's own SVG group, so Blockly's
- * transforms automatically keep it aligned during movement and zoom.
+ * Draw gold rails from the actual visible edge of each root block.
+ * The decoration is a child of the block SVG group, so it inherits Blockly
+ * movement and zoom transforms without changing block dimensions or inputs.
  */
 export const updateRootBlockGoldFrame = (block, internalRails = []) => {
     if (!block?.svgGroup_ || !block.workspace || block.workspace.isFlyout) return;
 
-    const dimensions = block.getHeightWidth();
-    if (!dimensions || !Number.isFinite(dimensions.width) || !Number.isFinite(dimensions.height)) return;
+    const bounds = getRootBlockBounds(block);
+    if (!bounds) return;
 
     let frame = block.svgGroup_.querySelector(`:scope > .${FRAME_CLASS}`);
     if (!frame) {
@@ -47,9 +83,10 @@ export const updateRootBlockGoldFrame = (block, internalRails = []) => {
     while (frame.firstChild) frame.removeChild(frame.firstChild);
 
     const direction = block.RTL ? -1 : 1;
-    const edgeX = direction * dimensions.width;
-    const railX = direction * (dimensions.width + FRAME_EXTENSION);
-    const bottomY = dimensions.height;
+    const edgeX = direction === 1 ? bounds.x + bounds.width : bounds.x;
+    const railX = edgeX + direction * FRAME_EXTENSION;
+    const topY = bounds.y;
+    const bottomY = bounds.y + bounds.height;
 
     const addRail = (x1, y1, x2, y2) => {
         const line = makeLine();
@@ -60,15 +97,16 @@ export const updateRootBlockGoldFrame = (block, internalRails = []) => {
         frame.appendChild(line);
     };
 
-    addRail(edgeX, 0, railX, 0);
-    addRail(railX, 0, railX, bottomY);
+    addRail(edgeX, topY, railX, topY);
+    addRail(railX, topY, railX, bottomY);
     addRail(edgeX, bottomY, railX, bottomY);
 
-    internalRails.forEach(inputName => {
-        if (block.isCollapsed?.()) return;
-        const y = getInputOffsetY(block, inputName);
-        if (Number.isFinite(y) && y > 0 && y < bottomY) {
-            addRail(edgeX, y, railX, y);
-        }
-    });
+    if (!block.isCollapsed?.()) {
+        internalRails.forEach(inputName => {
+            const y = getInputOffsetY(block, inputName, bounds);
+            if (Number.isFinite(y) && y > topY && y < bottomY) {
+                addRail(edgeX, y, railX, y);
+            }
+        });
+    }
 };
