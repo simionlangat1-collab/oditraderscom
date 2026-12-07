@@ -1,28 +1,31 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const FRAME_CLASS = 'odt-root-block-gold-frame';
+const FRAME_CLASS = 'odt-workspace-gold-frame';
 const FRAME_EXTENSION = 280;
+const FRAME_CLEARANCE = 28;
 const FRAME_COLOR = '#d7ad3d';
 const FRAME_STROKE_WIDTH = 16;
+
+const scheduledWorkspaces = new WeakSet();
 
 const makeLine = () => {
     const line = document.createElementNS(SVG_NS, 'line');
     line.setAttribute('stroke', FRAME_COLOR);
     line.setAttribute('stroke-width', String(FRAME_STROKE_WIDTH));
-    line.setAttribute('stroke-linecap', 'butt');
+    line.setAttribute('stroke-linecap', 'square');
     line.setAttribute('fill', 'none');
     return line;
 };
 
-const getRootBlockBounds = block => {
-    // Use Blockly's root block dimensions, not the SVG path's bounding box.
-    // The path bounds can include the protruding connected statement contents,
-    // which is what caused the visible gap between the yellow root body and rails.
-    const width = Number.isFinite(block.width) ? block.width : null;
-    const height = Number.isFinite(block.height) ? block.height : null;
-    const dimensions = width && height ? { width, height } : block.getHeightWidth?.();
+const getBlockBounds = block => {
+    if (!block?.workspace) return null;
 
+    const position = block.getRelativeToSurfaceXY();
+    const dimensions = block.getHeightWidth();
     if (
+        !position ||
         !dimensions ||
+        !Number.isFinite(position.x) ||
+        !Number.isFinite(position.y) ||
         !Number.isFinite(dimensions.width) ||
         !Number.isFinite(dimensions.height) ||
         dimensions.width <= 0 ||
@@ -31,57 +34,90 @@ const getRootBlockBounds = block => {
         return null;
     }
 
-    return { x: 0, y: 0, width: dimensions.width, height: dimensions.height };
+    const rtl = !!block.workspace.RTL;
+    const left = rtl ? position.x - dimensions.width : position.x;
+    const right = rtl ? position.x : position.x + dimensions.width;
+
+    return {
+        left,
+        right,
+        top: position.y,
+        bottom: position.y + dimensions.height,
+        width: dimensions.width,
+        height: dimensions.height,
+    };
 };
 
-const getInputOffsetY = (block, inputName, bounds) => {
-    const input = block.getInput(inputName);
-    const connection = input?.connection;
-    if (!input) return null;
+const getInputOffsetY = (block, inputName) => {
+    const connection = block.getInput(inputName)?.connection;
+    if (!connection || typeof connection.getOffsetInBlock !== 'function') return null;
 
-    // Blockly's input coordinates are relative to the block's SVG origin.
-    // Use the rendered input row position so the divider tracks actual layout.
-    const inputSvg = input.fieldRow?.find(field => field?.getSvgRoot?.())?.getSvgRoot?.();
-    if (inputSvg?.getBBox) {
-        const fieldBounds = inputSvg.getBBox();
-        if (Number.isFinite(fieldBounds.y)) return fieldBounds.y + fieldBounds.height / 2;
-    }
-
-    if (typeof connection?.getOffsetInBlock === 'function') {
-        const offset = connection.getOffsetInBlock();
-        if (Number.isFinite(offset.y)) return offset.y;
-    }
-
-    return null;
+    const offset = connection.getOffsetInBlock();
+    return Number.isFinite(offset?.y) ? offset.y : null;
 };
 
-/**
- * Draw gold rails from the actual visible edge of each root block.
- * The decoration is a child of the block SVG group, so it inherits Blockly
- * movement and zoom transforms without changing block dimensions or inputs.
- */
-export const updateRootBlockGoldFrame = (block, internalRails = []) => {
-    if (!block?.svgGroup_ || !block.workspace || block.workspace.isFlyout) return;
+const getSafeRailX = (workspace, anchorX, top, bottom) => {
+    const direction = workspace.RTL ? -1 : 1;
+    let availableDistance = FRAME_EXTENSION;
 
-    const bounds = getRootBlockBounds(block);
-    if (!bounds) return;
+    workspace.getTopBlocks(false).forEach(otherBlock => {
+        if (otherBlock.type === 'trade_definition' || otherBlock.type === 'before_purchase') return;
 
-    let frame = block.svgGroup_.querySelector(`:scope > .${FRAME_CLASS}`);
+        const bounds = getBlockBounds(otherBlock);
+        if (!bounds || bounds.bottom <= top || bounds.top >= bottom) return;
+
+        const distance = direction === 1 ? bounds.left - anchorX : anchorX - bounds.right;
+        if (distance > 0) {
+            availableDistance = Math.min(availableDistance, distance - FRAME_CLEARANCE);
+        }
+    });
+
+    // Never let the decorative rail touch or overlap the neighbouring root blocks.
+    return anchorX + direction * Math.max(0, availableDistance);
+};
+
+const removeOldBlockFrames = workspace => {
+    workspace.getAllBlocks(false).forEach(block => {
+        block.svgGroup_?.querySelectorAll(`.${FRAME_CLASS}, .odt-root-block-gold-frame`).forEach(node => node.remove());
+    });
+};
+
+const renderWorkspaceGoldFrame = workspace => {
+    if (!workspace || workspace.isFlyout || workspace.isDisposed?.()) return;
+
+    const tradeBlock = workspace.getTopBlocks(false).find(block => block.type === 'trade_definition');
+    const purchaseBlock = workspace.getTopBlocks(false).find(block => block.type === 'before_purchase');
+    const canvas = workspace.getCanvas?.();
+    if (!tradeBlock || !purchaseBlock || !canvas) return;
+
+    const trade = getBlockBounds(tradeBlock);
+    const purchase = getBlockBounds(purchaseBlock);
+    if (!trade || !purchase) return;
+
+    removeOldBlockFrames(workspace);
+
+    let frame = canvas.querySelector(`:scope > .${FRAME_CLASS}`);
     if (!frame) {
         frame = document.createElementNS(SVG_NS, 'g');
         frame.setAttribute('class', FRAME_CLASS);
         frame.setAttribute('pointer-events', 'none');
         frame.setAttribute('aria-hidden', 'true');
-        block.svgGroup_.appendChild(frame);
+        // Keep the decoration behind Blockly blocks so the original yellow
+        // root-block edges remain visually intact and the rails meet them cleanly.
+        canvas.insertBefore(frame, canvas.firstChild);
     }
-
     while (frame.firstChild) frame.removeChild(frame.firstChild);
 
-    const direction = block.RTL ? -1 : 1;
-    const edgeX = direction === 1 ? bounds.x + bounds.width : bounds.x;
-    const railX = edgeX + direction * FRAME_EXTENSION;
-    const topY = bounds.y;
-    const bottomY = bounds.y + bounds.height;
+    const direction = workspace.RTL ? -1 : 1;
+    const tradeAnchor = workspace.RTL ? trade.left : trade.right;
+    const purchaseAnchor = workspace.RTL ? purchase.left : purchase.right;
+    const anchorX = direction === 1
+        ? Math.max(tradeAnchor, purchaseAnchor)
+        : Math.min(tradeAnchor, purchaseAnchor);
+
+    const top = Math.min(trade.top, purchase.top);
+    const bottom = Math.max(trade.bottom, purchase.bottom);
+    const railX = getSafeRailX(workspace, anchorX, top, bottom);
 
     const addRail = (x1, y1, x2, y2) => {
         const line = makeLine();
@@ -92,16 +128,46 @@ export const updateRootBlockGoldFrame = (block, internalRails = []) => {
         frame.appendChild(line);
     };
 
-    addRail(edgeX, topY, railX, topY);
-    addRail(railX, topY, railX, bottomY);
-    addRail(edgeX, bottomY, railX, bottomY);
+    // One shared right rail joins both sections; there is no separate,
+    // floating frame for each root block and no unconnected purple gap.
+    addRail(anchorX, top, railX, top);
+    addRail(railX, top, railX, bottom);
+    addRail(anchorX, bottom, railX, bottom);
 
-    if (!block.isCollapsed?.()) {
-        internalRails.forEach(inputName => {
-            const y = getInputOffsetY(block, inputName, bounds);
-            if (Number.isFinite(y) && y > topY && y < bottomY) {
-                addRail(edgeX, y, railX, y);
+    // Keep the two original section boundaries visible while sharing the
+    // same continuous outer rail.
+    if (trade.bottom < purchase.top) {
+        const separatorY = (trade.bottom + purchase.top) / 2;
+        addRail(anchorX, separatorY, railX, separatorY);
+    } else if (purchase.bottom < trade.top) {
+        const separatorY = (purchase.bottom + trade.top) / 2;
+        addRail(anchorX, separatorY, railX, separatorY);
+    }
+
+    if (!tradeBlock.isCollapsed?.()) {
+        ['RISK_PARAMETERS', 'SUBMARKET'].forEach(inputName => {
+            const y = trade.top + getInputOffsetY(tradeBlock, inputName);
+            if (Number.isFinite(y) && y > trade.top && y < trade.bottom) {
+                addRail(tradeAnchor, y, railX, y);
             }
         });
+    }
+};
+
+export const updateRootBlockGoldFrame = block => {
+    const workspace = block?.workspace;
+    if (!workspace || workspace.isFlyout || scheduledWorkspaces.has(workspace)) return;
+
+    scheduledWorkspaces.add(workspace);
+    const update = () => {
+        scheduledWorkspaces.delete(workspace);
+        renderWorkspaceGoldFrame(workspace);
+    };
+
+    // Render after Blockly finishes laying out the changed blocks.
+    if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(update);
+    } else {
+        Promise.resolve().then(update);
     }
 };
