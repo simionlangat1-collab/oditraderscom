@@ -2,7 +2,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const FRAME_CLASS = 'odt-root-block-gold-frame';
 const FRAME_EXTENSION = 280;
 const FRAME_COLOR = '#d7ad3d';
-const FRAME_STROKE_WIDTH = 8;
+const FRAME_STROKE_WIDTH = 16;
 
 const makeLine = () => {
     const line = document.createElementNS(SVG_NS, 'line');
@@ -14,29 +14,24 @@ const makeLine = () => {
 };
 
 const getRootBlockBounds = block => {
-    // getHeightWidth() includes connected statement contents in Blockly.
-    // The SVG path bounding box measures only the visible root block itself.
-    const bounds = block.svgPath_?.getBBox?.();
+    // Use Blockly's root block dimensions, not the SVG path's bounding box.
+    // The path bounds can include the protruding connected statement contents,
+    // which is what caused the visible gap between the yellow root body and rails.
+    const width = Number.isFinite(block.width) ? block.width : null;
+    const height = Number.isFinite(block.height) ? block.height : null;
+    const dimensions = width && height ? { width, height } : block.getHeightWidth?.();
+
     if (
-        bounds &&
-        Number.isFinite(bounds.x) &&
-        Number.isFinite(bounds.y) &&
-        Number.isFinite(bounds.width) &&
-        Number.isFinite(bounds.height) &&
-        bounds.width > 0 &&
-        bounds.height > 0
+        !dimensions ||
+        !Number.isFinite(dimensions.width) ||
+        !Number.isFinite(dimensions.height) ||
+        dimensions.width <= 0 ||
+        dimensions.height <= 0
     ) {
-        return bounds;
+        return null;
     }
 
-    const dimensions = block.getHeightWidth();
-    if (!dimensions || !Number.isFinite(dimensions.width) || !Number.isFinite(dimensions.height)) return null;
-    return {
-        x: 0,
-        y: 0,
-        width: dimensions.width,
-        height: dimensions.height,
-    };
+    return { x: 0, y: 0, width: dimensions.width, height: dimensions.height };
 };
 
 const getInputOffsetY = (block, inputName, bounds) => {
