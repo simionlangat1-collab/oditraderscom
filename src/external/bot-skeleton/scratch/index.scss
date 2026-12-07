@@ -1298,3 +1298,14 @@ drag a block and selected text moves instead.
 g.editing .blocklyEditableText {
     display: none !important;
 }
+
+/*
+ * ODI TRADERS: complete the gold frame around the major Blockly section blocks.
+ * This is presentation-only: it styles the existing SVG outline and does not
+ * add, remove, resize, connect, or otherwise modify any Blockly inputs.
+ */
+.bot-builder .blocklyDraggable:has(.blocklyTextRootBlockHeader) > .blocklyPath {
+    stroke: #D4AF37;
+    stroke-width: 2.5px;
+    stroke-linejoin: round;
+}
