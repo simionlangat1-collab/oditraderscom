@@ -295,3 +295,32 @@
     from { transform: rotate(0deg); }
     to   { transform: rotate(360deg); }
 }
+
+/* ODI TRADERS — dark premium app header, replacing the white top strip. */
+.layout .deriv-header,
+.layout .app-header {
+    background: #090A0D !important;
+    color: #F5F1E5 !important;
+    border-bottom: 1px solid #8E6C20;
+}
+
+.layout .deriv-header *,
+.layout .app-header * {
+    color: inherit;
+}
+
+.layout .app-header svg path,
+.layout .app-header svg > g > path {
+    fill: #D4AF37;
+}
+
+.layout .app-header .deriv-account-switcher__balance,
+.layout .app-header .deriv-account-switcher__currency,
+.layout .app-header .deriv-account-switcher__button,
+.layout .app-header .deriv-account-switcher__button span {
+    color: #F5F1E5 !important;
+}
+
+.layout .app-header .deriv-account-switcher__balance + svg > path {
+    fill: #D4AF37 !important;
+}
