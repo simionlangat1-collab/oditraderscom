@@ -461,3 +461,74 @@
         }
     }
 }
+
+/* ODI TRADERS — Premium black/gold mobile Run panel.
+ * Visual-only styling: preserves all controls, layout geometry and handlers.
+ */
+.bot .controls__section {
+    background: #090A0D !important;
+    border-top: 1px solid #B88D2D;
+    box-shadow: 0 -5px 18px rgb(0 0 0 / 45%);
+}
+
+.bot .controls__buttons {
+    background: #090A0D !important;
+}
+
+.bot .controls__animation,
+.bot .animation__wrapper {
+    background: #090A0D !important;
+}
+
+.bot .animation__run-button {
+    background: #17130A !important;
+    border: 1px solid #D4AF37 !important;
+    color: #F5D76E !important;
+    box-shadow: inset 0 0 0 1px rgb(212 175 55 / 12%);
+}
+
+.bot .animation__run-button .dc-btn__text {
+    color: #F5D76E !important;
+}
+
+.bot .animation__run-button .dc-btn__icon svg,
+.bot .animation__run-button .dc-btn__icon svg path {
+    fill: #D4AF37 !important;
+    color: #D4AF37 !important;
+}
+
+.bot .animation__container {
+    background: #111318 !important;
+    border: 1px solid #A98222 !important;
+}
+
+.bot .animation__text {
+    color: #F5F1E5 !important;
+}
+
+.bot .animation__progress-line {
+    background: #34312A !important;
+}
+
+.bot .animation__progress-bar {
+    background: #D4AF37 !important;
+}
+
+.bot .animation__progress .static-circle {
+    background: #B88D2D !important;
+}
+
+.bot .animation__progress .circular-wrapper.completed .static-circle,
+.bot .animation__progress .circular-wrapper.active .static-circle {
+    background: #F5D76E !important;
+}
+
+.bot .dc-drawer__toggle {
+    background: #111318 !important;
+    border-color: #A98222 !important;
+}
+
+.bot .dc-drawer__toggle svg {
+    fill: #D4AF37 !important;
+    color: #D4AF37 !important;
+}
