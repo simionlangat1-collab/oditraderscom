@@ -1309,3 +1309,53 @@ g.editing .blocklyEditableText {
     stroke-width: 2.5px;
     stroke-linejoin: round;
 }
+
+/* ODI TRADERS — Option 1: Premium Black + Metallic Gold.
+ * Presentation-only overrides scoped to the Bot Builder workspace.
+ * Preserve Blockly geometry, connections, fields, events and execution behavior.
+ */
+.bot-builder {
+    .blocklySvg .blocklyMainBackground {
+        fill: #090A0D !important;
+    }
+
+    .blocklyDraggable > .blocklyPath {
+        fill: #191A1E !important;
+        stroke: #A98222 !important;
+        stroke-width: 1.25px;
+        stroke-linejoin: round;
+        filter: drop-shadow(0 1px 2px rgb(0 0 0 / 55%));
+    }
+
+    .blocklyDraggable:has(.blocklyTextRootBlockHeader) > .blocklyPath {
+        fill: #211807 !important;
+        stroke: #D4AF37 !important;
+        stroke-width: 2.8px;
+        filter: drop-shadow(0 0 4px rgb(212 175 55 / 42%));
+    }
+
+    .blocklyText,
+    .blocklyNonEditableText > text,
+    .blocklyEditableText > text,
+    .blocklyEditableText > .blocklyEditableLabel {
+        fill: #F5F1E5 !important;
+    }
+
+    rect.blocklyFieldRect.blocklyDropdownRect,
+    .blocklyEditableText > rect:not(.blocklyDropdownRect),
+    .blocklyNonEditableText > rect:not(.blocklyDropdownRect) {
+        fill: #101216 !important;
+        stroke: #B88D2D !important;
+        stroke-width: 1.1px;
+    }
+
+    .blocklySelected > .blocklyPath {
+        stroke: #F5D76E !important;
+        stroke-width: 3px;
+        filter: drop-shadow(0 0 5px rgb(245 215 110 / 55%));
+    }
+
+    .blocklyHighlightedConnectionPath {
+        stroke: #F5D76E;
+    }
+}
