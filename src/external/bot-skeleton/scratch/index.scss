@@ -1359,3 +1359,31 @@ g.editing .blocklyEditableText {
         stroke: #F5D76E;
     }
 }
+
+/* Contrast correction: recolor Blockly's actual SVG paths and field surfaces.
+ * Scoped to the Bot Builder SVG; no dimensions, inputs, connections or behavior change.
+ */
+.bot-builder .blocklySvg {
+    .blocklyPath {
+        fill: #191A1E !important;
+        stroke: #A98222 !important;
+    }
+
+    .blocklyDraggable:has(.blocklyTextRootBlockHeader) > .blocklyPath {
+        fill: #211807 !important;
+        stroke: #D4AF37 !important;
+    }
+
+    .blocklyFieldRect {
+        fill: #101216 !important;
+        stroke: #B88D2D !important;
+    }
+
+    .blocklyText,
+    .blocklyDropdownText,
+    .blocklyNonEditableText > text,
+    .blocklyEditableText > text,
+    .blocklyEditableText > .blocklyEditableLabel {
+        fill: #F5F1E5 !important;
+    }
+}
