@@ -236,8 +236,9 @@ const SuperAnalysisTool = () => {
                     String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
                 const selected = available.find((item: any) => [
                     item.display_name,
+                    item.symbol_display_name,
+                    item.underlying_symbol_display_name,
                     item.underlying_symbol_name,
-                    item.market_display_name,
                 ].some(name => normalizeMarketName(name) === normalizeMarketName(market)));
                 const symbolByDisplayName: Record<string, string> = {
                     'Volatility 10 Index': 'R_10',
@@ -254,10 +255,10 @@ const SuperAnalysisTool = () => {
                 };
                 const availableSymbol = (item: any) => String(item.symbol || item.underlying_symbol || '');
                 const fallbackSymbol = symbolByDisplayName[market];
-                const resolvedSymbol = selected ? availableSymbol(selected)
-                    : available.find((item: any) => availableSymbol(item) === fallbackSymbol)
-                        ? fallbackSymbol
-                        : '';
+                // Use the canonical Deriv symbol as a fallback even if the
+                // public active_symbols payload omits it. The history/subscription
+                // requests below remain the authoritative availability check.
+                const resolvedSymbol = selected ? availableSymbol(selected) : fallbackSymbol || '';
                 if (!resolvedSymbol) {
                     throw new Error(`Deriv does not currently list an active symbol for ${market}. Please choose another available Volatility Index.`);
                 }
