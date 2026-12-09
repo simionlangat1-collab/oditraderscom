@@ -1502,3 +1502,44 @@ g.editing .blocklyEditableText {
     .blocklyFlyoutLabelText { fill: #7CFF00 !important; }
     .blocklyScrollbarHandle { fill: #087A20 !important; }
 }
+
+
+/* ODI TRADERS — light native Blockly parameter menus.
+ * Blockly mounts .blocklyDropDownDiv outside .bot-builder (under its widget
+ * layer), so these popup-only rules must be global. Do not style SVG blocks,
+ * neon frames, workspace bars, or trading controls here.
+ */
+.blocklyDropDownDiv,
+.blocklyDropDownDiv .blocklyDropDownContent,
+.blocklyDropDownDiv .blocklyDropDownNumPad,
+.blocklyDropDownDiv .goog-menu,
+.blocklyDropDownDiv .blocklyMenu {
+    background-color: #FFFFFF !important;
+    color: #333333 !important;
+    border-color: #CCCCCC !important;
+}
+
+.blocklyDropDownDiv .goog-menuitem,
+.blocklyDropDownDiv .goog-menuitem-content,
+.blocklyDropDownDiv .blocklyMenuItem,
+.blocklyDropDownDiv .blocklyMenuItemContent,
+.blocklyDropDownDiv .blocklyMenuItemContent.goog-menuitem-content {
+    background-color: transparent !important;
+    color: #333333 !important;
+    -webkit-text-fill-color: #333333 !important;
+}
+
+.blocklyDropDownDiv .goog-menuitem-highlight,
+.blocklyDropDownDiv .goog-menuitem-hover,
+.blocklyDropDownDiv .blocklyMenuItem:hover,
+.blocklyDropDownDiv .blocklyMenuItemSelected {
+    background-color: #E6E6E6 !important;
+    color: #222222 !important;
+    border-color: #E6E6E6 !important;
+}
+
+.blocklyDropDownDiv .goog-menuitem-disabled .goog-menuitem-content,
+.blocklyDropDownDiv .blocklyMenuItemDisabled {
+    color: #999999 !important;
+    -webkit-text-fill-color: #999999 !important;
+}
