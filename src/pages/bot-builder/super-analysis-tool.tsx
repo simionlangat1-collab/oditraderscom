@@ -181,15 +181,9 @@ const SuperAnalysisTool = () => {
             if (marketSocket?.readyState === WebSocket.OPEN || marketSocket?.readyState === WebSocket.CONNECTING) return;
             reconnectInFlight = true;
             try {
-                const available = api_base.active_symbols.length
-                    ? api_base.active_symbols
-                    : await api_base.getActiveSymbols();
-                const selected = (available || []).find((item: any) =>
-                    String(item.display_name || '').toLowerCase() === market.toLowerCase()
-                );
-                if (!selected?.symbol) throw new Error(`Unable to resolve the Deriv symbol for ${market}.`);
-                activeSymbol = String(selected.symbol);
-
+                // Resolve the market over this tool's own public socket. Do not
+                // depend on api_base.active_symbols or the authenticated trading
+                // socket: Floating Analysis must keep working independently.
                 const connectingSocket = new WebSocket(isProduction() ? WS_SERVERS.PRODUCTION : WS_SERVERS.STAGING);
                 marketSocket = connectingSocket;
                 await new Promise<void>((resolve, reject) => {
@@ -233,6 +227,14 @@ const SuperAnalysisTool = () => {
                     setTickStatus('connecting');
                     scheduleReconnect();
                 });
+
+                const symbolsResponse = await sendRequest({ active_symbols: 'brief' });
+                const available = symbolsResponse?.active_symbols || [];
+                const selected = available.find((item: any) =>
+                    String(item.display_name || '').toLowerCase() === market.toLowerCase()
+                );
+                if (!selected?.symbol) throw new Error(`Unable to resolve the Deriv symbol for ${market}.`);
+                activeSymbol = String(selected.symbol);
 
                 const historyResponse = await sendRequest({
                     ticks_history: activeSymbol,
