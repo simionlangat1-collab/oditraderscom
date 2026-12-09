@@ -1,8 +1,8 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const FRAME_CLASS = 'odt-workspace-gold-frame';
+const FRAME_CLASS = 'odt-workspace-neon-frame';
 const FRAME_EXTENSION = 280;
 const FRAME_CLEARANCE = 28;
-const FRAME_COLOR = '#d7ad3d';
+const FRAME_COLOR = '#39FF14';
 const FRAME_STROKE_WIDTH = 16;
 
 const scheduledWorkspaces = new WeakSet();
@@ -78,11 +78,11 @@ const getSafeRailX = (workspace, anchorX, top, bottom) => {
 
 const removeOldBlockFrames = workspace => {
     workspace.getAllBlocks(false).forEach(block => {
-        block.svgGroup_?.querySelectorAll(`.${FRAME_CLASS}, .odt-root-block-gold-frame`).forEach(node => node.remove());
+        block.svgGroup_?.querySelectorAll(`.${FRAME_CLASS}, .odt-root-block-neon-frame`).forEach(node => node.remove());
     });
 };
 
-const renderWorkspaceGoldFrame = workspace => {
+const renderWorkspaceNeonFrame = workspace => {
     if (!workspace || workspace.isFlyout || workspace.isDisposed?.()) return;
 
     const tradeBlock = workspace.getTopBlocks(false).find(block => block.type === 'trade_definition');
@@ -128,9 +128,9 @@ const renderWorkspaceGoldFrame = workspace => {
         frame.appendChild(line);
     };
 
-    // Extend horizontal rails beneath the yellow root-block edge by
+    // Extend horizontal rails beneath the neon root-block edge by
     // half their stroke width. Since the frame sits behind Blockly blocks,
-    // the block fill masks the overlap and the visible gold edges meet flush.
+    // the block fill masks the overlap and the visible neon-green edges meet flush.
     const jointOverlap = FRAME_STROKE_WIDTH / 2;
     const tradeJointX = tradeAnchor - direction * jointOverlap;
     const purchaseJointX = purchaseAnchor - direction * jointOverlap;
@@ -151,14 +151,14 @@ const renderWorkspaceGoldFrame = workspace => {
     }
 };
 
-export const updateRootBlockGoldFrame = block => {
+export const updateRootBlockNeonFrame = block => {
     const workspace = block?.workspace;
     if (!workspace || workspace.isFlyout || scheduledWorkspaces.has(workspace)) return;
 
     scheduledWorkspaces.add(workspace);
     const update = () => {
         scheduledWorkspaces.delete(workspace);
-        renderWorkspaceGoldFrame(workspace);
+        renderWorkspaceNeonFrame(workspace);
     };
 
     // Render after Blockly finishes laying out the changed blocks.
