@@ -213,13 +213,7 @@ const AccountSwitcher = observer(({ activeAccount, displayCurrency = 'USD', usdK
                                         `${displayedBalance} ${showKshBalance ? 'KSh' : getCurrencyDisplayCode(currency)}`
                                     )}
                                 </p>
-                                {currency?.toUpperCase() === 'USD' && displayCurrency === 'KSH' && (
-                                    <span className='acc-info__exchange-rate'>
-                                        {showKshBalance
-                                            ? `1 USD = ${Number(usdKesRate).toFixed(2)} KSh`
-                                            : 'USD/KES rate unavailable · showing USD'}
-                                    </span>
-                                )}
+
                             </div>
                         )}
                     </div>
