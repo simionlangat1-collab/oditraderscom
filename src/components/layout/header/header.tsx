@@ -24,7 +24,14 @@ const AppHeader = observer(() => {
             return 'USD';
         }
     });
-    const [usdKesRate, setUsdKesRate] = useState<number | null>(null);
+    const [usdKesRate, setUsdKesRate] = useState<number | null>(() => {
+        try {
+            const cachedRate = Number(localStorage.getItem('odi_usd_kes_rate'));
+            return Number.isFinite(cachedRate) && cachedRate > 0 ? cachedRate : null;
+        } catch {
+            return null;
+        }
+    });
 
     useEffect(() => {
         try {
@@ -35,7 +42,7 @@ const AppHeader = observer(() => {
     }, [balanceDisplayCurrency]);
 
     useEffect(() => {
-        if (balanceDisplayCurrency !== 'KSH') return;
+        // Preload the rate while the header is mounted so selecting KSH is immediate.
         const controller = new AbortController();
         fetch('https://open.er-api.com/v6/latest/USD', { signal: controller.signal })
             .then(response => {
@@ -46,6 +53,11 @@ const AppHeader = observer(() => {
                 const rate = Number(data?.rates?.KES);
                 if (data?.result === 'success' && Number.isFinite(rate) && rate > 0) {
                     setUsdKesRate(rate);
+                    try {
+                        localStorage.setItem('odi_usd_kes_rate', String(rate));
+                    } catch {
+                        // The live rate remains available in memory.
+                    }
                 } else {
                     throw new Error('USD/KES exchange rate is unavailable');
                 }
@@ -244,6 +256,8 @@ const AppHeader = observer(() => {
             isOAuthPending,
             handleLogin,
             handleSignup,
+            balanceDisplayCurrency,
+            usdKesRate,
         ]
     );
 
