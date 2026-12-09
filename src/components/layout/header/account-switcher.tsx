@@ -210,7 +210,7 @@ const AccountSwitcher = observer(({ activeAccount, displayCurrency = 'USD', usdK
                                     {!currency ? (
                                         <Localize i18n_default_text='No currency assigned' />
                                     ) : (
-                                        `${displayedBalance} ${showKshBalance ? 'KSh' : getCurrencyDisplayCode(currency)}`
+                                        `${showKshBalance ? 'KSh. ' : ''}${displayedBalance}${showKshBalance ? '' : ` ${getCurrencyDisplayCode(currency)}`}`
                                     )}
                                 </p>
 
