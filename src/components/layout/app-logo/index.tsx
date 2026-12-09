@@ -9,7 +9,16 @@ import './app-logo.scss';
 
 export const AppLogo = () => {
     return (
-        <a href='/' className='app-header__logo' aria-label={localize('Home')}>
+        <a
+            href='/'
+            className='app-header__logo'
+            aria-label={localize('Refresh page')}
+            title={localize('Refresh page')}
+            onClick={event => {
+                event.preventDefault();
+                window.location.reload();
+            }}
+        >
             <LogoMark height={32} />
         </a>
     );
