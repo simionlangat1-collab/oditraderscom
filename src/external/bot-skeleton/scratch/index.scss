@@ -1390,78 +1390,67 @@ g.editing .blocklyEditableText {
 
 
 /* ODI TRADERS — Neon Green + Black Blockly block theme.
- * Apply consistently to every Blockly block, including trading parameters,
- * connected child blocks, flyout blocks and editable fields.
- * Presentation-only: no Blockly structure, geometry, values, connections,
- * event handlers, generators or execution logic are modified.
+ * Explicitly cover every rendered Blockly path, including root sections and
+ * fixed Trade Definition children (Market, Trade Type, Contract Type).
+ * Presentation-only; no block definitions or trading behavior changed.
  */
 .bot-builder {
-    .blocklySvg .blocklyMainBackground {
+    .blocklySvg .blocklyMainBackground,
+    .blocklyFlyoutBackground,
+    .flyout .blocklyMainBackground {
         fill: #030803 !important;
     }
 
-    .blocklyFlyoutBackground,
-    .flyout .blocklyMainBackground {
-        fill: #050B05 !important;
-        fill-opacity: 1 !important;
-    }
-
-    /* All Blockly blocks share the same dark surface and neon outline. */
-    .blocklyDraggable > .blocklyPath {
+    .blocklySvg .blocklyPath,
+    .blocklySvg .blocklyDraggable > .blocklyPath,
+    .blocklyFlyout .blocklyPath {
         fill: #071007 !important;
         stroke: #39FF14 !important;
-        stroke-width: 1.5px !important;
-        stroke-linejoin: round;
-        filter: drop-shadow(0 0 2px rgb(57 255 20 / 18%));
+        stroke-width: 1.8px !important;
+        stroke-linejoin: round !important;
+        filter: drop-shadow(0 0 3px rgb(57 255 20 / 28%)) !important;
     }
 
-    /* Main section/header blocks retain a stronger, continuous frame. */
-    .blocklyDraggable:has(.blocklyTextRootBlockHeader) > .blocklyPath {
+    .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) > .blocklyPath {
         fill: #0A1B0A !important;
         stroke: #7CFF00 !important;
-        stroke-width: 2.8px !important;
-        stroke-linejoin: round;
-        filter: drop-shadow(0 0 5px rgb(57 255 20 / 38%));
+        stroke-width: 3px !important;
+        filter: drop-shadow(0 0 6px rgb(57 255 20 / 45%)) !important;
     }
 
-    /* Inputs, dropdowns and editable value surfaces inside every block. */
-    rect.blocklyFieldRect,
-    .blocklyEditableText > rect:not(.blocklyDropdownRect),
-    .blocklyNonEditableText > rect:not(.blocklyDropdownRect) {
+    .blocklySvg .blocklyFieldRect,
+    .blocklySvg rect.blocklyDropdownRect,
+    .blocklySvg .blocklyEditableText > rect,
+    .blocklySvg .blocklyNonEditableText > rect {
         fill: #050805 !important;
         stroke: #087A20 !important;
-        stroke-width: 1.2px !important;
+        stroke-width: 1.3px !important;
     }
 
-    .blocklyText,
-    .blocklyDropdownText,
-    .blocklyNonEditableText > text,
-    .blocklyEditableText > text,
-    .blocklyEditableText > .blocklyEditableLabel {
+    .blocklySvg .blocklyText,
+    .blocklySvg .blocklyDropdownText,
+    .blocklySvg .blocklyNonEditableText > text,
+    .blocklySvg .blocklyEditableText > text,
+    .blocklySvg .blocklyEditableText > .blocklyEditableLabel {
         fill: #FFFFFF !important;
     }
 
-    .blocklySelected > .blocklyPath {
+    .blocklySvg .blocklySelected > .blocklyPath {
         stroke: #7CFF00 !important;
-        stroke-width: 3px !important;
-        filter: drop-shadow(0 0 6px rgb(124 255 0 / 60%));
+        stroke-width: 3.5px !important;
+        filter: drop-shadow(0 0 7px rgb(124 255 0 / 65%)) !important;
     }
 
-    .blocklyHighlightedConnectionPath,
-    .blocklyInsertionMarker > .blocklyPath {
+    .blocklySvg .blocklyHighlightedConnectionPath,
+    .blocklySvg .blocklyInsertionMarker > .blocklyPath {
         stroke: #7CFF00 !important;
     }
 
     .blocklyWidgetDiv.fieldTextInput {
         border: 2px solid #39FF14 !important;
         border-radius: 12px;
-        background: linear-gradient(145deg, #071007, #030803) !important;
-        box-shadow: 0 0 0 1px rgb(57 255 20 / 18%), 0 0 18px rgb(57 255 20 / 32%);
-    }
-
-    .blocklyWidgetDiv.fieldTextInput:focus-within {
-        border-color: #7CFF00 !important;
-        box-shadow: 0 0 0 2px rgb(124 255 0 / 18%), 0 0 22px rgb(57 255 20 / 48%);
+        background: #050805 !important;
+        box-shadow: 0 0 0 1px rgb(57 255 20 / 20%), 0 0 18px rgb(57 255 20 / 35%);
     }
 
     .blocklyWidgetDiv.fieldTextInput .blocklyHtmlInput {
@@ -1473,29 +1462,15 @@ g.editing .blocklyEditableText {
 
     .blocklyDropDownDiv,
     .blocklyDropDownContent,
-    .blocklyDropDownNumPad {
-        background: #050805 !important;
-        color: #FFFFFF !important;
-        border-color: #39FF14 !important;
-    }
-
+    .blocklyDropDownNumPad,
     .blocklyDropDownDiv .goog-menu,
     .blocklyDropDownDiv .goog-menuitem,
     .blocklyDropDownDiv .goog-menuitem-content {
         background: #050805 !important;
         color: #FFFFFF !important;
+        border-color: #39FF14 !important;
     }
 
-    .blocklyFlyoutLabelText {
-        fill: #7CFF00 !important;
-    }
-
-    .blocklyScrollbarHandle {
-        fill: #087A20 !important;
-    }
-
-    .blocklyScrollbarBackground:hover + .blocklyScrollbarHandle,
-    .blocklyScrollbarHandle:hover {
-        fill: #39FF14 !important;
-    }
+    .blocklyFlyoutLabelText { fill: #7CFF00 !important; }
+    .blocklyScrollbarHandle { fill: #087A20 !important; }
 }
