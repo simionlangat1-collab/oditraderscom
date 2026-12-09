@@ -276,24 +276,26 @@ const AppHeader = observer(() => {
                     <AppLogo />
                     {isDesktop ? <MenuItems /> : null}
                 </Wrapper>
-                <div className='odi-balance-currency-toggle' role='group' aria-label='Account balance display currency'>
-                    <button
-                        type='button'
-                        className={balanceDisplayCurrency === 'KSH' ? 'odi-balance-currency-toggle__option' : 'odi-balance-currency-toggle__option odi-balance-currency-toggle__option--active'}
-                        aria-pressed={balanceDisplayCurrency === 'USD'}
-                        onClick={() => setBalanceDisplayCurrency('USD')}
-                    >
-                        USD
-                    </button>
-                    <button
-                        type='button'
-                        className={balanceDisplayCurrency === 'KSH' ? 'odi-balance-currency-toggle__option odi-balance-currency-toggle__option--active' : 'odi-balance-currency-toggle__option'}
-                        aria-pressed={balanceDisplayCurrency === 'KSH'}
-                        onClick={() => setBalanceDisplayCurrency('KSH')}
-                    >
-                        KSH
-                    </button>
-                </div>
+                {activeLoginid && !is_account_regenerating && (
+                    <div className='odi-balance-currency-toggle' role='group' aria-label='Account balance display currency'>
+                        <button
+                            type='button'
+                            className={balanceDisplayCurrency === 'KSH' ? 'odi-balance-currency-toggle__option' : 'odi-balance-currency-toggle__option odi-balance-currency-toggle__option--active'}
+                            aria-pressed={balanceDisplayCurrency === 'USD'}
+                            onClick={() => setBalanceDisplayCurrency('USD')}
+                        >
+                            USD
+                        </button>
+                        <button
+                            type='button'
+                            className={balanceDisplayCurrency === 'KSH' ? 'odi-balance-currency-toggle__option odi-balance-currency-toggle__option--active' : 'odi-balance-currency-toggle__option'}
+                            aria-pressed={balanceDisplayCurrency === 'KSH'}
+                            onClick={() => setBalanceDisplayCurrency('KSH')}
+                        >
+                            KSH
+                        </button>
+                    </div>
+                )}
                 <Wrapper variant='right'>
                     {renderAccountSection('right')}
                 </Wrapper>
