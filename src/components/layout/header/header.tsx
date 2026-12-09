@@ -179,7 +179,7 @@ const AppHeader = observer(() => {
                     return (
                         <div className='auth-actions'>
                             <div className='account-info'>
-                                <AccountSwitcher activeAccount={activeAccount} />
+                                <AccountSwitcher activeAccount={activeAccount} displayCurrency={balanceDisplayCurrency} usdKesRate={usdKesRate} />
                             </div>
                         </div>
                     );
