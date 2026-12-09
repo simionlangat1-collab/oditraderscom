@@ -233,7 +233,7 @@ const SuperAnalysisTool = () => {
                 // Deriv's active_symbols response has used both legacy and
                 // current field names. Resolve against either schema.
                 const normalizeMarketName = (value: unknown) =>
-                    String(value || '').trim().replace(/\\s+/g, ' ').toLowerCase();
+                    String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
                 const selected = available.find((item: any) => [
                     item.display_name,
                     item.underlying_symbol_name,
