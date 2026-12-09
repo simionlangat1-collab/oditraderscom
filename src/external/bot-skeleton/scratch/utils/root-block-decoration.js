@@ -151,7 +151,7 @@ const renderWorkspaceNeonFrame = workspace => {
     }
 };
 
-export const updateRootBlockNeonFrame = block => {
+export const updateRootBlockGoldFrame = block => {
     const workspace = block?.workspace;
     if (!workspace || workspace.isFlyout || scheduledWorkspaces.has(workspace)) return;
 
