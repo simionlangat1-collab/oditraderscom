@@ -1,9 +1,9 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
+import { observer as globalObserver } from '@/external/bot-skeleton/utils/observer';
 import { WS_SERVERS, isProduction } from '@/components/shared/utils/config';
 import './super-analysis-tool.scss';
-import SafetyModeToggle from './safety-mode-toggle';
 
 const VOLATILITY_MARKETS = [
     'Volatility 10 Index',
@@ -37,6 +37,7 @@ const SuperAnalysisTool = () => {
     const [selectedWindow, setSelectedWindow] = React.useState(30);
     const analysisWindows = [30, 60, 120, 1000];
     const [ticks, setTicks] = React.useState<AnalysisTick[]>([]);
+    const [botLiveTick, setBotLiveTick] = React.useState<{ symbol: string; digit: number; sequence: number } | null>(null);
     const [tickStatus, setTickStatus] = React.useState<'connecting' | 'connected' | 'disconnected'>('disconnected');
     const [tickError, setTickError] = React.useState('');
     const [position, setPosition] = React.useState({ x: 0, y: 0 });
@@ -78,6 +79,26 @@ const SuperAnalysisTool = () => {
         }));
     }, [frequencies, analysisTicks.length]);
     const latestTick = analysisTicks.length ? analysisTicks[analysisTicks.length - 1] : null;
+    const botTickMarket = botLiveTick
+        ? api_base.active_symbols.find((item: any) => String(item.symbol) === botLiveTick.symbol)?.display_name
+        : null;
+    const cursorDigit = api_base.is_running
+        ? (String(botTickMarket || '').toLowerCase() === market.toLowerCase() ? botLiveTick?.digit ?? null : null)
+        : latestTick?.digit ?? null;
+
+    React.useEffect(() => {
+        const onBotLiveTick = (tick: { symbol: string; digit: number; sequence: number }) => {
+            if (api_base.is_running) setBotLiveTick(tick);
+        };
+        const onBotStop = () => setBotLiveTick(null);
+
+        globalObserver.register('bot.live_tick', onBotLiveTick);
+        globalObserver.register('bot.stop', onBotStop);
+        return () => {
+            globalObserver.unregister('bot.live_tick', onBotLiveTick);
+            globalObserver.unregister('bot.stop', onBotStop);
+        };
+    }, []);
 
     React.useEffect(() => {
         if (!is_open) {
@@ -160,15 +181,9 @@ const SuperAnalysisTool = () => {
             if (marketSocket?.readyState === WebSocket.OPEN || marketSocket?.readyState === WebSocket.CONNECTING) return;
             reconnectInFlight = true;
             try {
-                const available = api_base.active_symbols.length
-                    ? api_base.active_symbols
-                    : await api_base.getActiveSymbols();
-                const selected = (available || []).find((item: any) =>
-                    String(item.display_name || '').toLowerCase() === market.toLowerCase()
-                );
-                if (!selected?.symbol) throw new Error(`Unable to resolve the Deriv symbol for ${market}.`);
-                activeSymbol = String(selected.symbol);
-
+                // Resolve the market over this tool's own public socket. Do not
+                // depend on api_base.active_symbols or the authenticated trading
+                // socket: Floating Analysis must keep working independently.
                 const connectingSocket = new WebSocket(isProduction() ? WS_SERVERS.PRODUCTION : WS_SERVERS.STAGING);
                 marketSocket = connectingSocket;
                 await new Promise<void>((resolve, reject) => {
@@ -212,6 +227,42 @@ const SuperAnalysisTool = () => {
                     setTickStatus('connecting');
                     scheduleReconnect();
                 });
+
+                const symbolsResponse = await sendRequest({ active_symbols: 'brief' });
+                const available = symbolsResponse?.active_symbols || [];
+                // Deriv's active_symbols response has used both legacy and
+                // current field names. Resolve against either schema.
+                const normalizeMarketName = (value: unknown) =>
+                    String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+                const selected = available.find((item: any) => [
+                    item.display_name,
+                    item.symbol_display_name,
+                    item.underlying_symbol_display_name,
+                    item.underlying_symbol_name,
+                ].some(name => normalizeMarketName(name) === normalizeMarketName(market)));
+                const symbolByDisplayName: Record<string, string> = {
+                    'Volatility 10 Index': 'R_10',
+                    'Volatility 25 Index': 'R_25',
+                    'Volatility 50 Index': 'R_50',
+                    'Volatility 75 Index': 'R_75',
+                    'Volatility 100 Index': 'R_100',
+                    'Volatility 10 (1s) Index': '1HZ10V',
+                    'Volatility 25 (1s) Index': '1HZ25V',
+                    'Volatility 50 (1s) Index': '1HZ50V',
+                    'Volatility 75 (1s) Index': '1HZ75V',
+                    'Volatility 90 (1s) Index': '1HZ90V',
+                    'Volatility 100 (1s) Index': '1HZ100V',
+                };
+                const availableSymbol = (item: any) => String(item.symbol || item.underlying_symbol || '');
+                const fallbackSymbol = symbolByDisplayName[market];
+                // Use the canonical Deriv symbol as a fallback even if the
+                // public active_symbols payload omits it. The history/subscription
+                // requests below remain the authoritative availability check.
+                const resolvedSymbol = selected ? availableSymbol(selected) : fallbackSymbol || '';
+                if (!resolvedSymbol) {
+                    throw new Error(`Deriv does not currently list an active symbol for ${market}. Please choose another available Volatility Index.`);
+                }
+                activeSymbol = resolvedSymbol;
 
                 const historyResponse = await sendRequest({
                     ticks_history: activeSymbol,
@@ -339,7 +390,6 @@ const SuperAnalysisTool = () => {
             >
                 <span aria-hidden='true'>▥</span>
             </button>
-            <SafetyModeToggle />
 
             {is_open &&
                 createPortal(
@@ -401,12 +451,12 @@ const SuperAnalysisTool = () => {
                                 {frequencies.map(item => (
                                     <div
                                         key={item.digit}
-                                        className={['super-analysis-tool__digit-card', rankClassByDigit.get(item.digit) || '', latestTick?.digit === item.digit ? 'is-current' : ''].filter(Boolean).join(' ')}
+                                        className={['super-analysis-tool__digit-card', rankClassByDigit.get(item.digit) || '', cursorDigit === item.digit ? 'is-current' : ''].filter(Boolean).join(' ')}
                                     >
                                         <div className='super-analysis-tool__digit' aria-label={`Digit ${item.digit}, ${item.percentage.toFixed(1)} percent`}>
                                             <span className='super-analysis-tool__digit-number'>{item.digit}</span>
                                             <strong className='super-analysis-tool__digit-percentage'>{item.percentage.toFixed(1)}%</strong>
-                                            {latestTick?.digit === item.digit && <span className='super-analysis-tool__tick-cursor' aria-label='Latest tick' />}
+                                            {cursorDigit === item.digit && <span className='super-analysis-tool__tick-cursor' aria-label='Latest tick' />}
                                         </div>
                                     </div>
                                 ))}

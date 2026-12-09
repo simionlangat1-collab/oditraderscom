@@ -20,7 +20,17 @@ const parseOhlc = ohlc => ({
 
 const parseCandles = candles => candles.map(t => parseOhlc(t));
 
-const updateTicks = (ticks, newTick) => (getLast(ticks).epoch >= newTick.epoch ? ticks : [...ticks.slice(1), newTick]);
+const updateTicks = (ticks, newTick) => {
+    const lastTick = getLast(ticks);
+    // Several distinct price updates can arrive within the same Unix second.
+    // Epoch alone is not a unique tick identifier.
+    // A repeated quote in the same Unix second can still be a distinct live tick.
+    // Only reject out-of-order messages; each accepted message advances the tick sequence.
+    if (lastTick.epoch > newTick.epoch) {
+        return ticks;
+    }
+    return [...ticks.slice(1), newTick];
+};
 
 const updateCandles = (candles, ohlc) => {
     const lastCandle = getLast(candles);
@@ -50,6 +60,9 @@ export default class TicksService {
         this.ticks_history_promise = null;
         this.active_symbols_promise = null;
         this.candles_promise = null;
+        this.messageSubscription = null;
+        this.isUnsubscribed = false;
+        this.subscriptionGeneration = 0;
 
         this.observe();
     }
@@ -91,8 +104,21 @@ export default class TicksService {
         });
     }
 
+    resume() {
+        // A market change intentionally reuses this interpreter after its old
+        // tick stream was stopped. Invalidate pending pre-stop monitor requests.
+        this.subscriptionGeneration += 1;
+        this.isUnsubscribed = false;
+
+        // unsubscribeFromTicksService() also detaches the API message listener.
+        // Reattach it before monitoring the newly selected market so live ticks
+        // reach this interpreter without requiring a Stop/Run cycle.
+        this.observe();
+    }
+
     monitor(options) {
         return new Promise((resolve, reject) => {
+            const generation = this.subscriptionGeneration;
             const { symbol, granularity, callback } = options;
 
             const type = getType(granularity);
@@ -100,6 +126,22 @@ export default class TicksService {
             const key = getUUID();
             this.request(options)
                 .then(() => {
+                    if (this.isUnsubscribed || generation !== this.subscriptionGeneration) {
+                        // The history request may finish after Stop. Forget its
+                        // late subscription explicitly so it cannot leak into
+                        // the next interpreter session.
+                        const subscriptionId =
+                            type === 'ticks'
+                                ? this.subscriptions.getIn(['tick', symbol])
+                                : this.subscriptions.getIn(['ohlc', symbol, Number(granularity)]);
+                        if (subscriptionId && api_base.api) {
+                            api_base.api
+                                .forget(subscriptionId)
+                                .catch(error => globalObserver.emit('Error', error));
+                        }
+                        resolve(null);
+                        return;
+                    }
                     if (type === 'ticks') {
                         this.tickListeners = this.tickListeners.setIn([symbol, key], callback);
                         globalObserver.emit('bot.bot_ready');
@@ -203,8 +245,8 @@ export default class TicksService {
     }
 
     observe() {
-        if (api_base.api) {
-            const subscription = api_base.api.onMessage().subscribe(({ data }) => {
+        if (api_base.api && !this.messageSubscription) {
+            this.messageSubscription = api_base.api.onMessage().subscribe(({ data }) => {
                 if (data.msg_type === 'tick') {
                     const { tick } = data;
                     const { symbol, id } = tick;
@@ -227,7 +269,6 @@ export default class TicksService {
                     }
                 }
             });
-            api_base.pushSubscription(subscription);
         }
     }
 
@@ -357,6 +398,19 @@ export default class TicksService {
     };
 
     unsubscribeFromTicksService() {
+        // A stopped interpreter must no longer observe shared API messages.
+        // Otherwise its stale tick listener can publish bot.live_tick events
+        // into the next run's Entry Point waiter.
+        this.isUnsubscribed = true;
+        this.subscriptionGeneration += 1;
+        this.messageSubscription?.unsubscribe();
+        this.messageSubscription = null;
+        this.tickListeners = Map();
+        this.ohlcListeners = Map();
+        this.ticks = Map();
+        this.candles = Map();
+        this.subscriptions = Map();
+
         return new Promise((resolve, reject) => {
             this.forget()
                 .then(() => {

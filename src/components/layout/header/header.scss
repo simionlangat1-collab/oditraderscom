@@ -295,3 +295,87 @@
     from { transform: rotate(0deg); }
     to   { transform: rotate(360deg); }
 }
+
+/* ODI TRADERS — neon green/black app header. Visual-only overrides. */
+.layout .deriv-header,
+.layout .app-header {
+    background: #050805 !important;
+    color: #FFFFFF !important;
+    border-bottom: 1px solid #39FF14;
+    box-shadow: 0 3px 16px rgb(57 255 20 / 12%);
+}
+.layout .deriv-header *,
+.layout .app-header * { color: inherit; }
+.layout .app-header svg path,
+.layout .app-header svg > g > path { fill: #7CFF00; }
+.layout .app-header .deriv-account-switcher__balance,
+.layout .app-header .deriv-account-switcher__currency,
+.layout .app-header .deriv-account-switcher__button,
+.layout .app-header .deriv-account-switcher__button span { color: #FFFFFF !important; }
+.layout .app-header .deriv-account-switcher__balance + svg > path { fill: #7CFF00 !important; }
+
+
+/* ODI TRADERS — centered balance-only currency selector. */
+.layout .app-header {
+    position: relative;
+}
+
+.odi-balance-currency-toggle {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 5;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid rgb(57 255 20 / 55%);
+    border-radius: 999px;
+    background: #050805;
+    box-shadow: 0 0 10px rgb(57 255 20 / 12%);
+    white-space: nowrap;
+
+    &__option {
+        min-width: 4.2rem;
+        min-height: 2.7rem;
+        padding: 0.35rem 0.9rem;
+        border: 0;
+        border-radius: 999px;
+        background: transparent;
+        color: #b8c5b5;
+        font-size: 1.1rem;
+        font-weight: 800;
+        line-height: 1;
+        cursor: pointer;
+
+        &--active {
+            background: #39ff14;
+            color: #061006;
+            box-shadow: 0 0 8px rgb(57 255 20 / 35%);
+        }
+
+        &:focus-visible {
+            outline: 2px solid #ffffff;
+            outline-offset: 2px;
+        }
+    }
+}
+
+@media (max-width: 767px) {
+    .odi-balance-currency-toggle {
+        gap: 1px;
+        padding: 2px;
+
+        &__option {
+            min-width: 3.5rem;
+            min-height: 2.5rem;
+            padding: 0.3rem 0.65rem;
+            font-size: 1rem;
+        }
+    }
+
+    .layout .app-header .acc-info {
+        padding-inline: 0.5rem;
+    }
+}

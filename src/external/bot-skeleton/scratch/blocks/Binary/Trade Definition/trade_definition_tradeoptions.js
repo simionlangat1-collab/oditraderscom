@@ -135,6 +135,19 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
 
         const is_load_event = /^dbot-load/.test(event.group);
 
+        // Listen from Trade Options itself so a Contract Type dropdown selection
+        // updates the two digit fields without coupling to Trade Type refresh events.
+        if (
+            event.type === window.Blockly.Events.BLOCK_CHANGE &&
+            event.name === 'TYPE_LIST' &&
+            !is_load_event
+        ) {
+            const changed_block = this.workspace.getBlockById(event.blockId);
+            if (changed_block?.type === 'trade_definition_contracttype') {
+                this.updateContractDigitDefaults(changed_block.getFieldValue('TYPE_LIST'));
+            }
+        }
+
         if (event.type === window.Blockly.Events.BLOCK_CREATE && event.ids.includes(this.id)) {
             if (is_load_event) {
                 // Do NOT touch any values when a strategy is being loaded.
@@ -511,8 +524,34 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
                 }
             });
     },
+    updateContractDigitDefaults(contract_type) {
+        const normalized_type = String(contract_type || '').toLowerCase();
+        // The Contract Type dropdown stores Deriv contract identifiers,
+        // not the visible labels "Over" and "Under".
+        const digit_defaults =
+            normalized_type === 'digitover' || normalized_type === 'over'
+                ? { prediction: 2, recovery_digit: 3 }
+                : normalized_type === 'digitunder' || normalized_type === 'under'
+                  ? { prediction: 7, recovery_digit: 6 }
+                  : null;
+
+        // "Both" is the neutral initial state and must not set either digit pair.
+        if (!digit_defaults) return;
+
+        const prediction_block = this.getInput('PREDICTION')?.connection?.targetBlock();
+        const recovery_digit_block = this.getInput('RECOVERY_DIGIT')?.connection?.targetBlock();
+
+        runIrreversibleEvents(() => {
+            if (prediction_block?.isShadow()) {
+                prediction_block.setFieldValue(digit_defaults.prediction, 'NUM');
+            }
+            if (recovery_digit_block?.isShadow()) {
+                recovery_digit_block.setFieldValue(digit_defaults.recovery_digit, 'NUM');
+            }
+        });
+    },
     updatePredictionInput(should_use_default_value) {
-        // Render the numeric input immediately; API data may arrive later or be unavailable.
+        // Render the numeric inputs immediately; API data may arrive later or be unavailable.
         this.createPredictionInput([1]);
 
         const { contracts_for } = ApiHelpers?.instance ?? {};
@@ -523,6 +562,7 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
                 Array.isArray(prediction_range) && prediction_range.length > 0 ? prediction_range : [1];
             this.createPredictionInput(available_range);
 
+            // Preserve the existing API-derived prediction default for this Trade Type refresh.
             if (should_use_default_value) {
                 const prediction_input = this.getInput('PREDICTION');
                 const { connection } = prediction_input ?? {};

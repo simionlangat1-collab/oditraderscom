@@ -17,6 +17,59 @@ import './header.scss';
 
 const AppHeader = observer(() => {
     const { isDesktop } = useDevice();
+    const [balanceDisplayCurrency, setBalanceDisplayCurrency] = useState<'USD' | 'KSH'>(() => {
+        try {
+            return localStorage.getItem('odi_balance_display_currency') === 'KSH' ? 'KSH' : 'USD';
+        } catch {
+            return 'USD';
+        }
+    });
+    const [usdKesRate, setUsdKesRate] = useState<number | null>(() => {
+        try {
+            const cachedRate = Number(localStorage.getItem('odi_usd_kes_rate'));
+            return Number.isFinite(cachedRate) && cachedRate > 0 ? cachedRate : null;
+        } catch {
+            return null;
+        }
+    });
+
+    useEffect(() => {
+        try {
+            localStorage.setItem('odi_balance_display_currency', balanceDisplayCurrency);
+        } catch {
+            // Keep the in-memory preference if browser storage is unavailable.
+        }
+    }, [balanceDisplayCurrency]);
+
+    useEffect(() => {
+        // Preload the rate while the header is mounted so selecting KSH is immediate.
+        const controller = new AbortController();
+        fetch('https://open.er-api.com/v6/latest/USD', { signal: controller.signal })
+            .then(response => {
+                if (!response.ok) throw new Error('Unable to load USD/KES exchange rate');
+                return response.json();
+            })
+            .then(data => {
+                const rate = Number(data?.rates?.KES);
+                if (data?.result === 'success' && Number.isFinite(rate) && rate > 0) {
+                    setUsdKesRate(rate);
+                    try {
+                        localStorage.setItem('odi_usd_kes_rate', String(rate));
+                    } catch {
+                        // The live rate remains available in memory.
+                    }
+                } else {
+                    throw new Error('USD/KES exchange rate is unavailable');
+                }
+            })
+            .catch(error => {
+                if (error?.name !== 'AbortError') {
+                    console.warn('ODI balance display: USD/KES rate unavailable', error);
+                    setUsdKesRate(null);
+                }
+            });
+        return () => controller.abort();
+    }, [balanceDisplayCurrency]);
     const { isAuthorizing, activeLoginid, setIsAuthorizing } = useApiBase();
     const { client } = useStore() ?? {};
     const [authTimeout, setAuthTimeout] = useState(false);
@@ -129,7 +182,7 @@ const AppHeader = observer(() => {
                     return (
                         <div className='auth-actions'>
                             <div className='account-info'>
-                                <AccountSwitcher activeAccount={activeAccount} />
+                                <AccountSwitcher activeAccount={activeAccount} displayCurrency={balanceDisplayCurrency} usdKesRate={usdKesRate} />
                             </div>
                         </div>
                     );
@@ -138,7 +191,7 @@ const AppHeader = observer(() => {
                     return (
                         <div className='auth-actions'>
                             <div className='account-info'>
-                                <AccountSwitcher activeAccount={activeAccount} />
+                                <AccountSwitcher activeAccount={activeAccount} displayCurrency={balanceDisplayCurrency} usdKesRate={usdKesRate} />
                             </div>
                         </div>
                     );
@@ -203,6 +256,8 @@ const AppHeader = observer(() => {
             isOAuthPending,
             handleLogin,
             handleSignup,
+            balanceDisplayCurrency,
+            usdKesRate,
         ]
     );
 
@@ -221,6 +276,26 @@ const AppHeader = observer(() => {
                     <AppLogo />
                     {isDesktop ? <MenuItems /> : null}
                 </Wrapper>
+                {activeLoginid && !is_account_regenerating && (
+                    <div className='odi-balance-currency-toggle' role='group' aria-label='Account balance display currency'>
+                        <button
+                            type='button'
+                            className={balanceDisplayCurrency === 'KSH' ? 'odi-balance-currency-toggle__option' : 'odi-balance-currency-toggle__option odi-balance-currency-toggle__option--active'}
+                            aria-pressed={balanceDisplayCurrency === 'USD'}
+                            onClick={() => setBalanceDisplayCurrency('USD')}
+                        >
+                            USD
+                        </button>
+                        <button
+                            type='button'
+                            className={balanceDisplayCurrency === 'KSH' ? 'odi-balance-currency-toggle__option odi-balance-currency-toggle__option--active' : 'odi-balance-currency-toggle__option'}
+                            aria-pressed={balanceDisplayCurrency === 'KSH'}
+                            onClick={() => setBalanceDisplayCurrency('KSH')}
+                        >
+                            KSH
+                        </button>
+                    </div>
+                )}
                 <Wrapper variant='right'>
                     {renderAccountSection('right')}
                 </Wrapper>

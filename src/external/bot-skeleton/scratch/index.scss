@@ -28,6 +28,11 @@ $colour_toolboxSelected: $black;
         fill: $black !important;
     }
 
+    /* Keep the main Bot Builder sheet charcoal while leaving block surfaces unchanged. */
+    .zelos-renderer.zelos_renderer-theme .blocklyMainBackground {
+        fill: #111318 !important;
+    }
+
     .flyout rect.blocklyFieldRect.blocklyDropdownRect,
     .flyout .zelos-renderer.classic-theme .blocklyMainBackground {
         fill: #151816 !important;
@@ -648,19 +653,40 @@ drag a block and selected text moves instead.
         fill: transparent;
     }
 
+    /*
+     * ODI TRADERS classic gold treatment for Blockly's native field editor.
+     * Keep the editor's DOM, positioning, sizing and event handling untouched.
+     */
     .blocklyWidgetDiv.fieldTextInput {
         overflow: hidden;
-        border: 2px solid #d9a441 !important;
-        border-radius: 10px;
-        background: #101010;
-        box-shadow: 0 0 16px rgb(255 193 7 / 28%);
+        border: 3px double #D4AF37 !important;
+        border-radius: 13px;
+        background:
+            radial-gradient(circle at 50% 0%, rgb(245 215 110 / 12%), transparent 58%),
+            linear-gradient(145deg, #172641 0%, #101B30 58%, #0B1425 100%);
+        box-shadow:
+            0 0 0 1px rgb(212 175 55 / 22%),
+            0 0 18px rgb(212 175 55 / 34%),
+            0 8px 24px rgb(0 0 0 / 42%);
+        transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+
+    .blocklyWidgetDiv.fieldTextInput:focus-within {
+        border-color: #F5D76E !important;
+        box-shadow:
+            0 0 0 2px rgb(245 215 110 / 16%),
+            0 0 22px rgb(212 175 55 / 42%),
+            0 8px 24px rgb(0 0 0 / 48%);
     }
 
     .blocklyWidgetDiv.fieldTextInput .blocklyHtmlInput {
-        color: #fff;
+        color: #F5D76E;
         background: transparent;
-        caret-color: #ffd34d;
+        caret-color: #F5D76E;
         font-size: 16px;
+        font-weight: 700;
+        letter-spacing: 0.2px;
+        -webkit-text-fill-color: #F5D76E;
     }
 
     .blocklyHtmlInput {
@@ -677,7 +703,7 @@ drag a block and selected text moves instead.
 
     .blocklyMainBackground {
         stroke-width: 0;
-        fill: #fff;
+        fill: #111318;
     }
 
     .blocklyMutatorBackground {
@@ -1256,6 +1282,11 @@ drag a block and selected text moves instead.
     }
 }
 
+/* ODI TRADERS: darken the main Blockly workspace sheet only. */
+.blocklySvg .blocklyMainBackground {
+    fill: #111318 !important;
+}
+
 .blocklyNonEditableText:has(> .blocklyCheckbox) .blocklyFieldRect,
 .blocklyEditableText:has(> .blocklyCheckbox) .blocklyFieldRect {
     width: 16px;
@@ -1266,4 +1297,249 @@ drag a block and selected text moves instead.
 
 g.editing .blocklyEditableText {
     display: none !important;
+}
+
+/*
+ * ODI TRADERS: complete the gold frame around the major Blockly section blocks.
+ * This is presentation-only: it styles the existing SVG outline and does not
+ * add, remove, resize, connect, or otherwise modify any Blockly inputs.
+ */
+.bot-builder .blocklyDraggable:has(.blocklyTextRootBlockHeader) > .blocklyPath {
+    stroke: #D4AF37;
+    stroke-width: 2.5px;
+    stroke-linejoin: round;
+}
+
+/* ODI TRADERS — Option 1: Premium Black + Metallic Gold.
+ * Presentation-only overrides scoped to the Bot Builder workspace.
+ * Preserve Blockly geometry, connections, fields, events and execution behavior.
+ */
+.bot-builder {
+    .blocklySvg .blocklyMainBackground {
+        fill: #090A0D !important;
+    }
+
+    .blocklyDraggable > .blocklyPath {
+        fill: #191A1E !important;
+        stroke: #A98222 !important;
+        stroke-width: 1.25px;
+        stroke-linejoin: round;
+        filter: drop-shadow(0 1px 2px rgb(0 0 0 / 55%));
+    }
+
+    .blocklyDraggable:has(.blocklyTextRootBlockHeader) > .blocklyPath {
+        fill: #211807 !important;
+        stroke: #D4AF37 !important;
+        stroke-width: 2.8px;
+        filter: drop-shadow(0 0 4px rgb(212 175 55 / 42%));
+    }
+
+    .blocklyText,
+    .blocklyNonEditableText > text,
+    .blocklyEditableText > text,
+    .blocklyEditableText > .blocklyEditableLabel {
+        fill: #F5F1E5 !important;
+    }
+
+    rect.blocklyFieldRect.blocklyDropdownRect,
+    .blocklyEditableText > rect:not(.blocklyDropdownRect),
+    .blocklyNonEditableText > rect:not(.blocklyDropdownRect) {
+        fill: #101216 !important;
+        stroke: #B88D2D !important;
+        stroke-width: 1.1px;
+    }
+
+    .blocklySelected > .blocklyPath {
+        stroke: #F5D76E !important;
+        stroke-width: 3px;
+        filter: drop-shadow(0 0 5px rgb(245 215 110 / 55%));
+    }
+
+    .blocklyHighlightedConnectionPath {
+        stroke: #F5D76E;
+    }
+}
+
+/* Contrast correction: recolor Blockly's actual SVG paths and field surfaces.
+ * Scoped to the Bot Builder SVG; no dimensions, inputs, connections or behavior change.
+ */
+.bot-builder .blocklySvg {
+    .blocklyPath {
+        fill: #191A1E !important;
+        stroke: #A98222 !important;
+    }
+
+    .blocklyDraggable:has(.blocklyTextRootBlockHeader) > .blocklyPath {
+        fill: #211807 !important;
+        stroke: #D4AF37 !important;
+    }
+
+    .blocklyFieldRect {
+        fill: #101216 !important;
+        stroke: #B88D2D !important;
+    }
+
+    .blocklyText,
+    .blocklyDropdownText,
+    .blocklyNonEditableText > text,
+    .blocklyEditableText > text,
+    .blocklyEditableText > .blocklyEditableLabel {
+        fill: #F5F1E5 !important;
+    }
+}
+
+
+/* ODI TRADERS — Neon Green + Black Blockly block theme.
+ * Explicitly cover every rendered Blockly path, including root sections and
+ * fixed Trade Definition children (Market, Trade Type, Contract Type).
+ * Presentation-only; no block definitions or trading behavior changed.
+ */
+.bot-builder {
+    .blocklySvg .blocklyMainBackground,
+    .blocklyFlyoutBackground,
+    .flyout .blocklyMainBackground {
+        fill: #030803 !important;
+    }
+
+    .blocklySvg .blocklyPath,
+    .blocklySvg .blocklyDraggable > .blocklyPath,
+    .blocklyFlyout .blocklyPath {
+        fill: #071007 !important;
+        stroke: #39FF14 !important;
+        stroke-width: 1.8px !important;
+        stroke-linejoin: round !important;
+        filter: drop-shadow(0 0 3px rgb(57 255 20 / 28%)) !important;
+    }
+
+    .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) > .blocklyPath {
+        fill: #0A1B0A !important;
+        stroke: #7CFF00 !important;
+        stroke-width: 3px !important;
+        filter: drop-shadow(0 0 6px rgb(57 255 20 / 45%)) !important;
+    }
+
+    .blocklySvg .blocklyFieldRect,
+    .blocklySvg rect.blocklyDropdownRect,
+    .blocklySvg .blocklyEditableText > rect,
+    .blocklySvg .blocklyNonEditableText > rect {
+        fill: #050805 !important;
+        stroke: #087A20 !important;
+        stroke-width: 1.3px !important;
+    }
+
+    .blocklySvg .blocklyText,
+    .blocklySvg .blocklyDropdownText,
+    .blocklySvg .blocklyNonEditableText > text,
+    .blocklySvg .blocklyEditableText > text,
+    .blocklySvg .blocklyEditableText > .blocklyEditableLabel {
+        fill: #FFFFFF !important;
+    }
+
+    .blocklySvg .blocklySelected > .blocklyPath {
+        stroke: #7CFF00 !important;
+        stroke-width: 3.5px !important;
+        filter: drop-shadow(0 0 7px rgb(124 255 0 / 65%)) !important;
+    }
+
+    .blocklySvg .blocklyHighlightedConnectionPath,
+    .blocklySvg .blocklyInsertionMarker > .blocklyPath {
+        stroke: #7CFF00 !important;
+    }
+
+    .blocklyWidgetDiv.fieldTextInput {
+        border: 2px solid #39FF14 !important;
+        border-radius: 12px;
+        background: #050805 !important;
+        box-shadow: 0 0 0 1px rgb(57 255 20 / 20%), 0 0 18px rgb(57 255 20 / 35%);
+    }
+
+    .blocklyWidgetDiv.fieldTextInput .blocklyHtmlInput {
+        color: #FFFFFF !important;
+        -webkit-text-fill-color: #FFFFFF !important;
+        caret-color: #7CFF00 !important;
+        background: transparent !important;
+    }
+
+    /* Restore the original light appearance of every opened parameter-selection
+     * menu (Market, Trade Type, Contract Type, and their dependent lists).
+     * These selectors style popup contents only; neon block and field surfaces stay untouched.
+     */
+    .blocklyDropDownDiv,
+    .blocklyDropDownDiv .blocklyDropDownContent,
+    .blocklyDropDownDiv .blocklyDropDownNumPad,
+    .blocklyDropDownDiv .goog-menu,
+    .blocklyDropDownDiv .blocklyMenu {
+        background-color: #FFFFFF !important;
+        color: #333333 !important;
+        border-color: #CCCCCC !important;
+    }
+
+    .blocklyDropDownDiv .goog-menuitem,
+    .blocklyDropDownDiv .goog-menuitem-content,
+    .blocklyDropDownDiv .blocklyMenuItem,
+    .blocklyDropDownDiv .blocklyMenuItemContent,
+    .blocklyDropDownDiv .blocklyMenuItemContent.goog-menuitem-content {
+        background-color: transparent !important;
+        color: #333333 !important;
+        -webkit-text-fill-color: #333333 !important;
+    }
+
+    .blocklyDropDownDiv .goog-menuitem-highlight,
+    .blocklyDropDownDiv .goog-menuitem-hover,
+    .blocklyDropDownDiv .blocklyMenuItem:hover,
+    .blocklyDropDownDiv .blocklyMenuItemSelected {
+        background-color: #E6E6E6 !important;
+        color: #222222 !important;
+        border-color: #E6E6E6 !important;
+    }
+
+    .blocklyDropDownDiv .goog-menuitem-disabled .goog-menuitem-content,
+    .blocklyDropDownDiv .blocklyMenuItemDisabled {
+        color: #999999 !important;
+        -webkit-text-fill-color: #999999 !important;
+    }
+
+    .blocklyFlyoutLabelText { fill: #7CFF00 !important; }
+    .blocklyScrollbarHandle { fill: #087A20 !important; }
+}
+
+
+/* ODI TRADERS — light native Blockly parameter menus.
+ * Blockly mounts .blocklyDropDownDiv outside .bot-builder (under its widget
+ * layer), so these popup-only rules must be global. Do not style SVG blocks,
+ * neon frames, workspace bars, or trading controls here.
+ */
+.blocklyDropDownDiv,
+.blocklyDropDownDiv .blocklyDropDownContent,
+.blocklyDropDownDiv .blocklyDropDownNumPad,
+.blocklyDropDownDiv .goog-menu,
+.blocklyDropDownDiv .blocklyMenu {
+    background-color: #FFFFFF !important;
+    color: #333333 !important;
+    border-color: #CCCCCC !important;
+}
+
+.blocklyDropDownDiv .goog-menuitem,
+.blocklyDropDownDiv .goog-menuitem-content,
+.blocklyDropDownDiv .blocklyMenuItem,
+.blocklyDropDownDiv .blocklyMenuItemContent,
+.blocklyDropDownDiv .blocklyMenuItemContent.goog-menuitem-content {
+    background-color: transparent !important;
+    color: #333333 !important;
+    -webkit-text-fill-color: #333333 !important;
+}
+
+.blocklyDropDownDiv .goog-menuitem-highlight,
+.blocklyDropDownDiv .goog-menuitem-hover,
+.blocklyDropDownDiv .blocklyMenuItem:hover,
+.blocklyDropDownDiv .blocklyMenuItemSelected {
+    background-color: #E6E6E6 !important;
+    color: #222222 !important;
+    border-color: #E6E6E6 !important;
+}
+
+.blocklyDropDownDiv .goog-menuitem-disabled .goog-menuitem-content,
+.blocklyDropDownDiv .blocklyMenuItemDisabled {
+    color: #999999 !important;
+    -webkit-text-fill-color: #999999 !important;
 }

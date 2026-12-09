@@ -10,6 +10,7 @@ import { expectPositiveInteger } from '../utils/sanitize';
 import * as constants from './state/constants';
 
 let safetyHistoryRequestId = 1;
+let liveTickSequence = 0;
 
 export default Engine =>
     class Ticks extends Engine {
@@ -19,6 +20,11 @@ export default Engine =>
                 const previousSymbol = this.symbol;
                 const previousListenerKey = this.tickListenerKey;
 
+                // The UI market selector stops this interpreter's previous
+                // tick service before asking it to watch the newly selected market.
+                // Explicitly resume with a fresh generation so the new monitor
+                // can register while late pre-stop requests remain invalid.
+
                 // Start the new stream first. Keep the old stream alive until the
                 // replacement has delivered its initial history and registered a listener.
                 const callback = ticks => {
@@ -26,11 +32,33 @@ export default Engine =>
                         this.checkProposalReady();
                     }
                     const lastTick = ticks.slice(-1)[0];
-                    const { epoch } = lastTick;
-                    this.store.dispatch({ type: constants.NEW_TICK, payload: epoch });
+                    if (!lastTick) return;
+                    const epoch = Number(lastTick.epoch);
+                    const quote = Number(lastTick.quote);
+                    const previousEpoch = this.lastObservedTickEpoch;
+                    if (
+                        !Number.isFinite(epoch) ||
+                        !Number.isFinite(quote) ||
+                        (previousEpoch !== undefined && epoch < previousEpoch)
+                    ) return;
+                    this.lastObservedTickEpoch = epoch;
+                    this.lastObservedTickQuote = quote;
+                    const sequence = ++liveTickSequence;
+                    const digit = Number(getLastDigit(quote.toFixed(this.getPipSize())));
+                    this.store.dispatch({ type: constants.NEW_TICK, payload: sequence });
+                    globalObserver.emit('bot.live_tick', {
+                        symbol,
+                        quote,
+                        epoch,
+                        digit,
+                        sequence,
+                    });
                 };
 
+                ticksService.resume();
                 const key = await ticksService.monitor({ symbol, callback });
+
+                if (!key) return false;
 
                 // A Safety Mode market switch may be cancelled while the new
                 // history request is still pending. In that case, remove only

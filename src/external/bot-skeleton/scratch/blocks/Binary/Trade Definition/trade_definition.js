@@ -9,6 +9,7 @@ import {
     runIrreversibleEvents,
 } from '../../../utils';
 import { defineContract } from '../../images';
+import { updateRootBlockGoldFrame } from '../../../utils/root-block-decoration';
 
 window.Blockly.Blocks.trade_definition = {
     init() {
@@ -82,7 +83,7 @@ window.Blockly.Blocks.trade_definition = {
             args5: [
                 {
                     type: 'field_image',
-                    src: ' ', // this is here to add extra padding
+                    src: ' ',
                     width: 4,
                     height: 25,
                 },
@@ -104,7 +105,7 @@ window.Blockly.Blocks.trade_definition = {
             args7: [
                 {
                     type: 'field_image',
-                    src: ' ', // this is here to add extra padding
+                    src: ' ',
                     width: 380,
                     height: 10,
                 },
@@ -139,6 +140,8 @@ window.Blockly.Blocks.trade_definition = {
         if (!this.workspace || this.workspace.isDragging() || window.Blockly.derivWorkspace.isFlyoutVisible) {
             return;
         }
+
+        updateRootBlockGoldFrame(this, ['RISK_PARAMETERS', 'SUBMARKET']);
 
         if (
             event.type === window.Blockly.Events.BLOCK_CHANGE ||

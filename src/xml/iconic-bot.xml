@@ -11,7 +11,7 @@
             <field name="ICONIC_STOP_LOSS">0</field>
             <next>
               <block type="trade_definition_martingale" id="iconic_martingale" deletable="false" movable="false">
-                <field name="ICONIC_MARTINGALE">0</field>
+                <field name="ICONIC_MARTINGALE">2.5</field>
               </block>
             </next>
           </block>
@@ -26,7 +26,7 @@
         <next>
           <block type="trade_definition_tradetype" id="iconic_tradetype" deletable="false" movable="false">
             <field name="TRADETYPECAT_LIST">digits</field>
-            <field name="TRADETYPE_LIST">evenodd</field>
+            <field name="TRADETYPE_LIST">overunder</field>
             <next>
               <block type="trade_definition_contracttype" id="iconic_contracttype" deletable="false" movable="false">
                 <field name="TYPE_LIST">both</field>
@@ -94,7 +94,7 @@
             <field name="VAR" id="iconic_contract_type">Contract Type</field>
             <value name="VALUE">
               <block type="text" id="iconic_even_text">
-                <field name="TEXT">Even</field>
+                <field name="TEXT">Over</field>
               </block>
             </value>
           </block>
@@ -129,19 +129,19 @@
             </value>
             <value name="B">
               <block type="text" id="iconic_even_compare">
-                <field name="TEXT">Even</field>
+                <field name="TEXT">Over</field>
               </block>
             </value>
           </block>
         </value>
         <statement name="DO0">
           <block type="purchase" id="iconic_purchase_even">
-            <field name="PURCHASE_LIST">DIGITEVEN</field>
+            <field name="PURCHASE_LIST">DIGITOVER</field>
           </block>
         </statement>
         <statement name="ELSE">
           <block type="purchase" id="iconic_purchase_odd">
-            <field name="PURCHASE_LIST">DIGITODD</field>
+            <field name="PURCHASE_LIST">DIGITUNDER</field>
           </block>
         </statement>
       </block>

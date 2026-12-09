@@ -1,6 +1,7 @@
 import { localize } from '@deriv-com/translations';
 import { appendCollapsedMainBlocksFields, excludeOptionFromContextMenu, modifyContextMenu } from '../../../utils';
 import { purchase } from '../../images';
+import { updateRootBlockGoldFrame } from '../../../utils/root-block-decoration';
 
 window.Blockly.Blocks.before_purchase = {
     init() {
@@ -52,6 +53,7 @@ window.Blockly.Blocks.before_purchase = {
         };
     },
     onchange(event) {
+        updateRootBlockGoldFrame(this);
         if (
             event.type === window.Blockly.Events.BLOCK_CHANGE ||
             (event.type === window.Blockly.Events.BLOCK_DRAG && !event.isStart)

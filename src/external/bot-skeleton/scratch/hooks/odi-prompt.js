@@ -84,12 +84,16 @@ const ensureStyles = () => {
         .odi-prompt-close {
             width: 40px;
             height: 40px;
+            display: grid;
+            place-items: center;
+            padding: 0;
             border: 1px solid #D4AF37;
             border-radius: 50%;
             background: transparent;
             color: #ffd34d;
             font-size: 27px;
             line-height: 1;
+            text-align: center;
             cursor: pointer;
         }
 
@@ -116,6 +120,7 @@ const ensureStyles = () => {
             background: #0B1425;
             color: #fff;
             font-size: 20px;
+            text-align: center;
             caret-color: #ffd34d;
             box-shadow: inset 0 0 12px rgba(255, 193, 7, 0.05);
         }
@@ -136,11 +141,16 @@ const ensureStyles = () => {
         .odi-prompt-button {
             flex: 1;
             min-height: 52px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0 12px;
             border-radius: 15px;
             border: 2px solid #D4AF37;
             font-size: 17px;
             font-weight: 800;
             letter-spacing: 0.3px;
+            text-align: center;
             cursor: pointer;
         }
 
@@ -292,11 +302,36 @@ export const odiPrompt = (message, initialValue = '1') =>
         actions.append(cancel, ok);
         body.append(label, input, actions);
         modal.append(header, body);
+        // Capture the current focus before inserting the prompt. The editor
+        // must take focus synchronously inside Blockly's tap handler so Android
+        // keeps the user-activation window needed to open its keyboard.
+        const previouslyFocused = document.activeElement;
+
         backdrop.appendChild(modal);
         document.body.appendChild(backdrop);
 
+        // Return focus cleanly to the page when the mobile editor closes.
+        // Android may otherwise keep the detached prompt input as the active
+        // element, causing the next Blockly field tap to dismiss the keyboard
+        // instead of opening its editor.
+        let finished = false;
         const finish = value => {
+            if (finished) return;
+            finished = true;
+
+            input.blur();
             removePrompt(backdrop);
+
+            if (
+                previouslyFocused &&
+                previouslyFocused !== document.body &&
+                previouslyFocused !== document.documentElement &&
+                typeof previouslyFocused.focus === 'function' &&
+                document.contains(previouslyFocused)
+            ) {
+                previouslyFocused.focus({ preventScroll: true });
+            }
+
             resolve(value);
         };
 
@@ -318,8 +353,100 @@ export const odiPrompt = (message, initialValue = '1') =>
             if (event.target === backdrop) finish(null);
         });
 
-        requestAnimationFrame(() => {
-            input.focus();
-            input.select();
-        });
+        // Focus immediately, not in requestAnimationFrame. Deferring focus
+        // can lose Android's transient user activation and leave the numeric
+        // editor visible but unresponsive to typing on the first tap.
+        input.focus();
+        input.select();
     });
+
+// Open the ODI Golden Editor directly from Blockly's numeric-field tap handler.
+// Blockly may choose its inline editor instead of the mobile prompt service;
+// wrapping the real showEditor_ entry point covers both paths without timers.
+const installODIGoldenNumberEditor = () => {
+    const Blockly = window.Blockly;
+    const FieldNumber = Blockly?.FieldNumber;
+    if (!FieldNumber?.prototype) return false;
+
+    const numberPrototype = FieldNumber.prototype;
+    let targetPrototype = numberPrototype;
+
+    // FieldNumber inherits showEditor_ from FieldInput in Blockly 10.
+    // Resolve the owner instead of assuming the method lives on FieldNumber.
+    while (
+        targetPrototype &&
+        !Object.prototype.hasOwnProperty.call(targetPrototype, 'showEditor_')
+    ) {
+        targetPrototype = Object.getPrototypeOf(targetPrototype);
+    }
+
+    if (!targetPrototype || typeof targetPrototype.showEditor_ !== 'function') return false;
+    if (targetPrototype.__odiGoldenNumberEditorInstalled) return true;
+
+    const originalShowEditor = targetPrototype.showEditor_;
+
+    targetPrototype.showEditor_ = function (...args) {
+        // Entry Point uses Blockly's native numeric editor; keep the ODI prompt for other number fields.
+        if (
+            !numberPrototype.isPrototypeOf(this) ||
+            this.getSourceBlock?.()?.type === 'trade_definition_entrypoint' ||
+            typeof window.odiPrompt !== 'function'
+        ) {
+            return originalShowEditor.apply(this, args);
+        }
+
+        const field = this;
+        if (field.__odiGoldenPromptOpen) return undefined;
+
+        field.__odiGoldenPromptOpen = true;
+
+        try {
+            // odiPrompt inserts and focuses the ODI modal synchronously during
+            // the original field tap, preserving the direct native response.
+            window.odiPrompt('Change value:', field.getValue())
+                .then(nextValue => {
+                    if (
+                        nextValue !== null &&
+                        nextValue !== undefined &&
+                        nextValue !== '' &&
+                        field.sourceBlock_ &&
+                        field.sourceBlock_.workspace
+                    ) {
+                        // Let Blockly run its own field validation and events.
+                        field.setValue(nextValue);
+                    }
+                })
+                .catch(error => {
+                    console.error('ODI Golden Editor failed:', error);
+                })
+                .finally(() => {
+                    field.__odiGoldenPromptOpen = false;
+                });
+        } catch (error) {
+            field.__odiGoldenPromptOpen = false;
+            console.error('ODI Golden Editor could not open:', error);
+            return originalShowEditor.apply(this, args);
+        }
+
+        return undefined;
+    };
+
+    targetPrototype.__odiGoldenNumberEditorInstalled = true;
+    return true;
+};
+
+// Blockly's hook bundle can be evaluated before its numeric field class is
+// fully available in some entry/loading paths. Retry installation only; never
+// defer an actual user tap once the editor hook has been attached.
+const ensureODIGoldenNumberEditor = () => {
+    if (installODIGoldenNumberEditor()) return;
+
+    [0, 50, 150, 300, 600, 1000, 2000, 4000].forEach(delay => {
+        window.setTimeout(installODIGoldenNumberEditor, delay);
+    });
+};
+
+if (typeof window !== 'undefined') {
+    window.odiPrompt = odiPrompt;
+    ensureODIGoldenNumberEditor();
+}
