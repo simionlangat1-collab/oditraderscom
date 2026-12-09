@@ -313,3 +313,78 @@
 .layout .app-header .deriv-account-switcher__button,
 .layout .app-header .deriv-account-switcher__button span { color: #FFFFFF !important; }
 .layout .app-header .deriv-account-switcher__balance + svg > path { fill: #7CFF00 !important; }
+
+
+/* ODI TRADERS — centered balance-only currency selector. */
+.layout .app-header {
+    position: relative;
+}
+
+.odi-balance-currency-toggle {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 5;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid rgb(57 255 20 / 55%);
+    border-radius: 999px;
+    background: #050805;
+    box-shadow: 0 0 10px rgb(57 255 20 / 12%);
+    white-space: nowrap;
+
+    &__option {
+        min-width: 4.2rem;
+        min-height: 2.7rem;
+        padding: 0.35rem 0.9rem;
+        border: 0;
+        border-radius: 999px;
+        background: transparent;
+        color: #b8c5b5;
+        font-size: 1.1rem;
+        font-weight: 800;
+        line-height: 1;
+        cursor: pointer;
+
+        &--active {
+            background: #39ff14;
+            color: #061006;
+            box-shadow: 0 0 8px rgb(57 255 20 / 35%);
+        }
+
+        &:focus-visible {
+            outline: 2px solid #ffffff;
+            outline-offset: 2px;
+        }
+    }
+}
+
+.acc-info__exchange-rate {
+    display: block;
+    margin-top: 1px;
+    color: #9ba99a;
+    font-size: 0.9rem;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+    .odi-balance-currency-toggle {
+        gap: 1px;
+        padding: 2px;
+
+        &__option {
+            min-width: 3.5rem;
+            min-height: 2.5rem;
+            padding: 0.3rem 0.65rem;
+            font-size: 1rem;
+        }
+    }
+
+    .layout .app-header .acc-info {
+        padding-inline: 0.5rem;
+    }
+}
