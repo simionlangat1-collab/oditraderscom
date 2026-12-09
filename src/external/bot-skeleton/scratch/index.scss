@@ -1460,35 +1460,43 @@ g.editing .blocklyEditableText {
         background: transparent !important;
     }
 
-    /* Keep selection popups readable with the native light dropdown treatment.
-     * This affects only opened menus, not the neon Blockly blocks or field labels.
+    /* Restore the original light appearance of every opened parameter-selection
+     * menu (Market, Trade Type, Contract Type, and their dependent lists).
+     * These selectors style popup contents only; neon block and field surfaces stay untouched.
      */
     .blocklyDropDownDiv,
-    .blocklyDropDownContent,
-    .blocklyDropDownNumPad,
-    .blocklyDropDownDiv .goog-menu {
-        background: #F4F4F4 !important;
-        color: #222222 !important;
+    .blocklyDropDownDiv .blocklyDropDownContent,
+    .blocklyDropDownDiv .blocklyDropDownNumPad,
+    .blocklyDropDownDiv .goog-menu,
+    .blocklyDropDownDiv .blocklyMenu {
+        background-color: #FFFFFF !important;
+        color: #333333 !important;
         border-color: #CCCCCC !important;
     }
 
     .blocklyDropDownDiv .goog-menuitem,
     .blocklyDropDownDiv .goog-menuitem-content,
-    .blocklyDropDownDiv .blocklyMenuItemContent.goog-menuitem-content,
-    .blocklyDropDownContent .blocklyMenuItemContent.goog-menuitem-content {
-        background: transparent !important;
-        color: #222222 !important;
+    .blocklyDropDownDiv .blocklyMenuItem,
+    .blocklyDropDownDiv .blocklyMenuItemContent,
+    .blocklyDropDownDiv .blocklyMenuItemContent.goog-menuitem-content {
+        background-color: transparent !important;
+        color: #333333 !important;
+        -webkit-text-fill-color: #333333 !important;
     }
 
     .blocklyDropDownDiv .goog-menuitem-highlight,
-    .blocklyDropDownDiv .goog-menuitem-hover {
-        background: #DCEEFF !important;
-        color: #111111 !important;
-        border-color: #DCEEFF !important;
+    .blocklyDropDownDiv .goog-menuitem-hover,
+    .blocklyDropDownDiv .blocklyMenuItem:hover,
+    .blocklyDropDownDiv .blocklyMenuItemSelected {
+        background-color: #E6E6E6 !important;
+        color: #222222 !important;
+        border-color: #E6E6E6 !important;
     }
 
-    .blocklyDropDownDiv .goog-menuitem-disabled .goog-menuitem-content {
+    .blocklyDropDownDiv .goog-menuitem-disabled .goog-menuitem-content,
+    .blocklyDropDownDiv .blocklyMenuItemDisabled {
         color: #999999 !important;
+        -webkit-text-fill-color: #999999 !important;
     }
 
     .blocklyFlyoutLabelText { fill: #7CFF00 !important; }
