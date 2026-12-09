@@ -1,39 +1,39 @@
 const lightMode = () => {
     const workspace = Blockly;
     workspace.Colours.RootBlock = {
-        colour: '#D4AF37',
-        colourSecondary: '#D4AF37',
-        colourTertiary: '#6d7278',
+        colour: '#0A1B0A',
+        colourSecondary: '#071007',
+        colourTertiary: '#39FF14',
     };
 
     workspace.Colours.Base = {
-        colour: '#e5e5e5',
-        colourSecondary: '#ffffff',
-        colourTertiary: '#6d7278',
+        colour: '#071007',
+        colourSecondary: '#050805',
+        colourTertiary: '#087A20',
     };
 
     workspace.Colours.Special1 = {
-        colour: '#e5e5e5',
-        colourSecondary: '#ffffff',
-        colourTertiary: '#6d7278',
+        colour: '#071007',
+        colourSecondary: '#050805',
+        colourTertiary: '#39FF14',
     };
 
     workspace.Colours.Special2 = {
-        colour: '#e5e5e5',
-        colourSecondary: '#ffffff',
-        colourTertiary: '#6d7278',
+        colour: '#0A1B0A',
+        colourSecondary: '#071007',
+        colourTertiary: '#7CFF00',
     };
 
     workspace.Colours.Special3 = {
-        colour: '#e5e5e5',
-        colourSecondary: '#ffffff',
-        colourTertiary: '#6d7278',
+        colour: '#071007',
+        colourSecondary: '#050805',
+        colourTertiary: '#39FF14',
     };
 
     workspace.Colours.Special4 = {
-        colour: '#e5e5e5',
-        colourSecondary: '#000000',
-        colourTertiary: '#0e0e0e',
+        colour: '#0A1B0A',
+        colourSecondary: '#071007',
+        colourTertiary: '#087A20',
     };
 };
 
