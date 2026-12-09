@@ -230,11 +230,38 @@ const SuperAnalysisTool = () => {
 
                 const symbolsResponse = await sendRequest({ active_symbols: 'brief' });
                 const available = symbolsResponse?.active_symbols || [];
-                const selected = available.find((item: any) =>
-                    String(item.display_name || '').toLowerCase() === market.toLowerCase()
-                );
-                if (!selected?.symbol) throw new Error(`Unable to resolve the Deriv symbol for ${market}.`);
-                activeSymbol = String(selected.symbol);
+                // Deriv's active_symbols response has used both legacy and
+                // current field names. Resolve against either schema.
+                const normalizeMarketName = (value: unknown) =>
+                    String(value || '').trim().replace(/\\s+/g, ' ').toLowerCase();
+                const selected = available.find((item: any) => [
+                    item.display_name,
+                    item.underlying_symbol_name,
+                    item.market_display_name,
+                ].some(name => normalizeMarketName(name) === normalizeMarketName(market)));
+                const symbolByDisplayName: Record<string, string> = {
+                    'Volatility 10 Index': 'R_10',
+                    'Volatility 25 Index': 'R_25',
+                    'Volatility 50 Index': 'R_50',
+                    'Volatility 75 Index': 'R_75',
+                    'Volatility 100 Index': 'R_100',
+                    'Volatility 10 (1s) Index': '1HZ10V',
+                    'Volatility 25 (1s) Index': '1HZ25V',
+                    'Volatility 50 (1s) Index': '1HZ50V',
+                    'Volatility 75 (1s) Index': '1HZ75V',
+                    'Volatility 90 (1s) Index': '1HZ90V',
+                    'Volatility 100 (1s) Index': '1HZ100V',
+                };
+                const availableSymbol = (item: any) => String(item.symbol || item.underlying_symbol || '');
+                const fallbackSymbol = symbolByDisplayName[market];
+                const resolvedSymbol = selected ? availableSymbol(selected)
+                    : available.find((item: any) => availableSymbol(item) === fallbackSymbol)
+                        ? fallbackSymbol
+                        : '';
+                if (!resolvedSymbol) {
+                    throw new Error(`Deriv does not currently list an active symbol for ${market}. Please choose another available Volatility Index.`);
+                }
+                activeSymbol = resolvedSymbol;
 
                 const historyResponse = await sendRequest({
                     ticks_history: activeSymbol,
