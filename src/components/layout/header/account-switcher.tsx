@@ -17,7 +17,7 @@ import { TAccountSwitcher } from './common/types';
 import AccountInfoWrapper from './account-info-wrapper';
 import './account-switcher.scss';
 
-const AccountSwitcher = observer(({ activeAccount }: TAccountSwitcher) => {
+const AccountSwitcher = observer(({ activeAccount, displayCurrency = 'USD', usdKesRate }: TAccountSwitcher) => {
     const [isOpen, setIsOpen] = useState(false);
     const [resettingAccount, setResettingAccount] = useState<string | null>(null);
     const { accountList, activeLoginid } = useApiBase();
@@ -130,6 +130,12 @@ const AccountSwitcher = observer(({ activeAccount }: TAccountSwitcher) => {
     if (!activeAccount) return null;
 
     const { currency, isVirtual, balance } = activeAccount;
+    const numericUsdBalance = Number(String(balance ?? '').replace(/,/g, ''));
+    const canConvertUsdBalance = currency?.toUpperCase() === 'USD' && Number.isFinite(numericUsdBalance);
+    const showKshBalance = displayCurrency === 'KSH' && canConvertUsdBalance && Number.isFinite(usdKesRate) && Number(usdKesRate) > 0;
+    const displayedBalance = showKshBalance
+        ? new Intl.NumberFormat('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(numericUsdBalance * Number(usdKesRate))
+        : balance;
     const showChevron = !isSingleAccount && !is_bot_running;
 
     return (
@@ -204,9 +210,16 @@ const AccountSwitcher = observer(({ activeAccount }: TAccountSwitcher) => {
                                     {!currency ? (
                                         <Localize i18n_default_text='No currency assigned' />
                                     ) : (
-                                        `${balance} ${getCurrencyDisplayCode(currency)}`
+                                        `${displayedBalance} ${showKshBalance ? 'KSh' : getCurrencyDisplayCode(currency)}`
                                     )}
                                 </p>
+                                {currency?.toUpperCase() === 'USD' && displayCurrency === 'KSH' && (
+                                    <span className='acc-info__exchange-rate'>
+                                        {showKshBalance
+                                            ? `1 USD = ${Number(usdKesRate).toFixed(2)} KSh`
+                                            : 'USD/KES rate unavailable · showing USD'}
+                                    </span>
+                                )}
                             </div>
                         )}
                     </div>
