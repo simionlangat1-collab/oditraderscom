@@ -190,16 +190,21 @@ const BulkTrader = () => {
                 if (item?.id) {
                     created.push({ id: item.id, status: item.status, profit: 0, buyPrice: item.buyPrice });
                     contractsRef.current.set(item.id, true);
-                    void manualTradeService.observeContract(item.id, (update: any) => {
-                        if (!update?.is_sold) return;
-                        const profit = Number((Number(update.sell_price) - Number(update.buy_price)).toFixed(2));
-                        if (!Number.isFinite(profit)) return;
-                        contractsRef.current.delete(item.id);
-                        setContracts(rows => rows.map(row => row.id === item.id ? { ...row, status: profit > 0 ? 'WON' : 'LOST', profit } : row));
-                    }).catch(() => undefined);
                 }
             });
+            // Publish the complete batch before attaching observers. A one-tick
+            // contract can settle immediately, so this avoids losing its result
+            // to a late initial setState.
             setContracts(created);
+            created.forEach(item => {
+                void manualTradeService.observeContract(item.id, (update: any) => {
+                    if (!update?.is_sold) return;
+                    const profit = Number((Number(update.sell_price) - Number(update.buy_price)).toFixed(2));
+                    if (!Number.isFinite(profit)) return;
+                    contractsRef.current.delete(item.id);
+                    setContracts(rows => rows.map(row => row.id === item.id ? { ...row, status: profit > 0 ? 'WON' : 'LOST', profit } : row));
+                }).catch(() => undefined);
+            });
             const placed = created.length;
             setStatus(failed
                 ? `Bulk execution finished: ${placed} contracts placed, ${failed} failed. Each successful contract is monitored separately.`
@@ -227,7 +232,7 @@ const BulkTrader = () => {
                 <label><span>CONTRACT TYPE</span><select value={contract} onChange={e => setContract(e.target.value as any)}><option value='DIGITMATCH'>Matches</option><option value='DIGITDIFF'>Differs</option></select></label>
             </div>
             <div className='bt-input-grid'>
-                <label><span>NUMBER OF TICKS</span><input type='number' min='1' step='1' value={ticksCount} onChange={e => setTicksCount(e.target.value)} /></label>
+                <label><span>NUMBER OF TICKS</span><input type='number' min='15' max='1000' step='1' value={windowSize} onChange={e => setWindowSize(Math.max(15, Math.min(1000, Number(e.target.value) || 15)))} /></label>
                 <label><span>PREDICTION</span><input type='number' min='0' max='9' step='1' value={prediction} onChange={e => setPrediction(e.target.value)} /></label>
             </div>
             <div className='bt-current'><span>CURRENT TICK</span><strong>{latest ? latest.quote.toFixed((api_base.pip_sizes as any)?.[symbol] ?? 2) : '—'}</strong></div>
@@ -238,7 +243,6 @@ const BulkTrader = () => {
                 <label><span>STAKE ({currency})</span><input type='number' min='0.35' step='0.01' value={stake} onChange={e => setStake(e.target.value)} /></label>
                 <label><span>NO OF TRADES</span><input type='number' min='1' max={MAX_BULK_TRADES} step='1' value={tradeCount} onChange={e => setTradeCount(e.target.value)} /></label>
             </div>
-            <div className='bt-window'><span>ANALYSIS WINDOW</span>{WINDOWS.map(size => <button type='button' key={size} className={windowSize === size ? 'active' : ''} onClick={() => setWindowSize(size)}>{size}</button>)}</div>
             <div className='bt-match-grid'><div className='bt-differs'><b>Differs</b><strong>{differs.toFixed(2)}%</strong></div><div className='bt-matches'><b>Matches</b><strong>{matches.toFixed(2)}%</strong></div></div>
             <div className='bt-total'><span>ESTIMATED TOTAL STAKE</span><strong>{currency} {Number.isFinite(totalStake) ? totalStake.toFixed(2) : '0.00'}</strong></div>
             <div className='bt-actions'><button type='button' disabled={running || streamStatus !== 'live'} onClick={() => void executeBulk()}>{running ? 'Executing bulk order…' : `Execute ${tradeCount || 0} ${contract === 'DIGITMATCH' ? 'Matches' : 'Differs'}`}</button></div>
