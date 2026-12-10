@@ -309,18 +309,18 @@ const BulkTrader = () => {
             </div>
             <div className='bt-input-grid'>
                 <label><span>NUMBER OF TICKS</span><input type='number' min='15' max='1000' step='1' value={windowSize} onChange={e => setWindowSize(Math.max(15, Math.min(1000, Number(e.target.value) || 15)))} /></label>
-                <label><span>PREDICTION</span><input type='number' min='0' max='9' step='1' value={prediction} onChange={e => setPrediction(e.target.value)} /></label>
+                <label><span>PREDICTION DIGIT</span><output className='bt-prediction-value' aria-live='polite'>{prediction}</output></label>
             </div>
             <div className='bt-current'><span>CURRENT TICK</span><strong>{latest ? latest.quote.toFixed((api_base.pip_sizes as any)?.[symbol] ?? 2) : '—'}</strong></div>
             <div className='bt-digit-grid' aria-label='Digit frequency panel'>{percentages.map((percent, digit) => {
                 const rank = frequencyRanks[digit];
                 const isCurrent = latest?.digit === digit;
-                return <div className={`bt-digit${rank.leading ? ' is-leading' : ''}${rank.second ? ' is-second' : ''}${rank.lowest ? ' is-lowest' : ''}${rank.secondLowest ? ' is-second-lowest' : ''}${isCurrent ? ' is-current' : ''}`} key={digit}>
-                    <div className='bt-ring'>
+                return <button type='button' className={`bt-digit${rank.leading ? ' is-leading' : ''}${rank.second ? ' is-second' : ''}${rank.lowest ? ' is-lowest' : ''}${rank.secondLowest ? ' is-second-lowest' : ''}${isCurrent ? ' is-current' : ''}${prediction === String(digit) ? ' is-selected' : ''}`} key={digit} aria-label={`Select prediction digit ${digit}`} aria-pressed={prediction === String(digit)} onClick={() => setPrediction(String(digit))}>
+                    <span className='bt-ring'>
                         <b>{digit}</b><small>{percent.toFixed(2)}%</small>
                         {isCurrent && <i className='bt-tick-cursor' aria-label='Latest tick' />}
-                    </div>
-                </div>;
+                    </span>
+                </button>;
             })}</div>
             <div className='bt-signals' aria-label='Recent prediction signals'>{analysis.slice(-8).map((tick, index) => <span key={tick.epoch + '-' + index} className={tick.digit === Number(prediction) ? 'is-match' : 'is-differ'}>{tick.digit === Number(prediction) ? 'M' : 'D'}</span>)}</div>
             <div className='bt-input-grid bt-order-inputs'>
