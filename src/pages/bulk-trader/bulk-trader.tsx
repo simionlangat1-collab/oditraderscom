@@ -16,7 +16,8 @@ const lastDigit = (quote: number, precision = 2) => {
 
 const BulkTrader = () => {
     const { connectionStatus } = useApiBase();
-    const [markets, setMarkets] = useState<Market[]>([]);
+    const [markets, setMarkets] = useState<Market[]>([{ symbol: '1HZ100V', display_name: 'Volatility 100 (1s) Index' }]);
+    const [marketsLoaded, setMarketsLoaded] = useState(false);
     const [symbol, setSymbol] = useState('1HZ100V');
     const [contract, setContract] = useState<'DIGITMATCH' | 'DIGITDIFF'>('DIGITMATCH');
     const [ticksCount, setTicksCount] = useState('1');
@@ -56,16 +57,17 @@ const BulkTrader = () => {
                     .map((item: any) => ({ symbol: String(item.symbol), display_name: String(item.display_name || item.symbol) }))
                     .sort((a: Market, b: Market) => a.display_name.localeCompare(b.display_name, undefined, { numeric: true }));
                 if (!active) return;
-                setMarkets(rows);
+                setMarkets(rows.length ? rows : [{ symbol: '1HZ100V', display_name: 'Volatility 100 (1s) Index' }]);
+                if (rows.length) setMarketsLoaded(true);
                 if (rows.length) setSymbol(current => rows.some(row => row.symbol === current) ? current : rows[0].symbol);
             } catch (e: any) {
                 if (active) setError(e?.message || 'Unable to load Volatility markets.');
             }
         };
         void load();
-        const timer = window.setInterval(() => { if (!markets.length) void load(); }, 1200);
+        const timer = window.setInterval(() => { if (!marketsLoaded) void load(); }, 1200);
         return () => { active = false; window.clearInterval(timer); };
-    }, [connectionStatus, markets.length]);
+    }, [connectionStatus, marketsLoaded]);
 
     useEffect(() => {
         const api = api_base.api as any;
