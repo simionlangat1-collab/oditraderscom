@@ -15,7 +15,7 @@ const lastDigit = (quote: number, precision = 2) => {
 };
 
 const BulkTrader = () => {
-    const { connectionStatus } = useApiBase();
+    const { connectionStatus, isAuthorized } = useApiBase();
     const [markets, setMarkets] = useState<Market[]>([{ symbol: '1HZ100V', display_name: 'Volatility 100 (1s) Index' }]);
     const [marketsLoaded, setMarketsLoaded] = useState(false);
     const [symbol, setSymbol] = useState('1HZ100V');
@@ -238,7 +238,7 @@ const BulkTrader = () => {
 
     return (
         <section className='bulk-trader'>
-            <div className='bt-heading'><div><span className='bt-eyebrow'>ODI TRADERS</span><h2>Bulk Trader</h2></div><span className={streamStatus === 'live' ? 'bt-live' : 'bt-offline'}>{streamStatus === 'live' ? '● LIVE' : '● OFFLINE'}</span></div>
+            <div className='bt-heading'><div><span className='bt-eyebrow'>ODI TRADERS</span><h2>Bulk Trader</h2></div><div className='bt-connection-indicators'><span className={isAuthorized ? 'bt-authorized' : 'bt-unauthorized'}>{isAuthorized ? 'DERIV ACCOUNT CONNECTED' : 'DERIV ACCOUNT NOT CONNECTED'}</span><span className={streamStatus === 'live' ? 'bt-live' : 'bt-offline'}>{streamStatus === 'live' ? '● MARKET LIVE' : '● MARKET OFFLINE'}</span></div></div>
             <div className='bt-select-grid'>
                 <label><span>MARKET</span><select value={symbol} onChange={e => setSymbol(e.target.value)}>{markets.map(item => <option key={item.symbol} value={item.symbol}>{item.display_name}</option>)}</select></label>
                 <label><span>CONTRACT TYPE</span><select value={contract} onChange={e => setContract(e.target.value as any)}><option value='DIGITMATCH'>Matches</option><option value='DIGITDIFF'>Differs</option></select></label>
