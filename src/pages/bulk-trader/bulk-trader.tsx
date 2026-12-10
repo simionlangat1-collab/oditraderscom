@@ -162,7 +162,7 @@ const BulkTrader = () => {
         return () => listener?.unsubscribe?.();
     }, [connectionStatus]);
 
-    const executeBulk = async () => {
+    const executeBulk = async (selectedContract: 'DIGITMATCH' | 'DIGITDIFF' = contract) => {
         if (runLock.current) return;
         const count = Number(tradeCount);
         const amount = Number(stake);
@@ -180,7 +180,7 @@ const BulkTrader = () => {
         setRunning(true);
         setError('');
         setContracts([]);
-        setStatus(`Preparing ${count} separate ${contract === 'DIGITMATCH' ? 'Matches' : 'Differs'} contracts for digit ${barrier}...`);
+        setStatus(`Preparing ${count} separate ${selectedContract === 'DIGITMATCH' ? 'Matches' : 'Differs'} contracts for digit ${barrier}...`);
         const created: BulkContract[] = [];
         let failed = 0;
         try {
@@ -189,7 +189,7 @@ const BulkTrader = () => {
             const outcomes = await Promise.all(Array.from({ length: count }, async (_, index) => {
                 try {
                     const proposal = await manualTradeService.getProposal({
-                        symbol, contractType: contract, amount, currency, duration, prediction: barrier,
+                        symbol, contractType: selectedContract, amount, currency, duration, prediction: barrier,
                     });
                     const buy = await manualTradeService.buy(proposal.id, proposal.ask_price);
                     return { id: Number(buy.contract_id), status: 'OPEN' as const, profit: 0, buyPrice: Number(buy.buy_price || proposal.ask_price), index };
@@ -264,7 +264,7 @@ const BulkTrader = () => {
                 <label><span>STAKE ({currency})</span><input type='number' min='0.35' step='0.01' value={stake} onChange={e => setStake(e.target.value)} /></label>
                 <label><span>NO OF TRADES</span><input type='number' min='1' max={MAX_BULK_TRADES} step='1' value={tradeCount} onChange={e => setTradeCount(e.target.value)} /></label>
             </div>
-            <div className='bt-match-grid'><div className='bt-differs'><b>Differs</b><strong>{differs.toFixed(2)}%</strong></div><div className='bt-matches'><b>Matches</b><strong>{matches.toFixed(2)}%</strong></div></div>
+            <div className='bt-match-grid' aria-label='Buy contract type'><button type='button' className='bt-differs' disabled={running} onClick={() => { setContract('DIGITDIFF'); void executeBulk('DIGITDIFF'); }}><b>BUY DIFFERS</b><strong>{differs.toFixed(2)}%</strong></button><button type='button' className='bt-matches' disabled={running} onClick={() => { setContract('DIGITMATCH'); void executeBulk('DIGITMATCH'); }}><b>BUY MATCHES</b><strong>{matches.toFixed(2)}%</strong></button></div>
             <div className='bt-total'><span>ESTIMATED TOTAL STAKE</span><strong>{currency} {Number.isFinite(totalStake) ? totalStake.toFixed(2) : '0.00'}</strong></div>
             <div className='bt-actions'><button type='button' disabled={running || streamStatus !== 'live'} onClick={() => void executeBulk()}>{running ? 'Executing bulk order…' : `Execute ${tradeCount || 0} ${contract === 'DIGITMATCH' ? 'Matches' : 'Differs'}`}</button></div>
             <p className='bt-status'>{status}</p>
