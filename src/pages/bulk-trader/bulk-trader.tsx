@@ -166,7 +166,7 @@ const BulkTrader = () => {
                 const epoch = Number(data.tick.epoch);
                 if (!Number.isFinite(quote) || !Number.isFinite(epoch)) return;
                 lastTickAt = Date.now();
-                setTicks(previous => [...previous, { quote, epoch, digit: lastDigit(quote, precision) }].slice(-1000));
+                setTicks(previous => [...previous, { quote, epoch, digit: lastDigit(data.tick.quote, precision) }].slice(-1000));
                 setStreamStatus('live');
                 setError('');
             });
