@@ -7,7 +7,6 @@ import './bulk-trader.scss';
 type Market = { symbol: string; display_name: string };
 type Tick = { quote: number; epoch: number; digit: number };
 type BulkContract = { id: number; status: 'OPEN' | 'WON' | 'LOST'; profit: number; buyPrice: number };
-const WINDOWS = [15, 30, 60, 120, 1000];
 const MAX_BULK_TRADES = 100;
 
 const lastDigit = (quote: number, precision = 2) => {
@@ -35,7 +34,6 @@ const BulkTrader = () => {
     const [balance, setBalance] = useState<number | null>(null);
     const runLock = useRef(false);
     const contractsRef = useRef(new Map<number, boolean>());
-    const apiRef = useRef<any>(null);
 
     const analysis = useMemo(() => ticks.slice(-windowSize), [ticks, windowSize]);
     const counts = useMemo(() => Array.from({ length: 10 }, (_, digit) => analysis.filter(t => t.digit === digit).length), [analysis]);
@@ -77,7 +75,6 @@ const BulkTrader = () => {
         }
         let active = true;
         let subscriptionId = '';
-        apiRef.current = api;
         setTicks([]);
         setStreamStatus('connecting');
         const precision = (api_base.pip_sizes as Record<string, number>)?.[symbol];
