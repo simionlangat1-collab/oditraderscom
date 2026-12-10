@@ -92,8 +92,10 @@
 .bt-window button { min-width:3.2rem; padding:.55rem .7rem; border:1px solid var(--bt-border); border-radius:.45rem; color:#dbe8f8; background:#0e2038; font-weight:800; }
 .bt-window button.active { color:#071526; background:#d6b35d; border-color:#f4d98a; }
 .bt-match-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.8rem; }
-.bt-match-grid>div { display:flex; flex-direction:column; overflow:hidden; border-radius:.55rem; text-align:center; }
-.bt-match-grid b { padding:.8rem; color:white; font-size:1.2rem; }.bt-match-grid strong { padding:.9rem; color:white; font-size:1.35rem; }
+.bt-match-grid>button { display:flex; min-width:0; flex-direction:column; overflow:hidden; padding:0; border:0; border-radius:.55rem; text-align:center; color:#fff; cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+.bt-match-grid>button:focus-visible { outline:3px solid #f5d98a; outline-offset:3px; }
+.bt-match-grid>button:disabled { opacity:.6; cursor:wait; }
+.bt-match-grid b { display:block; width:100%; padding:.9rem .45rem; color:white; font-size:1.05rem; font-weight:950; }.bt-match-grid strong { display:block; width:100%; padding:.9rem; color:white; font-size:1.35rem; }
 .bt-differs { background:#07998e; }.bt-differs b { background:#08b4a7; }.bt-matches { background:#b52238; }.bt-matches b { background:#d52d45; }
 .bt-total { display:flex; align-items:center; justify-content:space-between; gap:.5rem; margin:1rem 0; padding:.9rem; border:1px solid rgb(214 179 93 / 35%); border-radius:.55rem; background:#0c1d32; }
 .bt-total span { color:var(--bt-muted); font-size:.9rem; font-weight:900; }.bt-total strong { color:#f5d98a; font-size:1.1rem; }
