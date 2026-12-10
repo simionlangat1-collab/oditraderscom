@@ -84,50 +84,110 @@ const BulkTrader = () => {
 
     useEffect(() => {
         const api = api_base.api as any;
-        if (!api || api.connection?.readyState !== 1 || !symbol) {
-            setStreamStatus('offline');
-            return undefined;
-        }
         let active = true;
         let subscriptionId = '';
-        setTicks([]);
-        setStreamStatus('connecting');
+        let starting = false;
+        let lastTickAt = Date.now();
+        let retryTimer: number | undefined;
+        let listener: any;
         const precision = (api_base.pip_sizes as Record<string, number>)?.[symbol];
-        const listener = api.onMessage().subscribe(({ data }: any) => {
-            if (!active || data?.msg_type !== 'tick' || data.tick?.symbol !== symbol) return;
-            const quote = Number(data.tick.quote);
-            const epoch = Number(data.tick.epoch);
-            if (!Number.isFinite(quote) || !Number.isFinite(epoch)) return;
-            setTicks(previous => [...previous, { quote, epoch, digit: lastDigit(quote, precision) }].slice(-1000));
-            setStreamStatus('live');
-        });
+
+        const forgetCurrent = () => {
+            const id = subscriptionId;
+            subscriptionId = '';
+            if (id && api?.connection?.readyState === 1) {
+                void api.send({ forget: id });
+            }
+        };
+
         const start = async () => {
+            if (!active || starting || api?.connection?.readyState !== 1 || !symbol) return;
+            starting = true;
             try {
-                const response: any = await api.send({ ticks_history: symbol, count: 1000, end: 'latest', style: 'ticks', subscribe: 1, adjust_start_time: 1 });
-                if (!active) return;
+                forgetCurrent();
+                const response: any = await api.send({
+                    ticks_history: symbol,
+                    count: 1000,
+                    end: 'latest',
+                    style: 'ticks',
+                    subscribe: 1,
+                    adjust_start_time: 1,
+                });
+                if (!active) {
+                    const id = response?.subscription?.id;
+                    if (id && api.connection?.readyState === 1) void api.send({ forget: id });
+                    return;
+                }
                 if (response?.error) throw new Error(response.error.message || 'Tick subscription failed.');
                 const history = response?.history;
                 const initial = (history?.prices || []).map((price: any, index: number) => ({
-                    quote: Number(price), epoch: Number(history?.times?.[index] || 0), digit: lastDigit(Number(price), precision),
+                    quote: Number(price),
+                    epoch: Number(history?.times?.[index] || 0),
+                    digit: lastDigit(Number(price), precision),
                 })).filter((item: Tick) => Number.isFinite(item.quote) && Number.isFinite(item.epoch));
                 if (initial.length) setTicks(initial.slice(-1000));
                 subscriptionId = String(response?.subscription?.id || '');
                 if (!subscriptionId) throw new Error('Deriv did not confirm a live tick subscription.');
+                lastTickAt = Date.now();
                 if (response?.tick) {
                     const tick = response.tick;
-                    setTicks(previous => [...previous, { quote: Number(tick.quote), epoch: Number(tick.epoch), digit: lastDigit(Number(tick.quote), precision) }].slice(-1000));
+                    const quote = Number(tick.quote);
+                    const epoch = Number(tick.epoch);
+                    if (Number.isFinite(quote) && Number.isFinite(epoch)) {
+                        setTicks(previous => [...previous, { quote, epoch, digit: lastDigit(quote, precision) }].slice(-1000));
+                        lastTickAt = Date.now();
+                    }
                 }
                 setStreamStatus('live');
                 setError('');
             } catch (e: any) {
-                if (active) { setStreamStatus('offline'); setError(e?.message || 'Unable to connect to market ticks.'); }
+                if (active) {
+                    setStreamStatus('connecting');
+                    setError(e?.message || 'Reconnecting to live market ticks...');
+                }
+            } finally {
+                starting = false;
             }
         };
-        void start();
+
+        if (!api || api.connection?.readyState !== 1 || !symbol) {
+            setStreamStatus('connecting');
+        } else {
+            setStreamStatus('connecting');
+            setTicks([]);
+            listener = api.onMessage().subscribe((message: any) => {
+                const data = message?.data ?? message;
+                if (!active || data?.msg_type !== 'tick' || data.tick?.symbol !== symbol) return;
+                const quote = Number(data.tick.quote);
+                const epoch = Number(data.tick.epoch);
+                if (!Number.isFinite(quote) || !Number.isFinite(epoch)) return;
+                lastTickAt = Date.now();
+                setTicks(previous => [...previous, { quote, epoch, digit: lastDigit(quote, precision) }].slice(-1000));
+                setStreamStatus('live');
+                setError('');
+            });
+            void start();
+        }
+
+        // Keep the selected market subscribed. If Deriv drops a tick subscription
+        // without closing the socket, silently retry it instead of leaving the UI offline.
+        retryTimer = window.setInterval(() => {
+            if (!active) return;
+            if (api?.connection?.readyState !== 1) {
+                setStreamStatus('connecting');
+                return;
+            }
+            if (!subscriptionId || Date.now() - lastTickAt > 10000) {
+                setStreamStatus('connecting');
+                void start();
+            }
+        }, 3000);
+
         return () => {
             active = false;
+            if (retryTimer !== undefined) window.clearInterval(retryTimer);
             listener?.unsubscribe?.();
-            if (subscriptionId && api.connection?.readyState === 1) void api.send({ forget: subscriptionId });
+            forgetCurrent();
         };
     }, [symbol, connectionStatus]);
 
