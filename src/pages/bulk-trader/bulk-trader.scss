@@ -13,7 +13,10 @@
 .bt-heading { display:flex; align-items:center; justify-content:space-between; margin-bottom:1.2rem; }
 .bt-eyebrow { color:#d6b35d; font-size:.9rem; font-weight:900; letter-spacing:.16em; }
 .bt-heading h2 { margin:.15rem 0 0; color:#f5d98a; font-size:1.8rem; }
-.bt-live,.bt-offline { font-size:1rem; font-weight:900; }
+.bt-connection-indicators { display:flex; flex-direction:column; align-items:flex-end; gap:.35rem; text-align:right; }
+.bt-authorized,.bt-unauthorized { font-size:.72rem; font-weight:950; letter-spacing:.035em; }
+.bt-authorized { color:#20d6a0; }.bt-unauthorized { color:#ffb454; }
+.bt-live,.bt-offline { font-size:.9rem; font-weight:900; }
 .bt-live { color:#20d6a0; }.bt-offline { color:#ffb454; }
 .bt-select-grid,.bt-input-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.8rem; margin-bottom:1rem; }
 .bt-select-grid label,.bt-input-grid label { display:flex; flex-direction:column; min-width:0; gap:.35rem; }
