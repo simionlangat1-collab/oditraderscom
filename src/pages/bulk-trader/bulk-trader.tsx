@@ -39,6 +39,19 @@ const BulkTrader = () => {
     const analysis = useMemo(() => ticks.slice(-windowSize), [ticks, windowSize]);
     const counts = useMemo(() => Array.from({ length: 10 }, (_, digit) => analysis.filter(t => t.digit === digit).length), [analysis]);
     const percentages = useMemo(() => counts.map(count => analysis.length ? count / analysis.length * 100 : 0), [counts, analysis.length]);
+    const frequencyRanks = useMemo(() => {
+        const distinct = [...new Set(percentages)].sort((a, b) => b - a);
+        const top = distinct[0];
+        const second = distinct[1];
+        const bottom = distinct[distinct.length - 1];
+        const secondBottom = distinct[distinct.length - 2];
+        return percentages.map(value => ({
+            leading: distinct.length > 1 && value === top,
+            second: distinct.length > 2 && value === second,
+            lowest: distinct.length > 1 && value === bottom,
+            secondLowest: distinct.length > 2 && value === secondBottom,
+        }));
+    }, [percentages]);
     const matches = percentages[Number(prediction)] || 0;
     const differs = Math.max(0, 100 - matches);
     const latest = ticks[ticks.length - 1];
@@ -235,7 +248,16 @@ const BulkTrader = () => {
                 <label><span>PREDICTION</span><input type='number' min='0' max='9' step='1' value={prediction} onChange={e => setPrediction(e.target.value)} /></label>
             </div>
             <div className='bt-current'><span>CURRENT TICK</span><strong>{latest ? latest.quote.toFixed((api_base.pip_sizes as any)?.[symbol] ?? 2) : '—'}</strong></div>
-            <div className='bt-digit-grid'>{percentages.map((percent, digit) => <div className='bt-digit' key={digit}><div className='bt-ring' style={{ '--bt-percent': `${percent * 3.6}deg` } as React.CSSProperties}><b>{digit}</b><small>{percent.toFixed(2)}%</small></div></div>)}</div>
+            <div className='bt-digit-grid' aria-label='Digit frequency panel'>{percentages.map((percent, digit) => {
+                const rank = frequencyRanks[digit];
+                const isCurrent = latest?.digit === digit;
+                return <div className={`bt-digit${rank.leading ? ' is-leading' : ''}${rank.second ? ' is-second' : ''}${rank.lowest ? ' is-lowest' : ''}${rank.secondLowest ? ' is-second-lowest' : ''}${isCurrent ? ' is-current' : ''}`} key={digit}>
+                    <div className='bt-ring'>
+                        <b>{digit}</b><small>{percent.toFixed(2)}%</small>
+                        {isCurrent && <i className='bt-tick-cursor' aria-label='Latest tick' />}
+                    </div>
+                </div>;
+            })}</div>
             <div className='bt-signals' aria-label='Recent prediction signals'>{analysis.slice(-8).map((tick, index) => <span key={tick.epoch + '-' + index} className={tick.digit === Number(prediction) ? 'is-match' : 'is-differ'}>{tick.digit === Number(prediction) ? 'M' : 'D'}</span>)}</div>
             <div className='bt-input-grid bt-order-inputs'>
                 <label><span>TICKS</span><input type='number' min='1' value={ticksCount} onChange={e => setTicksCount(e.target.value)} /></label>
