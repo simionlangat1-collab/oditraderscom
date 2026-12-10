@@ -13,9 +13,12 @@ type ReplaySpeed = '1' | '5' | '10' | '25' | '50' | '100' | 'MAX';
 
 const MARKETS = [
     { label: 'Volatility 10 Index', value: 'R_10' },
+    { label: 'Volatility 15 Index', value: 'R_15' },
     { label: 'Volatility 25 Index', value: 'R_25' },
+    { label: 'Volatility 30 Index', value: 'R_30' },
     { label: 'Volatility 50 Index', value: 'R_50' },
     { label: 'Volatility 75 Index', value: 'R_75' },
+    { label: 'Volatility 90 Index', value: 'R_90' },
     { label: 'Volatility 100 Index', value: 'R_100' },
     { label: 'Volatility 10 (1s) Index', value: '1HZ10V' },
     { label: 'Volatility 25 (1s) Index', value: '1HZ25V' },
@@ -69,10 +72,15 @@ const StrategyLab = () => {
     const cursorRef = useRef(-1);
 
     const marketOptions = useMemo(() => {
-        const discovered = getVolatilityMarketCandidates(api_base.active_symbols);
-        return discovered.length
-            ? discovered.map(item => ({ label: item.displayName, value: item.symbol }))
-            : MARKETS;
+        const discovered = getVolatilityMarketCandidates(api_base.active_symbols)
+            .map(item => ({ label: item.displayName, value: item.symbol }));
+        // Keep the complete supported Volatility list visible even while Deriv's
+        // active_symbols response is still loading or temporarily incomplete.
+        const discoveredSymbols = new Set(discovered.map(item => item.value));
+        return [
+            ...discovered,
+            ...MARKETS.filter(item => !discoveredSymbols.has(item.value)),
+        ];
     }, [isAuthorized, connectionStatus]);
     const selectedMarket = marketOptions.find(item => item.value === market)?.label ?? market;
     const selectedDemoMarket = marketOptions.find(item => item.value === demoMarket)?.label ?? demoMarket;
