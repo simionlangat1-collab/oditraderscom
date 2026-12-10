@@ -1,0 +1,252 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { api_base } from '@/external/bot-skeleton/services/api/api-base';
+import { useApiBase } from '@/hooks/useApiBase';
+import { manualTradeService } from '../manual-trader/services/manual-trade-service';
+import './bulk-trader.scss';
+
+type Market = { symbol: string; display_name: string };
+type Tick = { quote: number; epoch: number; digit: number };
+type BulkContract = { id: number; status: 'OPEN' | 'WON' | 'LOST'; profit: number; buyPrice: number };
+const WINDOWS = [15, 30, 60, 120, 1000];
+const MAX_BULK_TRADES = 100;
+
+const lastDigit = (quote: number, precision = 2) => {
+    const fixed = Number(quote).toFixed(Math.max(0, Math.min(8, precision)));
+    return Number(fixed.replace('.', '').slice(-1));
+};
+
+const BulkTrader = () => {
+    const { connectionStatus } = useApiBase();
+    const [markets, setMarkets] = useState<Market[]>([]);
+    const [symbol, setSymbol] = useState('1HZ100V');
+    const [contract, setContract] = useState<'DIGITMATCH' | 'DIGITDIFF'>('DIGITMATCH');
+    const [ticksCount, setTicksCount] = useState('1');
+    const [prediction, setPrediction] = useState('4');
+    const [stake, setStake] = useState('1.00');
+    const [tradeCount, setTradeCount] = useState('30');
+    const [windowSize, setWindowSize] = useState(1000);
+    const [ticks, setTicks] = useState<Tick[]>([]);
+    const [streamStatus, setStreamStatus] = useState<'connecting' | 'live' | 'offline'>('connecting');
+    const [status, setStatus] = useState('Connect your Deriv account to begin.');
+    const [running, setRunning] = useState(false);
+    const [contracts, setContracts] = useState<BulkContract[]>([]);
+    const [error, setError] = useState('');
+    const [currency, setCurrency] = useState('USD');
+    const [balance, setBalance] = useState<number | null>(null);
+    const runLock = useRef(false);
+    const contractsRef = useRef(new Map<number, boolean>());
+    const apiRef = useRef<any>(null);
+
+    const analysis = useMemo(() => ticks.slice(-windowSize), [ticks, windowSize]);
+    const counts = useMemo(() => Array.from({ length: 10 }, (_, digit) => analysis.filter(t => t.digit === digit).length), [analysis]);
+    const percentages = useMemo(() => counts.map(count => analysis.length ? count / analysis.length * 100 : 0), [counts, analysis.length]);
+    const matches = percentages[Number(prediction)] || 0;
+    const differs = Math.max(0, 100 - matches);
+    const latest = ticks[ticks.length - 1];
+
+    useEffect(() => {
+        let active = true;
+        const load = async () => {
+            try {
+                const api = api_base.api;
+                if (!api || api.connection?.readyState !== 1) return;
+                const source = api_base.has_active_symbols && api_base.active_symbols.length
+                    ? api_base.active_symbols
+                    : await api_base.getActiveSymbols();
+                const rows = (source || [])
+                    .filter((item: any) => /^Volatility\\b/i.test(String(item.display_name || '')) && item.exchange_is_open !== false && item.is_trading_suspended !== true)
+                    .map((item: any) => ({ symbol: String(item.symbol), display_name: String(item.display_name || item.symbol) }))
+                    .sort((a: Market, b: Market) => a.display_name.localeCompare(b.display_name, undefined, { numeric: true }));
+                if (!active) return;
+                setMarkets(rows);
+                if (rows.length) setSymbol(current => rows.some(row => row.symbol === current) ? current : rows[0].symbol);
+            } catch (e: any) {
+                if (active) setError(e?.message || 'Unable to load Volatility markets.');
+            }
+        };
+        void load();
+        const timer = window.setInterval(() => { if (!markets.length) void load(); }, 1200);
+        return () => { active = false; window.clearInterval(timer); };
+    }, [connectionStatus, markets.length]);
+
+    useEffect(() => {
+        const api = api_base.api as any;
+        if (!api || api.connection?.readyState !== 1 || !symbol) {
+            setStreamStatus('offline');
+            return undefined;
+        }
+        let active = true;
+        let subscriptionId = '';
+        apiRef.current = api;
+        setTicks([]);
+        setStreamStatus('connecting');
+        const precision = (api_base.pip_sizes as Record<string, number>)?.[symbol];
+        const listener = api.onMessage().subscribe(({ data }: any) => {
+            if (!active || data?.msg_type !== 'tick' || data.tick?.symbol !== symbol) return;
+            const quote = Number(data.tick.quote);
+            const epoch = Number(data.tick.epoch);
+            if (!Number.isFinite(quote) || !Number.isFinite(epoch)) return;
+            setTicks(previous => [...previous, { quote, epoch, digit: lastDigit(quote, precision) }].slice(-1000));
+            setStreamStatus('live');
+        });
+        const start = async () => {
+            try {
+                const response: any = await api.send({ ticks_history: symbol, count: 1000, end: 'latest', style: 'ticks', subscribe: 1, adjust_start_time: 1 });
+                if (!active) return;
+                if (response?.error) throw new Error(response.error.message || 'Tick subscription failed.');
+                const history = response?.history;
+                const initial = (history?.prices || []).map((price: any, index: number) => ({
+                    quote: Number(price), epoch: Number(history?.times?.[index] || 0), digit: lastDigit(Number(price), precision),
+                })).filter((item: Tick) => Number.isFinite(item.quote) && Number.isFinite(item.epoch));
+                if (initial.length) setTicks(initial.slice(-1000));
+                subscriptionId = String(response?.subscription?.id || '');
+                if (!subscriptionId) throw new Error('Deriv did not confirm a live tick subscription.');
+                if (response?.tick) {
+                    const tick = response.tick;
+                    setTicks(previous => [...previous, { quote: Number(tick.quote), epoch: Number(tick.epoch), digit: lastDigit(Number(tick.quote), precision) }].slice(-1000));
+                }
+                setStreamStatus('live');
+                setError('');
+            } catch (e: any) {
+                if (active) { setStreamStatus('offline'); setError(e?.message || 'Unable to connect to market ticks.'); }
+            }
+        };
+        void start();
+        return () => {
+            active = false;
+            listener?.unsubscribe?.();
+            if (subscriptionId && api.connection?.readyState === 1) void api.send({ forget: subscriptionId });
+        };
+    }, [symbol, connectionStatus]);
+
+    useEffect(() => {
+        const info = api_base.account_info as any;
+        setCurrency(String(info?.currency || 'USD'));
+        const updateBalance = (message: any) => {
+            const data = message?.data ?? message;
+            if (data?.msg_type === 'balance' && Number.isFinite(Number(data.balance?.balance))) setBalance(Number(data.balance.balance));
+        };
+        const api = api_base.api as any;
+        if (!api) return undefined;
+        const sub = api.onMessage().subscribe(updateBalance);
+        if (Number.isFinite(Number(info?.balance))) setBalance(Number(info.balance));
+        return () => sub?.unsubscribe?.();
+    }, [connectionStatus]);
+
+    useEffect(() => {
+        const api = api_base.api as any;
+        if (!api) return undefined;
+        const listener = api.onMessage().subscribe(({ data }: any) => {
+            if (data?.msg_type !== 'proposal_open_contract') return;
+            const item = data.proposal_open_contract;
+            if (!item?.is_sold) return;
+            const id = Number(item.contract_id);
+            if (!contractsRef.current.has(id)) return;
+            contractsRef.current.delete(id);
+            const profit = Number((Number(item.sell_price) - Number(item.buy_price)).toFixed(2));
+            if (!Number.isFinite(profit)) return;
+            setContracts(rows => rows.map(row => row.id === id ? { ...row, status: profit > 0 ? 'WON' : 'LOST', profit } : row));
+        });
+        return () => listener?.unsubscribe?.();
+    }, [connectionStatus]);
+
+    const executeBulk = async () => {
+        if (runLock.current) return;
+        const count = Number(tradeCount);
+        const amount = Number(stake);
+        const duration = Number(ticksCount);
+        const barrier = Number(prediction);
+        if (!api_base.is_authorized || !api_base.api || api_base.api.connection?.readyState !== 1) { setError('Please connect and authorize your Deriv account first.'); return; }
+        if (streamStatus !== 'live') { setError('Wait for the live market tick stream.'); return; }
+        if (!Number.isInteger(count) || count < 1 || count > MAX_BULK_TRADES) { setError('Number of trades must be between 1 and 100.'); return; }
+        if (!Number.isFinite(amount) || amount <= 0 || !Number.isInteger(duration) || duration < 1) { setError('Enter a valid stake and tick duration.'); return; }
+        if (!Number.isInteger(barrier) || barrier < 0 || barrier > 9) { setError('Prediction must be a digit from 0 to 9.'); return; }
+        const total = amount * count;
+        if (balance !== null && total > balance) { setError(`Insufficient balance: ${currency} ${total.toFixed(2)} is required for this bulk order.`); return; }
+
+        runLock.current = true;
+        setRunning(true);
+        setError('');
+        setContracts([]);
+        setStatus(`Preparing ${count} separate ${contract === 'DIGITMATCH' ? 'Matches' : 'Differs'} contracts for digit ${barrier}...`);
+        const created: BulkContract[] = [];
+        let failed = 0;
+        try {
+            // Each order gets its own proposal and BUY. All orders share the exact
+            // same market, contract, duration, stake and prediction digit.
+            const outcomes = await Promise.all(Array.from({ length: count }, async (_, index) => {
+                try {
+                    const proposal = await manualTradeService.getProposal({
+                        symbol, contractType: contract, amount, currency, duration, prediction: barrier,
+                    });
+                    const buy = await manualTradeService.buy(proposal.id, proposal.ask_price);
+                    return { id: Number(buy.contract_id), status: 'OPEN' as const, profit: 0, buyPrice: Number(buy.buy_price || proposal.ask_price), index };
+                } catch (e: any) {
+                    failed += 1;
+                    return { error: e?.message || `Contract ${index + 1} failed.` };
+                }
+            }));
+            outcomes.forEach((item: any) => {
+                if (item?.id) {
+                    created.push({ id: item.id, status: item.status, profit: 0, buyPrice: item.buyPrice });
+                    contractsRef.current.set(item.id, true);
+                    void manualTradeService.observeContract(item.id, (update: any) => {
+                        if (!update?.is_sold) return;
+                        const profit = Number((Number(update.sell_price) - Number(update.buy_price)).toFixed(2));
+                        if (!Number.isFinite(profit)) return;
+                        contractsRef.current.delete(item.id);
+                        setContracts(rows => rows.map(row => row.id === item.id ? { ...row, status: profit > 0 ? 'WON' : 'LOST', profit } : row));
+                    }).catch(() => undefined);
+                }
+            });
+            setContracts(created);
+            const placed = created.length;
+            setStatus(failed
+                ? `Bulk execution finished: ${placed} contracts placed, ${failed} failed. Each successful contract is monitored separately.`
+                : `Bulk execution successful: all ${placed} separate contracts purchased. Results are tracked individually.`);
+            if (!placed) setError('No contracts were purchased. Check the account, market and contract availability, then try again.');
+        } catch (e: any) {
+            setError(e?.message || 'Bulk execution failed.');
+            setStatus('Bulk execution failed.');
+        } finally {
+            runLock.current = false;
+            setRunning(false);
+        }
+    };
+
+    const placed = contracts.length;
+    const settled = contracts.filter(item => item.status !== 'OPEN');
+    const totalProfit = settled.reduce((sum, item) => sum + item.profit, 0);
+    const totalStake = Number(stake || 0) * Number(tradeCount || 0);
+
+    return (
+        <section className='bulk-trader'>
+            <div className='bt-heading'><div><span className='bt-eyebrow'>ODI TRADERS</span><h2>Bulk Trader</h2></div><span className={streamStatus === 'live' ? 'bt-live' : 'bt-offline'}>{streamStatus === 'live' ? '● LIVE' : '● OFFLINE'}</span></div>
+            <div className='bt-select-grid'>
+                <label><span>MARKET</span><select value={symbol} onChange={e => setSymbol(e.target.value)}>{markets.map(item => <option key={item.symbol} value={item.symbol}>{item.display_name}</option>)}</select></label>
+                <label><span>CONTRACT TYPE</span><select value={contract} onChange={e => setContract(e.target.value as any)}><option value='DIGITMATCH'>Matches</option><option value='DIGITDIFF'>Differs</option></select></label>
+            </div>
+            <div className='bt-input-grid'>
+                <label><span>NUMBER OF TICKS</span><input type='number' min='1' step='1' value={ticksCount} onChange={e => setTicksCount(e.target.value)} /></label>
+                <label><span>PREDICTION</span><input type='number' min='0' max='9' step='1' value={prediction} onChange={e => setPrediction(e.target.value)} /></label>
+            </div>
+            <div className='bt-current'><span>CURRENT TICK</span><strong>{latest ? latest.quote.toFixed((api_base.pip_sizes as any)?.[symbol] ?? 2) : '—'}</strong></div>
+            <div className='bt-digit-grid'>{percentages.map((percent, digit) => <div className='bt-digit' key={digit}><div className='bt-ring' style={{ '--bt-percent': `${percent * 3.6}deg` } as React.CSSProperties}><b>{digit}</b><small>{percent.toFixed(2)}%</small></div></div>)}</div>
+            <div className='bt-signals' aria-label='Recent prediction signals'>{analysis.slice(-8).map((tick, index) => <span key={tick.epoch + '-' + index} className={tick.digit === Number(prediction) ? 'is-match' : 'is-differ'}>{tick.digit === Number(prediction) ? 'M' : 'D'}</span>)}</div>
+            <div className='bt-input-grid bt-order-inputs'>
+                <label><span>TICKS</span><input type='number' min='1' value={ticksCount} onChange={e => setTicksCount(e.target.value)} /></label>
+                <label><span>STAKE ({currency})</span><input type='number' min='0.35' step='0.01' value={stake} onChange={e => setStake(e.target.value)} /></label>
+                <label><span>NO OF TRADES</span><input type='number' min='1' max={MAX_BULK_TRADES} step='1' value={tradeCount} onChange={e => setTradeCount(e.target.value)} /></label>
+            </div>
+            <div className='bt-window'><span>ANALYSIS WINDOW</span>{WINDOWS.map(size => <button type='button' key={size} className={windowSize === size ? 'active' : ''} onClick={() => setWindowSize(size)}>{size}</button>)}</div>
+            <div className='bt-match-grid'><div className='bt-differs'><b>Differs</b><strong>{differs.toFixed(2)}%</strong></div><div className='bt-matches'><b>Matches</b><strong>{matches.toFixed(2)}%</strong></div></div>
+            <div className='bt-total'><span>ESTIMATED TOTAL STAKE</span><strong>{currency} {Number.isFinite(totalStake) ? totalStake.toFixed(2) : '0.00'}</strong></div>
+            <div className='bt-actions'><button type='button' disabled={running || streamStatus !== 'live'} onClick={() => void executeBulk()}>{running ? 'Executing bulk order…' : `Execute ${tradeCount || 0} ${contract === 'DIGITMATCH' ? 'Matches' : 'Differs'}`}</button></div>
+            <p className='bt-status'>{status}</p>
+            {error && <p className='bt-error' role='alert'>{error}</p>}
+            {placed > 0 && <div className='bt-results'><div className='bt-results-head'><b>Bulk execution results</b><span>{settled.length}/{placed} settled</span></div><div className='bt-result-stats'><span>Placed <b>{placed}</b></span><span>Open <b>{placed - settled.length}</b></span><span>Net P/L <b className={totalProfit >= 0 ? 'positive' : 'negative'}>{currency} {totalProfit.toFixed(2)}</b></span></div><div className='bt-contract-list'>{contracts.map((item, index) => <div key={item.id}><span>#{index + 1} · {item.id}</span><b className={item.status === 'OPEN' ? 'open' : item.status === 'WON' ? 'positive' : 'negative'}>{item.status === 'OPEN' ? 'OPEN' : `${item.status} · ${item.profit >= 0 ? '+' : ''}${item.profit.toFixed(2)}`}</b></div>)}</div></div>}
+        </section>
+    );
+};
+
+export default BulkTrader;
