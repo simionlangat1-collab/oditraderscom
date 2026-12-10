@@ -9,9 +9,13 @@ type Tick = { quote: number; epoch: number; digit: number };
 type BulkContract = { id: number; status: 'OPEN' | 'WON' | 'LOST'; profit: number; buyPrice: number };
 const MAX_BULK_TRADES = 100;
 
-const lastDigit = (quote: number, precision = 2) => {
-    const fixed = Number(quote).toFixed(Math.max(0, Math.min(8, precision)));
-    return Number(fixed.replace('.', '').slice(-1));
+const lastDigit = (quote: number | string, precision?: number) => {
+    const numericQuote = Number(quote);
+    const quoteText = Number.isFinite(precision)
+        ? numericQuote.toFixed(Math.max(0, Math.min(8, Number(precision))))
+        : String(quote);
+    const decimals = quoteText.split('.')[1] || '';
+    return Number((decimals || quoteText).slice(-1));
 };
 
 const BulkTrader = () => {
@@ -123,7 +127,7 @@ const BulkTrader = () => {
                 const initial = (history?.prices || []).map((price: any, index: number) => ({
                     quote: Number(price),
                     epoch: Number(history?.times?.[index] || 0),
-                    digit: lastDigit(Number(price), precision),
+                    digit: lastDigit(price, precision),
                 })).filter((item: Tick) => Number.isFinite(item.quote) && Number.isFinite(item.epoch));
                 if (initial.length) setTicks(initial.slice(-1000));
                 subscriptionId = String(response?.subscription?.id || '');
@@ -134,7 +138,7 @@ const BulkTrader = () => {
                     const quote = Number(tick.quote);
                     const epoch = Number(tick.epoch);
                     if (Number.isFinite(quote) && Number.isFinite(epoch)) {
-                        setTicks(previous => [...previous, { quote, epoch, digit: lastDigit(quote, precision) }].slice(-1000));
+                        setTicks(previous => [...previous, { quote, epoch, digit: lastDigit(tick.quote, precision) }].slice(-1000));
                         lastTickAt = Date.now();
                     }
                 }
