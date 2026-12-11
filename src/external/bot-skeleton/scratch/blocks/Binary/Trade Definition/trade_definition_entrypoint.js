@@ -53,30 +53,26 @@ window.Blockly.Blocks.trade_definition_entrypoint = {
     },
     enforceLimitations() {
         runIrreversibleEvents(() => {
-            const top_blocks = this.workspace.getTopBlocks();
-            const trade_definition_block = top_blocks.find(block => block.type === 'trade_definition');
-            const root = this.getRootBlock();
-
             if (!this.isDescendantOf('trade_definition')) {
                 this.unplug(false);
+
+                const top_blocks = this.workspace.getTopBlocks();
+                const trade_definition_block = top_blocks.find(block => block.type === 'trade_definition');
+
                 if (trade_definition_block) {
                     const connection = trade_definition_block.getLastConnectionInStatement('RISK_PARAMETERS');
-                    if (connection) connection.connect(this.previousConnection);
+                    if (connection) {
+                        connection.connect(this.previousConnection);
+                    }
                 } else {
                     this.dispose();
                 }
-                return;
+            } else if (this.getRootBlock().getParent() !== null) {
+                this.unplug(false);
             }
 
-            // Keep Entry Point as the final risk-parameter block, immediately
-            // after Martingale (or after the last available risk block).
-            const connection = root?.getLastConnectionInStatement('RISK_PARAMETERS');
-            if (connection && connection !== this.previousConnection) {
-                this.unplug(false);
-                const final_connection = root.getLastConnectionInStatement('RISK_PARAMETERS');
-                if (final_connection && final_connection !== this.previousConnection) {
-                    final_connection.connect(this.previousConnection);
-                }
+            if (this.disabled) {
+                this.setDisabled(false);
             }
         });
     },
