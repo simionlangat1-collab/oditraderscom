@@ -760,8 +760,8 @@ window.Blockly.JavaScript.javascriptGenerator.forBlock.trade_definition_tradeopt
     const entry_point_digit = Number(entry_point_risk?.getFieldValue('ENTRY_POINT_DIGIT') ?? 0);
 
     const code = `
-        ${entry_point_enabled ? `Bot.waitForEntryPoint(${entry_point_digit});` : ''}
         Bot.start({
+            entryPointDigit    : ${entry_point_enabled ? entry_point_digit : 'undefined'},
             limitations        : BinaryBotPrivateLimitations,
             duration           : ${duration_value},
             duration_unit      : '${duration_type}',
