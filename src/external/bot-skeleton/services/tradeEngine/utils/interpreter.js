@@ -131,7 +131,8 @@ const Interpreter = () => {
             pseudo_bot_interface,
             'startInBackground',
             js_interpreter.nativeToPseudo((...args) => {
-                const nativeArgs = args.map(arg => js_interpreter.pseudoToNative(arg));
+                // nativeToPseudo wraps this callback and already converts interpreter arguments to native values.
+                const nativeArgs = args;
                 if (shouldRestartOnError(bot)) {
                     $scope.startState = js_interpreter.takeStateSnapshot();
                 }
