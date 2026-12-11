@@ -388,6 +388,7 @@ class DBot {
             var BinaryBotPrivateLastTickTime;
             var BinaryBotPrivateTickAnalysisList = [];
             var BinaryBotPrivateHasCalledTradeOptions = false;
+            var BinaryBotPrivateStartRequested = false;
 
            
             function recursiveList(list, final_list){
