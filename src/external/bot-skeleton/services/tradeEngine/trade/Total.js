@@ -24,7 +24,7 @@ export default Engine =>
             this.sessionRuns = 0;
             this.sessionProfit = 0;
             this.safetyRecoveryDigit = null;
-            this.riskManagement = { targetProfit: 0, stopLoss: 0, martingale: 0 };
+            this.riskManagement = { targetProfit: 0, stopLossCount: 0, martingale: 0 };
             this.riskManagementState = {
                 initialStake: null,
                 multiplier: 1,
@@ -45,7 +45,7 @@ export default Engine =>
 
             this.riskManagement = {
                 targetProfit: asPositiveNumber(options.targetProfit),
-                stopLoss: asPositiveNumber(options.stopLoss),
+                stopLossCount: Math.floor(asPositiveNumber(options.stopLossCount)),
                 martingale: asPositiveNumber(options.martingale),
             };
             this.sessionRuns = 0;
@@ -140,17 +140,17 @@ export default Engine =>
                     this.riskManagement.targetProfit > 0 &&
                     this.sessionProfit >= this.riskManagement.targetProfit;
                 const reached_stop_loss =
-                    this.riskManagement.stopLoss > 0 &&
-                    this.sessionProfit <= -this.riskManagement.stopLoss;
+                    this.riskManagement.stopLossCount > 0 &&
+                    risk_state.consecutiveLosses >= this.riskManagement.stopLossCount;
                 if (!risk_state.stopped && (reached_target || reached_stop_loss)) {
                     risk_state.stopped = true;
                     globalObserver.emit('bot.risk_limit_reached', {
                         limit: reached_target
                             ? 'target_profit'
-                            : 'stop_loss',
+                            : 'stop_loss_count',
                         limitValue: reached_target
                             ? this.riskManagement.targetProfit
-                            : this.riskManagement.stopLoss,
+                            : this.riskManagement.stopLossCount,
                         sessionProfit: this.sessionProfit,
                         currency,
                     });
