@@ -1,42 +1,6 @@
 import { localize } from '@deriv-com/translations';
 import { excludeOptionFromContextMenu, modifyContextMenu, runIrreversibleEvents } from '../../../utils';
 
-const createEntryPointToggleImage = enabled => {
-    const track = enabled ? '#39FF14' : '#737373';
-    const knob = enabled ? '#071007' : '#FFFFFF';
-    const knob_x = enabled ? 32 : 12;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="44" height="24" viewBox="0 0 44 24"><rect x="1" y="1" width="42" height="22" rx="11" fill="${track}"/><circle cx="${knob_x}" cy="12" r="8" fill="${knob}"/></svg>`;
-    return `data:image/svg+xml,${encodeURIComponent(svg)}`;
-};
-
-class EntryPointToggleField extends window.Blockly.FieldDropdown {
-    constructor(menu_generator, validator, config) {
-        super(menu_generator, validator, config);
-    }
-
-    showEditor_() {
-        this.setValue(this.getValue() === 'ENABLE' ? 'DISABLE' : 'ENABLE');
-    }
-
-    createSVGArrow_() {}
-
-    createTextArrow_() {}
-
-    shouldAddBorderRect_() {
-        return false;
-    }
-
-    getText_() {
-        return this.getValue() === 'ENABLE' ? localize('Entry Point on') : localize('Entry Point off');
-    }
-
-    static fromJson(options) {
-        return new EntryPointToggleField(options.options, undefined, options);
-    }
-}
-
-window.Blockly.fieldRegistry.register('field_entry_point_toggle', EntryPointToggleField);
-
 window.Blockly.Blocks.trade_definition_entrypoint = {
     init() {
         this.jsonInit({
@@ -51,27 +15,11 @@ window.Blockly.Blocks.trade_definition_entrypoint = {
                     precision: 1,
                 },
                 {
-                    type: 'field_entry_point_toggle',
+                    type: 'field_dropdown',
                     name: 'ENTRY_POINT_MODE',
                     options: [
-                        [
-                            {
-                                src: createEntryPointToggleImage(false),
-                                alt: localize('Entry Point off'),
-                                width: 44,
-                                height: 24,
-                            },
-                            'DISABLE',
-                        ],
-                        [
-                            {
-                                src: createEntryPointToggleImage(true),
-                                alt: localize('Entry Point on'),
-                                width: 44,
-                                height: 24,
-                            },
-                            'ENABLE',
-                        ],
+                        [localize('Enable'), 'ENABLE'],
+                        [localize('Disable'), 'DISABLE'],
                     ],
                 },
             ],
