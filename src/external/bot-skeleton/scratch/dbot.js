@@ -183,13 +183,53 @@ class DBot {
                     const latest_file = recent_files[0];
                     try {
                         const candidate_xml = window.Blockly.utils.xml.textToDom(latest_file.xml);
+
+                        // Migrate saved Bot Builder workspaces so the default Entry Point
+                        // is present even when an older saved Iconic Bot workspace wins
+                        // over main.xml during startup.
+                        const has_entry_point = Array.from(candidate_xml.getElementsByTagName('block')).some(
+                            element => element.getAttribute('type') === 'trade_definition_entrypoint'
+                        );
+                        if (!has_entry_point) {
+                            const risk_statement = Array.from(candidate_xml.getElementsByTagName('statement')).find(
+                                element => element.getAttribute('name') === 'RISK_PARAMETERS'
+                            );
+                            const default_xml = window.Blockly.utils.xml.textToDom(main_xml);
+                            const default_entry_point = Array.from(default_xml.getElementsByTagName('block')).find(
+                                element => element.getAttribute('type') === 'trade_definition_entrypoint'
+                            );
+
+                            if (risk_statement && default_entry_point) {
+                                const risk_blocks = Array.from(risk_statement.getElementsByTagName('block'));
+                                const martingale_block = risk_blocks.find(
+                                    element => element.getAttribute('type') === 'trade_definition_martingale'
+                                );
+                                let insertion_block = martingale_block || risk_blocks[risk_blocks.length - 1];
+
+                                if (insertion_block) {
+                                    const existing_next = Array.from(insertion_block.children).find(
+                                        element => element.tagName.toLowerCase() === 'next'
+                                    );
+                                    const next_element = candidate_xml.createElement('next');
+                                    const entry_point_clone = candidate_xml.importNode(default_entry_point, true);
+                                    if (existing_next) {
+                                        insertion_block.removeChild(existing_next);
+                                        entry_point_clone.appendChild(existing_next);
+                                    }
+                                    next_element.appendChild(entry_point_clone);
+                                    insertion_block.appendChild(next_element);
+                                    strategy_to_load = window.Blockly.Xml.domToText(candidate_xml);
+                                }
+                            }
+                        }
+
                         const unsupported_block = [
                             ...Array.from(candidate_xml.getElementsByTagName('block')),
                             ...Array.from(candidate_xml.getElementsByTagName('shadow')),
                         ].find(element => !window.Blockly.Blocks[element.getAttribute('type') || '']);
 
                         if (!unsupported_block) {
-                            strategy_to_load = latest_file.xml;
+                            if (!strategy_to_load || strategy_to_load === main_xml) strategy_to_load = latest_file.xml;
                             file_name = latest_file.name;
                             strategy_id = latest_file.id;
                         } else {
