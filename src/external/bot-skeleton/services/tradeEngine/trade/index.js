@@ -130,7 +130,9 @@ export default class TradeEngine extends Balance(Purchase(Sell(OpenContract(Prop
         const requested_entry_digit = tradeOptions?.entryPointDigit;
         if (requested_entry_digit !== undefined && requested_entry_digit !== null) {
             this.entryPointOpen = false;
-            const entry_point_reached = await this.waitForEntryPoint(requested_entry_digit);
+            this.entryPointPromise = this.waitForEntryPoint(requested_entry_digit);
+            const entry_point_reached = await this.entryPointPromise;
+            this.entryPointPromise = null;
             if (!entry_point_reached || this.isRiskManagementStopped()) return;
         }
 
