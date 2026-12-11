@@ -17,7 +17,7 @@ export default Engine =>
         purchase(contract_type) {
             // Enforce Entry Point at the final purchase boundary too. Blockly may
             // continue interpreting conditional blocks while Bot.start awaits the gate.
-            if (this.entryPointPromise && !this.entryPointOpen) {
+            if (this.entryPointPromise) {
                 // Preserve this purchase request while Entry Point is closed.
                 // The independent live-tick listener resolves the gate; then replay
                 // this exact request through the normal purchase/risk/state flow.
