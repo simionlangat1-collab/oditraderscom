@@ -18,10 +18,15 @@ export default Engine =>
             // Enforce Entry Point at the final purchase boundary too. Blockly may
             // continue interpreting conditional blocks while Bot.start awaits the gate.
             if (this.entryPointPromise && !this.entryPointOpen) {
-                // Do not suspend Blockly's interpreter while waiting for the gate.
-                // The independent live-tick listener opens it; later normal purchase
-                // cycles proceed at the market's native cadence.
-                return Promise.resolve();
+                // Preserve this purchase request while Entry Point is closed.
+                // The independent live-tick listener resolves the gate; then replay
+                // this exact request through the normal purchase/risk/state flow.
+                // No polling or timer is introduced, and stop cancels the request.
+                const entryPointWait = this.entryPointPromise;
+                return entryPointWait.then(reached => {
+                    if (!reached || this.isRiskManagementStopped()) return undefined;
+                    return this.purchase(contract_type);
+                });
             }
 
             // While the Run-triggered Safety runner owns execution, ignore Blockly's
