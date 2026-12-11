@@ -156,6 +156,7 @@ window.Blockly.Blocks.trade_definition = {
                         'trade_definition_targetprofit',
                         'trade_definition_stoploss',
                         'trade_definition_martingale',
+                        'trade_definition_entrypoint',
                     ].includes(block.type)
                 ) {
                     runIrreversibleEvents(() => {
