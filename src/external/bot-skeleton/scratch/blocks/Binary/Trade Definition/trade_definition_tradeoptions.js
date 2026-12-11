@@ -762,9 +762,9 @@ window.Blockly.JavaScript.javascriptGenerator.forBlock.trade_definition_tradeopt
     const code = `
         if (!BinaryBotPrivateStartRequested) {
             BinaryBotPrivateStartRequested = true;
-            // Keep live-tick analysis running while Entry Point is closed.
-            // The interpreter cannot reach watch('before') or any purchase block
-            // until Bot.start resolves after the selected digit is touched.
+            // Keep the interpreter's live-tick analysis loop running while Entry Point is closed.
+            // The purchase/watch phase is enabled only after the background start resolves
+            // following the selected digit touch.
             Bot.startInBackground({
                 entryPointDigit    : ${entry_point_enabled ? entry_point_digit : 'undefined'},
                 limitations        : BinaryBotPrivateLimitations,
