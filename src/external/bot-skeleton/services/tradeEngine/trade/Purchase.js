@@ -15,6 +15,14 @@ let safetyProposalRequestId = 1000000;
 export default Engine =>
     class Purchase extends Engine {
         purchase(contract_type) {
+            // Enforce Entry Point at the final purchase boundary too. Blockly may
+            // continue interpreting conditional blocks while Bot.start awaits the gate.
+            if (this.entryPointPromise && !this.entryPointOpen) {
+                return this.entryPointPromise.then(reached =>
+                    reached && !this.isRiskManagementStopped() ? this.purchase(contract_type) : undefined
+                );
+            }
+
             // While the Run-triggered Safety runner owns execution, ignore Blockly's
             // conditional purchase blocks. This prevents duplicate or strategy-gated buys.
             if (this.safetyRunnerActive && !this.safetyRunnerPurchase) {
