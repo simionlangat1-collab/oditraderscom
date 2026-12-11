@@ -231,7 +231,7 @@ window.Blockly.JavaScript.javascriptGenerator.forBlock.trade_definition = block 
         return Number.isFinite(value) && value > 0 ? value : 0;
     };
     const target_profit = getRiskValue('trade_definition_targetprofit');
-    const stop_loss = getRiskValue('trade_definition_stoploss');
+    const stop_loss_count = Math.max(1, Math.floor(getRiskValue('trade_definition_stoploss') || 2));
     const martingale = getRiskValue('trade_definition_martingale');
 
     const code = `  
@@ -245,7 +245,7 @@ window.Blockly.JavaScript.javascriptGenerator.forBlock.trade_definition = block 
         });
         Bot.setRiskManagement({
             targetProfit: ${target_profit},
-            stopLoss: ${stop_loss},
+            stopLossCount: ${stop_loss_count},
             martingale: ${martingale},
         });
         ${initialization.trim()}
