@@ -82,8 +82,14 @@ const SuperAnalysisTool = () => {
     const botTickMarket = botLiveTick
         ? api_base.active_symbols.find((item: any) => String(item.symbol) === botLiveTick.symbol)?.display_name
         : null;
-    const cursorDigit = api_base.is_running
-        ? (String(botTickMarket || '').toLowerCase() === market.toLowerCase() ? botLiveTick?.digit ?? null : null)
+    // Keep the independent Floating Analysis socket as the fallback cursor
+    // whenever the bot feed has not delivered a matching market tick yet.
+    const botCursorMatchesMarket =
+        api_base.is_running &&
+        Boolean(botLiveTick) &&
+        String(botTickMarket || '').toLowerCase() === market.toLowerCase();
+    const cursorDigit = botCursorMatchesMarket
+        ? botLiveTick!.digit
         : latestTick?.digit ?? null;
 
     React.useEffect(() => {
