@@ -125,6 +125,15 @@ export default class TradeEngine extends Balance(Purchase(Sell(OpenContract(Prop
 
         if (this.isRiskManagementStopped()) return;
 
+        // Entry Point is an execution gate, not a fire-and-forget Blockly call.
+        // Await the first matching live tick before starting any purchase logic.
+        const requested_entry_digit = tradeOptions?.entryPointDigit;
+        if (requested_entry_digit !== undefined && requested_entry_digit !== null) {
+            this.entryPointOpen = false;
+            const entry_point_reached = await this.waitForEntryPoint(requested_entry_digit);
+            if (!entry_point_reached || this.isRiskManagementStopped()) return;
+        }
+
         // Safety Mode makes its authoritative market/contract decision at the
         // purchase boundary. Do not hold the Run button behind the separate UI
         // preview scanner; the trading engine will scan and execute itself.
