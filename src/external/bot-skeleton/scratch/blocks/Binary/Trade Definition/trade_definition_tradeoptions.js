@@ -756,7 +756,7 @@ window.Blockly.JavaScript.javascriptGenerator.forBlock.trade_definition_tradeopt
 
     const entry_point_root = block.getRootBlock?.();
     const entry_point_risk = entry_point_root?.getBlocksInStatement?.('RISK_PARAMETERS')?.find(item => item.type === 'trade_definition_entrypoint');
-    const entry_point_enabled = entry_point_risk?.getFieldValue('ENTRY_POINT_MODE') !== 'DISABLE';
+    const entry_point_enabled = Boolean(entry_point_risk) && entry_point_risk.getFieldValue('ENTRY_POINT_MODE') !== 'DISABLE';
     const entry_point_digit = Number(entry_point_risk?.getFieldValue('ENTRY_POINT_DIGIT') ?? 0);
 
     const code = `
