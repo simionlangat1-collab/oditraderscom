@@ -765,7 +765,7 @@ window.Blockly.JavaScript.javascriptGenerator.forBlock.trade_definition_tradeopt
             // Keep live-tick analysis running while Entry Point is closed.
             // The interpreter cannot reach watch('before') or any purchase block
             // until Bot.start resolves after the selected digit is touched.
-            Bot.start({
+            Bot.startInBackground({
                 entryPointDigit    : ${entry_point_enabled ? entry_point_digit : 'undefined'},
                 limitations        : BinaryBotPrivateLimitations,
                 duration           : ${duration_value},
@@ -777,8 +777,6 @@ window.Blockly.JavaScript.javascriptGenerator.forBlock.trade_definition_tradeopt
                 barrierOffset      : ${barrier_offset_value || 'undefined'},
                 secondBarrierOffset: ${second_barrier_offset_value || 'undefined'},
                 basis              : '${block.type === 'trade_definition_tradeoptions' ? 'stake' : 'payout'}',
-            }).then(function () {
-                BinaryBotPrivateHasCalledTradeOptions = true;
             });
         }
     `;
