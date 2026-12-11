@@ -143,6 +143,12 @@ const Interpreter = () => {
                             'BinaryBotPrivateHasCalledTradeOptions',
                             js_interpreter.nativeToPseudo(true)
                         );
+                        // Allow the next outer trading cycle to initialize again after this trade.
+                        js_interpreter.setProperty(
+                            scope,
+                            'BinaryBotPrivateStartRequested',
+                            js_interpreter.nativeToPseudo(false)
+                        );
                     })
                     .catch(error => {
                         $scope.observer.emit('Error', error.error || error);
