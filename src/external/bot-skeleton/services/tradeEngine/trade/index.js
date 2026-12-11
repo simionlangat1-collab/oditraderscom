@@ -99,8 +99,8 @@ export default class TradeEngine extends Balance(Purchase(Sell(OpenContract(Prop
         const symbol = this.options?.symbol;
         return new Promise(resolve => {
             const cleanup = () => {
-                globalObserver.unregister('bot.live_tick', onTick);
-                globalObserver.unregister('bot.stop', onStop);
+                if (globalObserver.isRegistered('bot.live_tick')) globalObserver.unregister('bot.live_tick', onTick);
+                if (globalObserver.isRegistered('bot.stop')) globalObserver.unregister('bot.stop', onStop);
             };
             const onTick = tick => {
                 if (tick?.symbol !== symbol || Number(tick?.digit) !== selectedDigit) return;
