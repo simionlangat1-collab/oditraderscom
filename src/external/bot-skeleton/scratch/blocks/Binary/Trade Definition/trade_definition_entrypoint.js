@@ -1,6 +1,19 @@
 import { localize } from '@deriv-com/translations';
 import { excludeOptionFromContextMenu, modifyContextMenu, runIrreversibleEvents } from '../../../utils';
 
+const createEntryPointToggleImage = enabled => {
+    const track = enabled ? '#39FF14' : '#737373';
+    const knob = enabled ? '#071007' : '#FFFFFF';
+    const knob_x = enabled ? 32 : 12;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="44" height="24" viewBox="0 0 44 24"><rect x="1" y="1" width="42" height="22" rx="11" fill="${track}"/><circle cx="${knob_x}" cy="12" r="8" fill="${knob}"/></svg>`;
+    return {
+        src: `data:image/svg+xml,${encodeURIComponent(svg)}`,
+        alt: enabled ? localize('Entry Point on') : localize('Entry Point off'),
+        width: 44,
+        height: 24,
+    };
+};
+
 window.Blockly.Blocks.trade_definition_entrypoint = {
     init() {
         this.jsonInit({
@@ -18,8 +31,8 @@ window.Blockly.Blocks.trade_definition_entrypoint = {
                     type: 'field_dropdown',
                     name: 'ENTRY_POINT_MODE',
                     options: [
-                        [localize('Enable'), 'ENABLE'],
-                        [localize('Disable'), 'DISABLE'],
+                        [createEntryPointToggleImage(false), 'DISABLE'],
+                        [createEntryPointToggleImage(true), 'ENABLE'],
                     ],
                 },
             ],
@@ -30,6 +43,19 @@ window.Blockly.Blocks.trade_definition_entrypoint = {
             nextStatement: null,
             category: window.Blockly.Categories.Trade_Definition,
         });
+
+        // Keep Blockly's native dropdown field type for XML/workspace compatibility.
+        // Only change its presentation and click behavior on this field instance.
+        const entry_point_mode_field = this.getField('ENTRY_POINT_MODE');
+        if (entry_point_mode_field) {
+            entry_point_mode_field.showEditor_ = function () {
+                this.setValue(this.getValue() === 'ENABLE' ? 'DISABLE' : 'ENABLE');
+            };
+            entry_point_mode_field.createSVGArrow_ = () => {};
+            entry_point_mode_field.createTextArrow_ = () => {};
+            entry_point_mode_field.shouldAddBorderRect_ = () => false;
+        }
+
         this.setMovable(false);
         this.setDeletable(false);
     },
