@@ -128,8 +128,11 @@ export default class TradeEngine extends Balance(Purchase(Sell(OpenContract(Prop
         // Entry Point is an execution gate, not a fire-and-forget Blockly call.
         // Await the first matching live tick before starting any purchase logic.
         const requested_entry_digit = tradeOptions?.entryPointDigit;
-        if (requested_entry_digit !== undefined && requested_entry_digit !== null) {
-            this.entryPointOpen = false;
+        if (
+            requested_entry_digit !== undefined &&
+            requested_entry_digit !== null &&
+            !this.entryPointOpen
+        ) {
             this.entryPointPromise = this.waitForEntryPoint(requested_entry_digit);
             const entry_point_reached = await this.entryPointPromise;
             this.entryPointPromise = null;
