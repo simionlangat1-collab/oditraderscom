@@ -84,9 +84,38 @@ export default class TradeEngine extends Balance(Purchase(Sell(OpenContract(Prop
 
         this.initArgs = args;
         this.options = options;
+        this.entryPointOpen = false;
         this.startPromise = this.loginAndGetBalance(token);
 
         this.watchTicksPromise = this.watchTicks(symbol);
+    }
+
+    waitForEntryPoint(digit) {
+        if (this.entryPointOpen) return Promise.resolve(true);
+        const selectedDigit = Number(digit);
+        if (!Number.isInteger(selectedDigit) || selectedDigit < 0 || selectedDigit > 9) {
+            return Promise.reject(new Error('Entry Point digit must be between 0 and 9'));
+        }
+        const symbol = this.options?.symbol;
+        return new Promise(resolve => {
+            const cleanup = () => {
+                globalObserver.unregister('bot.live_tick', onTick);
+                globalObserver.unregister('bot.stop', onStop);
+            };
+            const onTick = tick => {
+                if (tick?.symbol !== symbol || Number(tick?.digit) !== selectedDigit) return;
+                this.entryPointOpen = true;
+                cleanup();
+                resolve(true);
+            };
+            const onStop = () => {
+                this.entryPointOpen = false;
+                cleanup();
+                resolve(false);
+            };
+            globalObserver.register('bot.live_tick', onTick);
+            globalObserver.register('bot.stop', onStop);
+        });
     }
 
     async start(tradeOptions) {
