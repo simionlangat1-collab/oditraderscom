@@ -1572,3 +1572,23 @@ g.editing .blocklyEditableText {
     caret-color: #ffd84d;
     -webkit-text-fill-color: #ffd84d;
 }
+
+/* ODI TRADERS — gold skin for the actual native Blockly numeric editor input.
+ * Blockly mounts the editable HTML input inside .blocklyWidgetDiv; the input
+ * itself is .blocklyHtmlInput (not .blocklyWidgetDiv.fieldTextInput).
+ * Style only that visible input surface. Keep its dimensions, positioning,
+ * focus behavior, validation and all Blockly event handling unchanged.
+ */
+.blocklyWidgetDiv input.blocklyHtmlInput {
+    color: #ffd84d !important;
+    -webkit-text-fill-color: #ffd84d !important;
+    caret-color: #ffd84d !important;
+    background: linear-gradient(145deg, #1c1f29 0%, #11141d 100%) !important;
+    border: 2px solid #f5b800 !important;
+    border-radius: 10px !important;
+    box-shadow:
+        0 0 0 1px rgb(245 184 0 / 20%),
+        0 0 16px rgb(245 184 0 / 32%),
+        0 6px 18px rgb(0 0 0 / 42%) !important;
+    font-weight: 700 !important;
+}
