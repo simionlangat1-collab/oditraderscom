@@ -769,10 +769,10 @@
         width: min(92vw, 48rem);
         max-height: 82vh;
         overflow: auto;
-        background: #ffffff;
-        border: 1px solid #dbe2ee;
+        background: radial-gradient(circle at top right, rgba(245, 184, 0, 0.12), transparent 38%), #080a0f;
+        border: 0.2rem solid #f5b800;
         border-radius: 1.8rem;
-        box-shadow: 0 24px 70px rgba(0, 0, 0, 0.28);
+        box-shadow: 0 0 1.8rem rgba(245, 184, 0, 0.4), inset 0 0 2rem rgba(245, 184, 0, 0.05);
         padding: 1.8rem;
     }
 
@@ -785,7 +785,7 @@
 
         h2 {
             margin: 0.2rem 0 0;
-            color: #10182b;
+            color: #ffd84d;
             font-size: 2rem;
             font-weight: 800;
         }
@@ -793,7 +793,7 @@
 
     &__eyebrow {
         margin: 0;
-        color: #6b7280;
+        color: #f5d77b;
         font-size: 1rem;
         font-weight: 800;
         letter-spacing: 0.12em;
@@ -802,16 +802,16 @@
     &__close {
         width: 3.6rem;
         height: 3.6rem;
-        border: 0;
+        border: 0.15rem solid #f5b800;
         border-radius: 50%;
-        background: #eef2f7;
-        color: #10182b;
+        background: #11141d;
+        color: #ffd84d;
         font-size: 2.4rem;
         line-height: 1;
         cursor: pointer;
 
         &:hover {
-            background: #e2e8f0;
+            background: #1c1f29;
         }
     }
 
@@ -828,23 +828,23 @@
         width: 100%;
         min-height: 7rem;
         padding: 1.2rem 1.4rem;
-        border: 1px solid #dbe2ee;
+        border: 0.2rem solid #f5b800;
         border-radius: 1.2rem;
-        background: #f8fafc;
-        color: #10182b;
+        background: #11141d;
+        color: #ffd84d;
         cursor: pointer;
         transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 
         &:hover:not(.acc-modal__account--selected) {
             transform: translateY(-1px);
-            border-color: #2583ff;
-            box-shadow: 0 8px 22px rgba(37, 131, 255, 0.12);
+            border-color: #ffd84d;
+            box-shadow: 0 0 0.9rem rgba(245, 184, 0, 0.28);
         }
 
         &--selected {
-            border-color: #2583ff;
-            background: #edf5ff;
-            box-shadow: inset 0 0 0 1px rgba(37, 131, 255, 0.15);
+            border-color: #ffd84d;
+            background: linear-gradient(135deg, #f5b800, #a87500);
+            box-shadow: 0 0 0.9rem rgba(245, 184, 0, 0.45), inset 0 0 0.9rem rgba(245, 184, 0, 0.12);
         }
     }
 
@@ -856,8 +856,8 @@
         width: 4rem;
         height: 4rem;
         border-radius: 50%;
-        background: linear-gradient(145deg, #18243a, #10182b);
-        border: 1.5px solid #2583ff;
+        background: #11141d;
+        border: 0.15rem solid #f5b800;
         font-size: 1.8rem;
     }
 
@@ -869,18 +869,18 @@
     }
 
     &__account-type {
-        color: #2583ff;
+        color: #ffd84d;
         font-size: 1.2rem;
         font-weight: 800;
     }
 
     &__account--virtual &__account-type {
-        color: #d39a00;
+        color: #ffd84d;
     }
 
     &__balance {
         margin-top: 0.3rem;
-        color: #10182b;
+        color: #ffd84d;
         font-size: 1.7rem;
         font-weight: 800;
     }
@@ -893,8 +893,8 @@
         width: 2.8rem;
         height: 2.8rem;
         border-radius: 50%;
-        background: #2583ff;
-        color: #ffffff;
+        background: linear-gradient(135deg, #f5b800, #a87500);
+        color: #11141d;
         font-size: 1.5rem;
         font-weight: 900;
     }
@@ -953,3 +953,26 @@
     }
 }
 
+
+
+/* ODI gold account-switcher trigger: visual styling only */
+.acc-info {
+    &__flag {
+        background: #11141d;
+        border-color: #f5b800;
+        box-shadow: 0 0 0.8rem rgba(245, 184, 0, 0.35), inset 0 0 0.5rem rgba(245, 184, 0, 0.12);
+    }
+
+    &__account-type,
+    &--is-virtual .acc-info__account-type {
+        color: #ffd84d;
+    }
+
+    &__balance {
+        color: #ffd84d;
+    }
+
+    &__select-arrow svg path {
+        stroke: #ffd84d;
+    }
+}
