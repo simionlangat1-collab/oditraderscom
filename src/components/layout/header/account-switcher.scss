@@ -886,6 +886,11 @@
         font-weight: 800;
     }
 
+    &__account--selected &__account-type,
+    &__account--selected &__balance {
+        color: #11141d;
+    }
+
     &__check {
         display: flex;
         align-items: center;
