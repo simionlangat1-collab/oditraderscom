@@ -64,8 +64,6 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
     const nextStakeRef = useRef(1);
     const tradingRef = useRef(false);
     const pendingPurchaseCountRef = useRef(0);
-    const contractAvailabilityPromiseRef = useRef<Promise<void> | null>(null);
-    const checkedContractAvailabilityRef = useRef(new Set<string>());
     const targetStopTriggeredRef = useRef(false);
     const tradeGenerationRef = useRef(0);
     const buyRequestInFlightRef = useRef(false);
