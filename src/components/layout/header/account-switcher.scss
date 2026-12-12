@@ -770,7 +770,7 @@
         max-height: 82vh;
         overflow: auto;
         background: radial-gradient(circle at top right, rgba(245, 184, 0, 0.12), transparent 38%), #080a0f;
-        border: 0.2rem solid #f5b800;
+        border: 1px solid #f5b800;
         border-radius: 1.8rem;
         box-shadow: 0 0 1.8rem rgba(245, 184, 0, 0.4), inset 0 0 2rem rgba(245, 184, 0, 0.05);
         padding: 1.8rem;
@@ -802,7 +802,7 @@
     &__close {
         width: 3.6rem;
         height: 3.6rem;
-        border: 0.15rem solid #f5b800;
+        border: 0;
         border-radius: 50%;
         background: #11141d;
         color: #ffd84d;
@@ -828,7 +828,7 @@
         width: 100%;
         min-height: 7rem;
         padding: 1.2rem 1.4rem;
-        border: 0.2rem solid #f5b800;
+        border: 1px solid #f5b800;
         border-radius: 1.2rem;
         background: #11141d;
         color: #ffd84d;
@@ -844,6 +844,7 @@
         &--selected {
             border-color: #ffd84d;
             background: linear-gradient(135deg, #f5b800, #a87500);
+            color: #11141d;
             box-shadow: 0 0 0.9rem rgba(245, 184, 0, 0.45), inset 0 0 0.9rem rgba(245, 184, 0, 0.12);
         }
     }
@@ -857,7 +858,7 @@
         height: 4rem;
         border-radius: 50%;
         background: #11141d;
-        border: 0.15rem solid #f5b800;
+        border: 1.5px solid #f5b800;
         font-size: 1.8rem;
     }
 
