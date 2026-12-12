@@ -139,14 +139,14 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
                 }
                 tradingRef.current = false;
                 setIsTrading(false);
-                setExecutionMessage('Target Profit achieved. New trades stopped; open contracts remain monitored.');
+                setExecutionMessage('Target Profit achieved. New trades stopped; active contracts remain monitored.');
             } else if (stopLossReached) {
                 targetStopTriggeredRef.current = true;
                 tradeGenerationRef.current += 1;
                 tradingRef.current = false;
                 setIsTrading(false);
                 setLimitNotification({ type: 'loss', amount: sessionProfitRef.current });
-                setExecutionMessage('Stop Loss reached. New trades stopped; open contracts remain monitored.');
+                setExecutionMessage('Stop Loss reached. New trades stopped; active contracts remain monitored.');
             }
         });
         return () => listener.unsubscribe();
@@ -270,47 +270,15 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
             }
             const contractType = selectedContract === 'EVEN' ? 'DIGITEVEN' : 'DIGITODD';
             const stakeAmount = Math.max(0.35, Number(nextStakeRef.current.toFixed(2)));
+            // Reserve the complete proposal-to-buy pipeline immediately to prevent overlapping purchases.
+            buyRequestInFlightRef.current = true;
             pendingPurchaseCountRef.current += 1;
             try {
-                // Verify availability once per symbol/type. If several scheduler cycles arrive
-                // while this request is still in flight, they share the same promise instead
-                // of sending duplicate contracts_for requests.
-                const availabilityKey = `${symbol}:${contractType}`;
-                if (!checkedContractAvailabilityRef.current.has(availabilityKey)) {
-                    if (!contractAvailabilityPromiseRef.current) {
-                        contractAvailabilityPromiseRef.current = (async () => {
-                            const contractsResponse: any = await api.send({ contracts_for: symbol });
-                            if (contractsResponse?.error) {
-                                const code = contractsResponse.error.code ? ` (${contractsResponse.error.code})` : '';
-                                throw new Error(`Unable to verify contract availability: ${contractsResponse.error.message || 'Deriv returned an error'}${code}`);
-                            }
-                            const availableContracts = contractsResponse?.contracts_for?.available;
-                            if (!Array.isArray(availableContracts)) {
-                                throw new Error('Deriv did not return contract availability for this market.');
-                            }
-                            const matchingContract = availableContracts.find((item: any) => item.contract_type === contractType);
-                            if (!matchingContract) {
-                                throw new Error(`${contractType} is not currently offered on ${symbol}. No trade was placed.`);
-                            }
-                            checkedContractAvailabilityRef.current.add(availabilityKey);
-                        })().finally(() => {
-                            contractAvailabilityPromiseRef.current = null;
-                        });
-                    }
-                    await contractAvailabilityPromiseRef.current;
-                    if (stopped || !tradingRef.current || targetStopTriggeredRef.current || tradeGenerationRef.current !== cycleGeneration) return;
-                }
-
                 const proposalResponse: any = await api.send({
                     proposal: 1, amount: stakeAmount, basis: 'stake', contract_type: contractType,
                     currency: accountCurrency, duration: 1, duration_unit: 't', underlying_symbol: symbol, subscribe: 1,
                 });
                 if (stopped || !tradingRef.current || targetStopTriggeredRef.current || tradeGenerationRef.current !== cycleGeneration) return;
-
-                // Lock the final purchase section so overlapping scheduler cycles cannot
-                // race through the stop check and both initiate a BUY.
-                if (buyRequestInFlightRef.current) return;
-                buyRequestInFlightRef.current = true;
 
                 // Final hard gate: never send a buy after either session limit has been reached.
                 const profitLimitReachedBeforeBuy = appliedSettings.targetProfit > 0 && sessionProfitRef.current >= appliedSettings.targetProfit;
@@ -674,7 +642,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
             <div className='tc-signal-note'>ACTIVE SETTINGS · Result sounds {soundEnabled ? 'ON' : 'OFF'} · Stake ${appliedSettings.stake.toFixed(2)} · Target ${appliedSettings.targetProfit.toFixed(2)}{appliedSettings.targetProfit === 0 ? ' (OFF)' : ''} · Stop Loss ${appliedSettings.stopLoss.toFixed(2)}{appliedSettings.stopLoss === 0 ? ' (OFF)' : ''} · Martingale ×{appliedSettings.martingale.toFixed(2)}</div>
 
             <section className='tc-panel tc-history-panel'>
-                {activeTrade && <div className='tc-history-body tc-active-trade'><div className='tc-history-title'>CURRENT TRADE <span>IN PROGRESS</span></div><div className='tc-history-columns'><span>PROFIT</span><span>STATUS</span><span>CONTRACT TYPE</span><span>STAKE</span><span>EXIT SPOT</span></div><div className='tc-trade-list'><div className='tc-trade-row tc-trade-row--open' key={activeTrade.id}><strong>—</strong><span>OPEN</span><span>{activeTrade.contractType === 'DIGITEVEN' ? 'EVEN' : 'ODD'}</span><span>{activeTrade.stake.toFixed(2)}</span><span>—</span></div></div></div>}
+                {activeTrade && <div className='tc-history-body tc-active-trade'><div className='tc-history-title'>CURRENT TRADE <span>IN PROGRESS</span></div><div className='tc-history-columns'><span>PROFIT</span><span>STATUS</span><span>CONTRACT TYPE</span><span>STAKE</span><span>EXIT SPOT</span></div><div className='tc-trade-list'><div className='tc-trade-row tc-trade-row--open' key={activeTrade.id}><strong>—</strong><span>ACTIVE</span><span>{activeTrade.contractType === 'DIGITEVEN' ? 'EVEN' : 'ODD'}</span><span>{activeTrade.stake.toFixed(2)}</span><span>—</span></div></div></div>}
                 <div className='tc-history-columns'><span>PROFIT</span><span>STATUS</span><span>CONTRACT TYPE</span><span>STAKE</span><span>EXIT SPOT</span></div>
                 <div className='tc-history-body'><div className='tc-history-title'>TRADE HISTORY <span>COMPLETED</span></div><div className='tc-history-empty'>{completedTradeHistory.length === 0 ? <><strong>No completed trades yet</strong><p>Settled win and loss results will appear here.</p></> : <div className='tc-trade-list'>{completedTradeHistory.map(item => <div className={`tc-trade-row tc-trade-row--${item.status.toLowerCase()}`} key={item.id}><strong>{(item.profit > 0 ? '+' : '') + item.profit.toFixed(2)}</strong><span>{item.status}</span><span>{item.contractType === 'DIGITEVEN' ? 'EVEN' : 'ODD'}</span><span>{item.stake.toFixed(2)}</span><span>{item.exitSpot ?? '—'}</span></div>)}</div>}</div><button type='button' className='tc-history-menu' aria-label='Trade history menu' disabled>☰</button></div>
             </section>
