@@ -937,11 +937,11 @@
 /* GTRADERS SUPER - demo balance reset action */
 .acc-modal__reset {
     flex: 0 0 auto;
-    border: 1px solid #2583ff;
+    border: 1px solid #f5b800;
     border-radius: 0.8rem;
     padding: 0.75rem 1rem;
-    background: #edf5ff;
-    color: #1768d2;
+    background: #080a0f;
+    color: #ffd84d;
     font-size: 1.1rem;
     font-weight: 800;
     cursor: pointer;
@@ -949,7 +949,7 @@
     transition: background 0.15s ease, opacity 0.15s ease;
 
     &:hover:not(:disabled) {
-        background: #dcecff;
+        background: #11141d;
     }
 
     &:disabled {
