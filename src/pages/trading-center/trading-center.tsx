@@ -504,6 +504,25 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
         };
     }, [ticks, tickWindow]);
 
+    const digitFrequency = useMemo(() => {
+        const sample = ticks.slice(-tickWindow);
+        const counts = Array.from({ length: 10 }, (_, digit) => sample.filter(tick => tick.digit === digit).length);
+        const percentages = counts.map(count => sample.length ? (count / sample.length) * 100 : 0);
+        const distinct = [...new Set(percentages)].sort((a, b) => b - a);
+        const top = distinct[0];
+        const second = distinct[1];
+        const bottom = distinct[distinct.length - 1];
+        const secondBottom = distinct[distinct.length - 2];
+        return percentages.map((percent, digit) => ({
+            digit,
+            percent,
+            leading: distinct.length > 1 && percent === top,
+            second: distinct.length > 2 && percent === second,
+            lowest: distinct.length > 1 && percent === bottom,
+            secondLowest: distinct.length > 2 && percent === secondBottom,
+        }));
+    }, [ticks, tickWindow]);
+
     const latest = ticks[ticks.length - 1];
     const signal = stats.count < 20
         ? 'Collecting data'
@@ -512,7 +531,6 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
           : stats.oddPercent > stats.evenPercent
             ? 'Odd currently leads'
             : 'Even / Odd balanced';
-    const recentTicks = ticks.slice(-36).reverse();
     const completedTradeHistory = tradeHistory.filter(item => item.status !== 'OPEN');
     const activeTrade = tradeHistory.find(item => item.status === 'OPEN');
 
@@ -568,9 +586,18 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
                     <div className='tc-window' aria-live='polite'><span className='tc-sr-only'>Selected analysis window</span><strong>{tickWindow}</strong></div>
                     <div className='tc-window-buttons'>{[30, 60, 120, 1000].map(value => <button type='button' key={value} className={tickWindow === value ? 'active' : ''} onClick={() => setTickWindow(value)}>{value}</button>)}</div>
                 </div>
-                <div className='tc-digit-stream' aria-label='Live last digit stream'>
-                    {recentTicks.map((tick, index) => <span key={tick.epoch + '-' + index} className={tick.digit % 2 === 0 ? 'even' : 'odd'} title={'Quote: ' + tick.quote}>{tick.digit}</span>)}
-                    {!recentTicks.length && <span className='tc-empty-inline'>Waiting for live digits…</span>}
+                <div className='tc-frequency-grid' aria-label='Live digit frequency panel'>
+                    {digitFrequency.map(item => {
+                        const isCurrent = latest?.digit === item.digit;
+                        const rankClass = item.leading ? ' is-leading' : item.second ? ' is-second' : item.lowest ? ' is-lowest' : item.secondLowest ? ' is-second-lowest' : '';
+                        return <div className={'tc-frequency-digit' + rankClass + (isCurrent ? ' is-current' : '')} key={item.digit} aria-label={item.digit + ': ' + item.percent.toFixed(2) + ' percent'}>
+                            <span className='tc-frequency-ring'>
+                                <b>{item.digit}</b><small>{item.percent.toFixed(2)}%</small>
+                                {isCurrent && <i className='tc-frequency-cursor' aria-label='Latest tick' />}
+                            </span>
+                        </div>;
+                    })}
+                    {!stats.count && <span className='tc-empty-inline'>Waiting for live digits…</span>}
                 </div>
                 <div className='tc-stream-footer'><span className={'tc-stream-dot tc-stream-dot--' + streamState} />{streamState === 'live' ? 'Receiving live market ticks' : streamState === 'offline' ? 'Connect Deriv to receive live ticks' : streamState === 'error' ? lastError : 'Connecting to market…'}<small>{stats.count} / {tickWindow} sampled</small></div>
             </section>
