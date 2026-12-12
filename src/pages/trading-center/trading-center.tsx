@@ -564,7 +564,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
 
             <section className='tc-panel tc-market-panel'>
                 <div className='tc-market-controls'>
-                    <label className='tc-symbol'><span>◈</span><select aria-label='Market symbol' value={symbol} onChange={event => setSymbol(event.target.value)}>{SYMBOLS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+                    <label className='tc-symbol'><span>◈</span><select aria-label='Market symbol' value={symbol} onChange={event => { const nextSymbol = event.target.value; if (nextSymbol !== symbol) { setTradeHistory([]); setLatestTradeResult(null); } setSymbol(nextSymbol); }}>{SYMBOLS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
                     <div className='tc-window' aria-live='polite'><span className='tc-sr-only'>Selected analysis window</span><strong>{tickWindow}</strong></div>
                     <div className='tc-window-buttons'>{[30, 60, 120, 1000].map(value => <button type='button' key={value} className={tickWindow === value ? 'active' : ''} onClick={() => setTickWindow(value)}>{value}</button>)}</div>
                 </div>
