@@ -67,6 +67,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
     const targetStopTriggeredRef = useRef(false);
     const tradeGenerationRef = useRef(0);
     const buyRequestInFlightRef = useRef(false);
+    const schedulerIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const targetProfitPopupShownRef = useRef(false);
     const audioContextRef = useRef<AudioContext | null>(null);
     const soundEnabledRef = useRef(true);
@@ -181,6 +182,19 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
         }
     }, [sessionProfit, appliedSettings.targetProfit, appliedSettings.stopLoss, limitNotification]);
 
+    const stopTrading = () => {
+        // Stop the scheduler synchronously in the click handler, before React effect cleanup.
+        tradingRef.current = false;
+        targetStopTriggeredRef.current = true;
+        tradeGenerationRef.current += 1;
+        if (schedulerIntervalRef.current !== null) {
+            clearInterval(schedulerIntervalRef.current);
+            schedulerIntervalRef.current = null;
+        }
+        setIsTrading(false);
+        setExecutionMessage('Trading stopped immediately. Any purchase already sent to Deriv will be tracked until confirmation/settlement.');
+    };
+
     const startTrading = () => {
         if (!isDemoAccount(activeLoginid) || !authData?.is_virtual) {
             setExecutionMessage('DEMO ONLY: switch to a Demo account before starting.');
@@ -188,6 +202,10 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
         }
         if (contractMap.current.size > 0) {
             setExecutionMessage('Wait for all existing contracts to settle before starting a new session.');
+            return;
+        }
+        if (buyRequestInFlightRef.current) {
+            setExecutionMessage('A purchase request is still resolving. Wait briefly before starting again.');
             return;
         }
         if (connectionStatus !== CONNECTION_STATUS.OPENED || streamState !== 'live' || ticks.length < 2) {
@@ -212,7 +230,6 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
         targetProfitPopupShownRef.current = false;
         targetStopTriggeredRef.current = false;
         tradeGenerationRef.current += 1;
-        buyRequestInFlightRef.current = false;
         setLimitNotification(null);
         tradingRef.current = true;
         setIsTrading(true);
@@ -350,7 +367,12 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
         };
         placeTrade();
         const interval = window.setInterval(placeTrade, 1000);
-        return () => { stopped = true; window.clearInterval(interval); };
+        schedulerIntervalRef.current = interval;
+        return () => {
+            stopped = true;
+            window.clearInterval(interval);
+            if (schedulerIntervalRef.current === interval) schedulerIntervalRef.current = null;
+        };
     }, [isTrading, selectedContract, symbol, accountCurrency, activeLoginid, authData]);
 
     // Keep the displayed account balance aligned with the currently authorized account.
@@ -589,7 +611,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
 
             <div className='tc-performance-grid'>
                 <article className='tc-panel tc-stat-panel'><small>{isDemoAccountState === null ? 'BALANCE' : isDemoAccountState ? 'D. Bal =' : 'R. Bal ='}</small><strong>{accountBalance === null || !Number.isFinite(accountBalance) ? '—' : accountBalance.toFixed(2)} {accountCurrency}</strong></article>
-                <button type='button' className='tc-panel tc-stat-panel tc-stat-panel--start tc-start-button' onClick={isTrading && limitNotification === null ? () => { tradingRef.current = false; targetStopTriggeredRef.current = true; tradeGenerationRef.current += 1; setIsTrading(false); setExecutionMessage('Trading stopped. Existing contracts remain tracked.'); } : startTrading}>{isTrading && limitNotification === null ? 'STOP TRADES' : 'START TRADES'}<small>{isTrading && limitNotification === null ? 'RUNNING · 1s CYCLE' : 'DEMO ONLY'}</small></button>
+                <button type='button' className='tc-panel tc-stat-panel tc-stat-panel--start tc-start-button' onClick={isTrading && limitNotification === null ? stopTrading : startTrading}>{isTrading && limitNotification === null ? 'STOP TRADES' : 'START TRADES'}<small>{isTrading && limitNotification === null ? 'RUNNING · 1s CYCLE' : 'DEMO ONLY'}</small></button>
                 <article className='tc-panel tc-stat-panel tc-stat-panel--money'><small>PROFIT / LOSS</small><strong>{sessionProfit >= 0 ? '+' : ''}{sessionProfit.toFixed(2)} {accountCurrency}</strong></article>
             </div>
 
