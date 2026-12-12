@@ -28,9 +28,9 @@ $colour_toolboxSelected: $black;
         fill: $black !important;
     }
 
-    /* Keep the main Bot Builder sheet charcoal while leaving block surfaces unchanged. */
+    /* Give the main Bot Builder sheet a subtle dark-gold tone while leaving block surfaces unchanged. */
     .zelos-renderer.zelos_renderer-theme .blocklyMainBackground {
-        fill: #111318 !important;
+        fill: #211a0b !important;
     }
 
     .flyout rect.blocklyFieldRect.blocklyDropdownRect,
@@ -703,7 +703,7 @@ drag a block and selected text moves instead.
 
     .blocklyMainBackground {
         stroke-width: 0;
-        fill: #111318;
+        fill: #211a0b;
     }
 
     .blocklyMutatorBackground {
@@ -1282,9 +1282,9 @@ drag a block and selected text moves instead.
     }
 }
 
-/* ODI TRADERS: darken the main Blockly workspace sheet only. */
+/* ODI TRADERS: apply a subtle dark-gold tone to the main Blockly workspace sheet only. */
 .blocklySvg .blocklyMainBackground {
-    fill: #111318 !important;
+    fill: #211a0b !important;
 }
 
 .blocklyNonEditableText:has(> .blocklyCheckbox) .blocklyFieldRect,
