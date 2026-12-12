@@ -1544,51 +1544,19 @@ g.editing .blocklyEditableText {
     -webkit-text-fill-color: #999999 !important;
 }
 
-
-/* ODI TRADERS: Floating Analysis gold palette for the native Blockly Value Changer.
-   Kept at stylesheet root because Blockly mounts this popup outside the renderer scope.
-   Visual properties only: no DOM, editor, input, event, or execution changes. */
-.blocklyWidgetDiv.fieldTextInput {
+/* ODI TRADERS — gold skin for Blockly's native numeric keypad panel.
+ * The project already identifies this popup as .blocklyDropDownNumPad inside
+ * .blocklyDropDownDiv. Scope the gold treatment to that panel only; leave
+ * ordinary Blockly dropdown menus and their options in the existing light theme.
+ * Presentation only: no Blockly field, keyboard, validation or event changes.
+ */
+.blocklyDropDownDiv .blocklyDropDownNumPad {
     background: linear-gradient(145deg, #1c1f29 0%, #11141d 100%) !important;
+    color: #ffd84d !important;
     border: 2px solid #f5b800 !important;
-    border-radius: 12px;
+    border-radius: 12px !important;
     box-shadow:
         0 0 0 1px rgb(245 184 0 / 20%),
         0 0 18px rgb(245 184 0 / 32%),
-        0 8px 24px rgb(0 0 0 / 45%);
-}
-
-.blocklyWidgetDiv.fieldTextInput:focus-within {
-    border-color: #ffd84d !important;
-    box-shadow:
-        0 0 0 2px rgb(245 184 0 / 16%),
-        0 0 22px rgb(245 184 0 / 42%),
-        0 8px 24px rgb(0 0 0 / 48%);
-}
-
-.blocklyWidgetDiv.fieldTextInput .blocklyHtmlInput {
-    color: #ffd84d !important;
-    background: transparent !important;
-    caret-color: #ffd84d;
-    -webkit-text-fill-color: #ffd84d;
-}
-
-/* ODI TRADERS — gold skin for the actual native Blockly numeric editor input.
- * Blockly mounts the editable HTML input inside .blocklyWidgetDiv; the input
- * itself is .blocklyHtmlInput (not .blocklyWidgetDiv.fieldTextInput).
- * Style only that visible input surface. Keep its dimensions, positioning,
- * focus behavior, validation and all Blockly event handling unchanged.
- */
-.blocklyWidgetDiv input.blocklyHtmlInput {
-    color: #ffd84d !important;
-    -webkit-text-fill-color: #ffd84d !important;
-    caret-color: #ffd84d !important;
-    background: linear-gradient(145deg, #1c1f29 0%, #11141d 100%) !important;
-    border: 2px solid #f5b800 !important;
-    border-radius: 10px !important;
-    box-shadow:
-        0 0 0 1px rgb(245 184 0 / 20%),
-        0 0 16px rgb(245 184 0 / 32%),
-        0 6px 18px rgb(0 0 0 / 42%) !important;
-    font-weight: 700 !important;
+        0 8px 24px rgb(0 0 0 / 45%) !important;
 }
