@@ -50,6 +50,7 @@ const BulkTrader = () => {
     const autoExecutingRef = useRef(false);
     const dingDongStageRef = useRef(0);
     const lastProcessedTickRef = useRef<number | null>(null);
+    const placeCoPilotDiffersTradeRef = useRef<() => Promise<void>>(async () => undefined);
 
     const analysis = useMemo(() => ticks.slice(-windowSize), [ticks, windowSize]);
     const counts = useMemo(() => Array.from({ length: 10 }, (_, digit) => analysis.filter(t => t.digit === digit).length), [analysis]);
@@ -240,10 +241,10 @@ const BulkTrader = () => {
         }
         if (tick.digit === target) {
             dingDongStageRef.current = 0;
-            if (!autoExecutingRef.current) void placeCoPilotDiffersTrade();
+            if (!autoExecutingRef.current) void placeCoPilotDiffersTradeRef.current();
         } else {
-            // A different digit after the middle digit breaks the required return.
-            dingDongStageRef.current = 2;
+            // The return must be the very next tick after the single middle digit.
+            dingDongStageRef.current = 0;
         }
     }, [ticks]);
 
@@ -260,6 +261,7 @@ const BulkTrader = () => {
                 duration: config.duration,
                 prediction: config.prediction,
             });
+            if (!autoArmedRef.current || !coPilotActiveRef.current) return;
             const buy = await manualTradeService.buy(proposal.id, proposal.ask_price);
             const id = Number(buy.contract_id);
             if (!Number.isFinite(id) || id <= 0) throw new Error('Deriv did not return a valid contract ID.');
@@ -297,6 +299,8 @@ const BulkTrader = () => {
             autoExecutingRef.current = false;
         }
     };
+
+    placeCoPilotDiffersTradeRef.current = placeCoPilotDiffersTrade;
 
     const toggleCoPilot = () => {
         const next = !coPilotActiveRef.current;
