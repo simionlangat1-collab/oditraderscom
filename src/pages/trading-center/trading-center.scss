@@ -398,6 +398,9 @@
     .tc-reset-button { background: transparent; color: #d4e5f0; }
     .tc-apply-button { background: linear-gradient(110deg,#078f6b,#1bd9a2); color: white; }
     .tc-settings-note { margin: .8rem 0 0; color: #7894a8; font-size: .9rem; text-align: center; }
+    .tc-speed-toggle input { flex: 0 0 auto; cursor: pointer; }
+    .tc-speed-toggle b { min-width: 5.5rem; text-align: right; font-size: 1rem; letter-spacing: .04em; }
+    .tc-speed-toggle:focus-within { outline: 2px solid var(--tc-green); outline-offset: 2px; }
 
     @media (max-width: 900px) {
         padding: 1rem;
