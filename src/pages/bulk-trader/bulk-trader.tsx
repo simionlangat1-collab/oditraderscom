@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 import { useApiBase } from '@/hooks/useApiBase';
 import { manualTradeService } from '../manual-trader/services/manual-trade-service';
+import { LogoMark } from '@/components/layout/app-logo/LogoMark';
 import './bulk-trader.scss';
 
 type Market = { symbol: string; display_name: string };
@@ -302,7 +303,7 @@ const BulkTrader = () => {
 
     return (
         <section className='bulk-trader'>
-            <div className='bt-heading'><div><span className='bt-eyebrow'>ODI TRADERS</span><h2>Bulk Trader</h2></div><div className='bt-connection-indicators'><span className={isAuthorized ? 'bt-authorized' : 'bt-unauthorized'}>{isAuthorized ? 'DERIV ACCOUNT CONNECTED' : 'DERIV ACCOUNT NOT CONNECTED'}</span><span className={streamStatus === 'live' ? 'bt-live' : 'bt-offline'}>{streamStatus === 'live' ? '● MARKET LIVE' : '● MARKET OFFLINE'}</span></div></div>
+            <div className='bt-heading'><div className='bt-heading-title'><span className='bt-eyebrow'>ODI TRADERS</span><h2>Bulk Trader</h2></div><div className='bt-brand-mark' aria-label='ODI Traders logo'><LogoMark height={32} /></div><div className='bt-connection-indicators'><span className={isAuthorized ? 'bt-authorized' : 'bt-unauthorized'}>{isAuthorized ? 'DERIV ACCOUNT CONNECTED' : 'DERIV ACCOUNT NOT CONNECTED'}</span><span className={streamStatus === 'live' ? 'bt-live' : 'bt-offline'}>{streamStatus === 'live' ? '● MARKET LIVE' : '● MARKET OFFLINE'}</span></div></div>
             <div className='bt-select-grid'>
                 <label><span>MARKET</span><select value={symbol} onChange={e => setSymbol(e.target.value)}>{markets.map(item => <option key={item.symbol} value={item.symbol}>{item.display_name}</option>)}</select></label>
                 <label><span>CONTRACT TYPE</span><select value={contract} onChange={e => setContract(e.target.value as any)}><option value='DIGITMATCH'>Matches</option><option value='DIGITDIFF'>Differs</option></select></label>
