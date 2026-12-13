@@ -49,7 +49,7 @@ const BulkTrader = () => {
     const autoPlacedRef = useRef(0);
     const autoExecutingRef = useRef(false);
     const dingDongStageRef = useRef(0);
-    const lastProcessedTickRef = useRef<number | null>(null);
+    const lastProcessedTickRef = useRef<string | null>(null);
     const placeCoPilotDiffersTradeRef = useRef<() => Promise<void>>(async () => undefined);
 
     const analysis = useMemo(() => ticks.slice(-windowSize), [ticks, windowSize]);
@@ -226,8 +226,9 @@ const BulkTrader = () => {
     useEffect(() => {
         if (!ticks.length) return;
         const tick = ticks[ticks.length - 1];
-        if (lastProcessedTickRef.current === tick.epoch) return;
-        lastProcessedTickRef.current = tick.epoch;
+        const tickKey = `${tick.epoch}:${tick.quote}`;
+        if (lastProcessedTickRef.current === tickKey) return;
+        lastProcessedTickRef.current = tickKey;
         if (!autoArmedRef.current || !coPilotActiveRef.current) return;
 
         const target = autoConfigRef.current.prediction;
@@ -343,7 +344,7 @@ const BulkTrader = () => {
         setContracts([]);
         setError('');
         dingDongStageRef.current = 0;
-        lastProcessedTickRef.current = latest?.epoch ?? null;
+        lastProcessedTickRef.current = latest ? `${latest.epoch}:${latest.quote}` : null;
         autoArmedRef.current = true;
         setAutoArmed(true);
         setStatus(`Co-Pilot armed for ${count} Differs trades on digit ${barrier}. Waiting for ${barrier} → different digit → ${barrier}.`);
