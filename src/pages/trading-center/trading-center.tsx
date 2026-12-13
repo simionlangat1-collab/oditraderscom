@@ -67,7 +67,8 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
     const targetStopTriggeredRef = useRef(false);
     const tradeGenerationRef = useRef(0);
     const buyRequestInFlightRef = useRef(false);
-    const schedulerIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+    const buyDispatchedRef = useRef(false);
+    const schedulerTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const targetProfitPopupShownRef = useRef(false);
     const audioContextRef = useRef<AudioContext | null>(null);
     const soundEnabledRef = useRef(true);
@@ -187,12 +188,14 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
         tradingRef.current = false;
         targetStopTriggeredRef.current = true;
         tradeGenerationRef.current += 1;
-        if (schedulerIntervalRef.current !== null) {
-            clearInterval(schedulerIntervalRef.current);
-            schedulerIntervalRef.current = null;
+        if (schedulerTimeoutRef.current !== null) {
+            clearTimeout(schedulerTimeoutRef.current);
+            schedulerTimeoutRef.current = null;
         }
         setIsTrading(false);
-        setExecutionMessage('Trading stopped immediately. Any purchase already sent to Deriv will be tracked until confirmation/settlement.');
+        setExecutionMessage(buyDispatchedRef.current
+            ? 'Trading stopped. One BUY was already sent to Deriv and may still confirm; no further purchases will be scheduled.'
+            : 'Trading stopped immediately. No further BUY requests will be sent; open contracts remain monitored.');
     };
 
     const startTrading = () => {
@@ -239,6 +242,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
     useEffect(() => {
         if (!isTrading) return undefined;
         let stopped = false;
+        const cycleGenerationAtStart = tradeGenerationRef.current;
         const placeTrade = async () => {
             let purchaseCycleReleased = false;
             if (stopped || !tradingRef.current || targetStopTriggeredRef.current) return;
@@ -320,7 +324,11 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
                     const errorCode = proposalError?.code ? ` (${proposalError.code})` : '';
                     throw new Error(`${proposalError?.message || 'No valid proposal returned by Deriv.'}${errorCode}`);
                 }
+                // Mark the irreversible boundary immediately before dispatching BUY.
+                // STOP blocks proposals still waiting here, but cannot revoke a BUY already sent to Deriv.
+                buyDispatchedRef.current = true;
                 const buyResponse: any = await api.send({ buy: proposalResponse.proposal.id, price: Number(proposalResponse.proposal.ask_price) });
+                buyDispatchedRef.current = false;
                 if (buyResponse?.error || !buyResponse?.buy?.contract_id) {
                     throw new Error(buyResponse?.error?.message || 'Deriv did not confirm the purchase.');
                 }
@@ -359,19 +367,28 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
                 setIsTrading(false);
                 setExecutionMessage(error?.message || 'Trade request failed. Trading stopped for safety.');
             } finally {
+                buyDispatchedRef.current = false;
                 buyRequestInFlightRef.current = false;
                 if (!purchaseCycleReleased) {
                     pendingPurchaseCountRef.current = Math.max(0, pendingPurchaseCountRef.current - 1);
                 }
+                // Queue the next cycle only after this proposal/BUY request has fully resolved.
+                // This prevents interval ticks from creating delayed or overlapping purchase cycles.
+                if (!stopped && tradingRef.current && !targetStopTriggeredRef.current && tradeGenerationRef.current === cycleGenerationAtStart) {
+                    schedulerTimeoutRef.current = window.setTimeout(() => {
+                        schedulerTimeoutRef.current = null;
+                        void placeTrade();
+                    }, 1000);
+                }
             }
         };
-        placeTrade();
-        const interval = window.setInterval(placeTrade, 1000);
-        schedulerIntervalRef.current = interval;
+        void placeTrade();
         return () => {
             stopped = true;
-            window.clearInterval(interval);
-            if (schedulerIntervalRef.current === interval) schedulerIntervalRef.current = null;
+            if (schedulerTimeoutRef.current !== null) {
+                window.clearTimeout(schedulerTimeoutRef.current);
+                schedulerTimeoutRef.current = null;
+            }
         };
     }, [isTrading, selectedContract, symbol, accountCurrency, activeLoginid, authData]);
 
