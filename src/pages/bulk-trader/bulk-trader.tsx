@@ -47,7 +47,7 @@ const BulkTrader = () => {
     const contractsRef = useRef(new Map<number, boolean>());
     const coPilotActiveRef = useRef(false);
     const autoArmedRef = useRef(false);
-    const autoConfigRef = useRef({ symbol, amount: 1, currency, duration: 1, prediction: 4, target: 1 });
+    const autoConfigRef = useRef({ symbol, amount: 1, currency, duration: 1, prediction: 4, target: 1, anchorMission: false });
     const autoPlacedRef = useRef(0);
     const autoExecutingRef = useRef(false);
     const dingDongStageRef = useRef(0);
