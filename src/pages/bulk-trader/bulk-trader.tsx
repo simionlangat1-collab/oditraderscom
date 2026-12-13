@@ -318,6 +318,7 @@ const BulkTrader = () => {
     };
 
     const startCoPilot = () => {
+        if (autoArmedRef.current) return;
         if (!coPilotActiveRef.current) {
             void executeBulk('DIGITDIFF');
             return;
