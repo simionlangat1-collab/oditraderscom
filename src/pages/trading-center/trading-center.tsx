@@ -76,6 +76,8 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
     const soundPlayingRef = useRef(false);
     const [soundEnabled, setSoundEnabled] = useState(true);
     const [fastTrading, setFastTrading] = useState(false);
+    const fastTradingRef = useRef(false);
+    fastTradingRef.current = fastTrading;
 
     const playNextTradeSoundRef = useRef<() => void>(() => undefined);
     playNextTradeSoundRef.current = () => {
@@ -379,7 +381,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
                     schedulerTimeoutRef.current = window.setTimeout(() => {
                         schedulerTimeoutRef.current = null;
                         void placeTrade();
-                    }, fastTrading ? 0 : 1000);
+                    }, fastTradingRef.current ? 0 : 1000);
                 }
             }
         };
@@ -391,7 +393,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
                 schedulerTimeoutRef.current = null;
             }
         };
-    }, [isTrading, selectedContract, symbol, accountCurrency, activeLoginid, authData, fastTrading]);
+    }, [isTrading, selectedContract, symbol, accountCurrency, activeLoginid, authData]);
 
     // Keep the displayed account balance aligned with the currently authorized account.
     useEffect(() => {
