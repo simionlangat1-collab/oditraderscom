@@ -15,7 +15,8 @@
 .bt-brand-mark { display:flex; align-items:center; justify-content:center; min-width:0; }
 .bt-brand-mark .app-header__logo-mark { justify-content:center; }
 .bt-brand-mark .app-header__logo-img { max-width:160px; }
-.bt-brand-mark .app-header__logo-text { color:#eef5ff; font-size:1.25rem; font-weight:700; margin-left:.6rem; }
+.bt-brand-mark .app-header__logo-text { display:none; }
+.bt-brand-label { margin-left:.6rem; color:#eef5ff; font-size:1.25rem; font-weight:800; white-space:nowrap; }
 .bt-connection-indicators { min-width:0; }
 .bt-eyebrow { color:#d6b35d; font-size:.9rem; font-weight:900; letter-spacing:.16em; }
 .bt-heading h2 { margin:.15rem 0 0; color:#f5d98a; font-size:1.8rem; }
