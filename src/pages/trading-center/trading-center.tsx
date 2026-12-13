@@ -254,6 +254,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
         if (!isTrading) return undefined;
         let stopped = false;
         const cycleGenerationAtStart = tradeGenerationRef.current;
+        let placeTrade: () => Promise<void>;
         const scheduleNextCycle = () => {
             if (stopped || stopRequestedRef.current || !tradingRef.current || targetStopTriggeredRef.current || tradeGenerationRef.current !== cycleGenerationAtStart) return;
             if (schedulerTimeoutRef.current !== null) window.clearTimeout(schedulerTimeoutRef.current);
@@ -262,7 +263,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
                 void placeTrade();
             }, fastTradingRef.current ? 0 : 1000);
         };
-        const placeTrade = async () => {
+        placeTrade = async () => {
             let purchaseCycleReleased = false;
             if (stopped || stopRequestedRef.current || !tradingRef.current || targetStopTriggeredRef.current) return;
             // Do not overlap active contracts: STOP can leave at most one purchased trade to settle.
@@ -395,9 +396,8 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
                 if (!purchaseCycleReleased) {
                     pendingPurchaseCountRef.current = Math.max(0, pendingPurchaseCountRef.current - 1);
                 }
-                // Queue the next cycle only after this proposal/BUY request has fully resolved.
-                // This prevents interval ticks from creating delayed or overlapping purchase cycles.
-                // BUY confirmation does not release another cycle; settlement does.
+                // A successful BUY remains active until its settlement event.
+                // Only the settlement listener may release the next purchase cycle.
                 if (contractMap.current.size === 0) scheduleNextCycle();
             }
         };
