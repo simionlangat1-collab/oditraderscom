@@ -65,6 +65,8 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
     const tradingRef = useRef(false);
     const pendingPurchaseCountRef = useRef(0);
     const targetStopTriggeredRef = useRef(false);
+    // Independent synchronous STOP latch: checked at every async purchase boundary.
+    const stopRequestedRef = useRef(true);
     const tradeGenerationRef = useRef(0);
     const buyRequestInFlightRef = useRef(false);
     const buyDispatchedRef = useRef(false);
@@ -188,6 +190,8 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
 
     const stopTrading = () => {
         // Stop the scheduler synchronously in the click handler, before React effect cleanup.
+        // Latch STOP before touching React state so in-flight async continuations see it immediately.
+        stopRequestedRef.current = true;
         tradingRef.current = false;
         targetStopTriggeredRef.current = true;
         tradeGenerationRef.current += 1;
@@ -235,6 +239,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
         setLatestTradeResult(null);
         targetProfitPopupShownRef.current = false;
         targetStopTriggeredRef.current = false;
+        stopRequestedRef.current = false;
         tradeGenerationRef.current += 1;
         setLimitNotification(null);
         tradingRef.current = true;
@@ -248,7 +253,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
         const cycleGenerationAtStart = tradeGenerationRef.current;
         const placeTrade = async () => {
             let purchaseCycleReleased = false;
-            if (stopped || !tradingRef.current || targetStopTriggeredRef.current) return;
+            if (stopped || stopRequestedRef.current || !tradingRef.current || targetStopTriggeredRef.current) return;
             // Never allow two scheduler cycles to cross the final BUY gate together.
             if (buyRequestInFlightRef.current) return;
             const cycleGeneration = tradeGenerationRef.current;
@@ -300,12 +305,12 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
                     proposal: 1, amount: stakeAmount, basis: 'stake', contract_type: contractType,
                     currency: accountCurrency, duration: 1, duration_unit: 't', underlying_symbol: symbol, subscribe: 1,
                 });
-                if (stopped || !tradingRef.current || targetStopTriggeredRef.current || tradeGenerationRef.current !== cycleGeneration) return;
+                if (stopped || stopRequestedRef.current || !tradingRef.current || targetStopTriggeredRef.current || tradeGenerationRef.current !== cycleGeneration) return;
 
                 // Final hard gate: never send a buy after either session limit has been reached.
                 const profitLimitReachedBeforeBuy = appliedSettings.targetProfit > 0 && sessionProfitRef.current >= appliedSettings.targetProfit;
                 const lossLimitReachedBeforeBuy = appliedSettings.stopLoss > 0 && sessionProfitRef.current <= -appliedSettings.stopLoss;
-                if (profitLimitReachedBeforeBuy || lossLimitReachedBeforeBuy || targetStopTriggeredRef.current || tradeGenerationRef.current !== cycleGeneration || stopped || !tradingRef.current) {
+                if (profitLimitReachedBeforeBuy || lossLimitReachedBeforeBuy || stopRequestedRef.current || targetStopTriggeredRef.current || tradeGenerationRef.current !== cycleGeneration || stopped || !tradingRef.current) {
                     targetStopTriggeredRef.current = true;
                     tradeGenerationRef.current += 1;
                     tradingRef.current = false;
@@ -329,6 +334,8 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
                 }
                 // Mark the irreversible boundary immediately before dispatching BUY.
                 // STOP blocks proposals still waiting here, but cannot revoke a BUY already sent to Deriv.
+                // Final synchronous STOP check immediately before the irreversible BUY dispatch.
+                if (stopRequestedRef.current || !tradingRef.current || tradeGenerationRef.current !== cycleGeneration) return;
                 buyDispatchedRef.current = true;
                 const buyResponse: any = await api.send({ buy: proposalResponse.proposal.id, price: Number(proposalResponse.proposal.ask_price) });
                 buyDispatchedRef.current = false;
@@ -377,7 +384,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
                 }
                 // Queue the next cycle only after this proposal/BUY request has fully resolved.
                 // This prevents interval ticks from creating delayed or overlapping purchase cycles.
-                if (!stopped && tradingRef.current && !targetStopTriggeredRef.current && tradeGenerationRef.current === cycleGenerationAtStart) {
+                if (!stopped && !stopRequestedRef.current && tradingRef.current && !targetStopTriggeredRef.current && tradeGenerationRef.current === cycleGenerationAtStart) {
                     schedulerTimeoutRef.current = window.setTimeout(() => {
                         schedulerTimeoutRef.current = null;
                         void placeTrade();
