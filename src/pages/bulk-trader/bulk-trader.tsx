@@ -34,12 +34,22 @@ const BulkTrader = () => {
     const [streamStatus, setStreamStatus] = useState<'connecting' | 'live' | 'offline'>('connecting');
     const [status, setStatus] = useState('Connect your Deriv account to begin.');
     const [running, setRunning] = useState(false);
+    const [coPilotActive, setCoPilotActive] = useState(false);
+    const [autoArmed, setAutoArmed] = useState(false);
+    const [autoPlaced, setAutoPlaced] = useState(0);
     const [contracts, setContracts] = useState<BulkContract[]>([]);
     const [error, setError] = useState('');
     const [currency, setCurrency] = useState('USD');
     const [balance, setBalance] = useState<number | null>(null);
     const runLock = useRef(false);
     const contractsRef = useRef(new Map<number, boolean>());
+    const coPilotActiveRef = useRef(false);
+    const autoArmedRef = useRef(false);
+    const autoConfigRef = useRef({ symbol, amount: 1, currency, duration: 1, prediction: 4, target: 1 });
+    const autoPlacedRef = useRef(0);
+    const autoExecutingRef = useRef(false);
+    const dingDongStageRef = useRef(0);
+    const lastProcessedTickRef = useRef<number | null>(null);
 
     const analysis = useMemo(() => ticks.slice(-windowSize), [ticks, windowSize]);
     const counts = useMemo(() => Array.from({ length: 10 }, (_, digit) => analysis.filter(t => t.digit === digit).length), [analysis]);
@@ -210,6 +220,131 @@ const BulkTrader = () => {
         return () => sub?.unsubscribe?.();
     }, [connectionStatus]);
 
+    // Co-Pilot listens only to new live ticks. A valid trigger is target -> any
+    // different digit -> target. Each completed pattern can place only one Differs buy.
+    useEffect(() => {
+        if (!ticks.length) return;
+        const tick = ticks[ticks.length - 1];
+        if (lastProcessedTickRef.current === tick.epoch) return;
+        lastProcessedTickRef.current = tick.epoch;
+        if (!autoArmedRef.current || !coPilotActiveRef.current) return;
+
+        const target = autoConfigRef.current.prediction;
+        if (dingDongStageRef.current === 0) {
+            if (tick.digit === target) dingDongStageRef.current = 1;
+            return;
+        }
+        if (dingDongStageRef.current === 1) {
+            if (tick.digit !== target) dingDongStageRef.current = 2;
+            return;
+        }
+        if (tick.digit === target) {
+            dingDongStageRef.current = 0;
+            if (!autoExecutingRef.current) void placeCoPilotDiffersTrade();
+        } else {
+            // A different digit after the middle digit breaks the required return.
+            dingDongStageRef.current = 2;
+        }
+    }, [ticks]);
+
+    const placeCoPilotDiffersTrade = async () => {
+        if (autoExecutingRef.current || !autoArmedRef.current || !coPilotActiveRef.current) return;
+        autoExecutingRef.current = true;
+        const config = autoConfigRef.current;
+        try {
+            const proposal = await manualTradeService.getProposal({
+                symbol: config.symbol,
+                contractType: 'DIGITDIFF',
+                amount: config.amount,
+                currency: config.currency,
+                duration: config.duration,
+                prediction: config.prediction,
+            });
+            const buy = await manualTradeService.buy(proposal.id, proposal.ask_price);
+            const id = Number(buy.contract_id);
+            if (!Number.isFinite(id) || id <= 0) throw new Error('Deriv did not return a valid contract ID.');
+            const item: BulkContract = {
+                id,
+                status: 'OPEN',
+                profit: 0,
+                buyPrice: Number(buy.buy_price || proposal.ask_price),
+            };
+            contractsRef.current.set(id, true);
+            setContracts(rows => [...rows, item]);
+            void manualTradeService.observeContract(id, (update: any) => {
+                if (!update?.is_sold) return;
+                const profit = Number((Number(update.sell_price) - Number(update.buy_price)).toFixed(2));
+                if (!Number.isFinite(profit)) return;
+                contractsRef.current.delete(id);
+                setContracts(rows => rows.map(row => row.id === id
+                    ? { ...row, status: profit > 0 ? 'WON' : 'LOST', profit }
+                    : row));
+            }).catch(() => undefined);
+
+            autoPlacedRef.current += 1;
+            setAutoPlaced(autoPlacedRef.current);
+            if (autoPlacedRef.current >= config.target) {
+                autoArmedRef.current = false;
+                setAutoArmed(false);
+                setStatus(`Co-Pilot completed: all ${config.target} Differs trades were placed.`);
+            } else {
+                setStatus(`Co-Pilot placed Differs trade ${autoPlacedRef.current}/${config.target}. Waiting for the next Ding Dong signal.`);
+            }
+        } catch (e: any) {
+            setError(e?.message || 'Co-Pilot could not place the Differs trade. It will wait for the next Ding Dong signal.');
+            setStatus('Co-Pilot is still monitoring for the next Ding Dong signal.');
+        } finally {
+            autoExecutingRef.current = false;
+        }
+    };
+
+    const toggleCoPilot = () => {
+        const next = !coPilotActiveRef.current;
+        coPilotActiveRef.current = next;
+        setCoPilotActive(next);
+        if (!next) {
+            autoArmedRef.current = false;
+            setAutoArmed(false);
+            dingDongStageRef.current = 0;
+            setStatus('Co-Pilot Deactivated. Manual trading mode is active.');
+        } else {
+            setStatus('Co-Pilot Activated. Select Differs Buy to arm automatic execution.');
+        }
+    };
+
+    const startCoPilot = () => {
+        if (!coPilotActiveRef.current) {
+            void executeBulk('DIGITDIFF');
+            return;
+        }
+        const count = Number(tradeCount);
+        const amount = Number(stake);
+        const duration = Number(ticksCount);
+        const barrier = Number(prediction);
+        if (!api_base.is_authorized || !api_base.api || api_base.api.connection?.readyState !== 1) {
+            setError('Please connect and authorize your Deriv account first.');
+            return;
+        }
+        if (streamStatus !== 'live') { setError('Wait for the live market tick stream.'); return; }
+        if (!Number.isInteger(count) || count < 1 || count > MAX_BULK_TRADES) { setError('Number of trades must be between 1 and 100.'); return; }
+        if (!Number.isFinite(amount) || amount <= 0 || !Number.isInteger(duration) || duration < 1) { setError('Enter a valid stake and tick duration.'); return; }
+        if (!Number.isInteger(barrier) || barrier < 0 || barrier > 9) { setError('Prediction must be a digit from 0 to 9.'); return; }
+        if (balance !== null && amount * count > balance) {
+            setError(`Insufficient balance: ${currency} ${(amount * count).toFixed(2)} is required for this order.`);
+            return;
+        }
+        autoConfigRef.current = { symbol, amount, currency, duration, prediction: barrier, target: count };
+        autoPlacedRef.current = 0;
+        setAutoPlaced(0);
+        setContracts([]);
+        setError('');
+        dingDongStageRef.current = 0;
+        lastProcessedTickRef.current = latest?.epoch ?? null;
+        autoArmedRef.current = true;
+        setAutoArmed(true);
+        setStatus(`Co-Pilot armed for ${count} Differs trades on digit ${barrier}. Waiting for ${barrier} → different digit → ${barrier}.`);
+    };
+
     useEffect(() => {
         const api = api_base.api as any;
         if (!api) return undefined;
@@ -303,7 +438,7 @@ const BulkTrader = () => {
 
     return (
         <section className='bulk-trader'>
-            <div className='bt-heading'><div className='bt-heading-title'><span className='bt-eyebrow'>ODI TRADERS</span><h2>Bulk Trader</h2></div><div className='bt-brand-mark' aria-label='ODI Traders Co-Pilot'><LogoMark height={32} /><span className='bt-brand-label'>Co-Pilot</span></div><div className='bt-connection-indicators'><span className={isAuthorized ? 'bt-authorized' : 'bt-unauthorized'}>{isAuthorized ? 'DERIV ACCOUNT CONNECTED' : 'DERIV ACCOUNT NOT CONNECTED'}</span><span className={streamStatus === 'live' ? 'bt-live' : 'bt-offline'}>{streamStatus === 'live' ? '● MARKET LIVE' : '● MARKET OFFLINE'}</span></div></div>
+            <div className='bt-heading'><div className='bt-heading-title'><span className='bt-eyebrow'>ODI TRADERS</span><h2>Bulk Trader</h2></div><button type='button' className={`bt-brand-mark bt-copilot-toggle${coPilotActive ? ' is-active' : ''}`} aria-label={coPilotActive ? 'Deactivate Co-Pilot' : 'Activate Co-Pilot'} aria-pressed={coPilotActive} onClick={toggleCoPilot}><LogoMark height={32} /><span className='bt-brand-label'>Co-Pilot</span><small>{coPilotActive ? 'ACTIVATED' : 'DEACTIVATED'}</small></button><div className='bt-connection-indicators'><span className={isAuthorized ? 'bt-authorized' : 'bt-unauthorized'}>{isAuthorized ? 'DERIV ACCOUNT CONNECTED' : 'DERIV ACCOUNT NOT CONNECTED'}</span><span className={streamStatus === 'live' ? 'bt-live' : 'bt-offline'}>{streamStatus === 'live' ? '● MARKET LIVE' : '● MARKET OFFLINE'}</span></div></div>
             <div className='bt-select-grid'>
                 <label><span>MARKET</span><select value={symbol} onChange={e => setSymbol(e.target.value)}>{markets.map(item => <option key={item.symbol} value={item.symbol}>{item.display_name}</option>)}</select></label>
                 <label><span>CONTRACT TYPE</span><select value={contract} onChange={e => setContract(e.target.value as any)}><option value='DIGITMATCH'>Matches</option><option value='DIGITDIFF'>Differs</option></select></label>
@@ -329,9 +464,9 @@ const BulkTrader = () => {
                 <label><span>STAKE ({currency})</span><input type='number' min='0.35' step='0.01' value={stake} onChange={e => setStake(e.target.value)} /></label>
                 <label><span>NO OF TRADES</span><input type='number' min='1' max={MAX_BULK_TRADES} step='1' value={tradeCount} onChange={e => setTradeCount(e.target.value)} /></label>
             </div>
-            <div className='bt-match-grid' aria-label='Buy contract type'><button type='button' className='bt-differs' disabled={running} onClick={() => { setContract('DIGITDIFF'); void executeBulk('DIGITDIFF'); }}><b>BUY DIFFERS</b><strong>{differs.toFixed(2)}%</strong></button><button type='button' className='bt-matches' disabled={running} onClick={() => { setContract('DIGITMATCH'); void executeBulk('DIGITMATCH'); }}><b>BUY MATCHES</b><strong>{matches.toFixed(2)}%</strong></button></div>
+            <div className='bt-match-grid' aria-label='Buy contract type'><button type='button' className={`bt-differs${autoArmed ? ' is-armed' : ''}`} disabled={running || autoExecutingRef.current} onClick={() => { setContract('DIGITDIFF'); startCoPilot(); }}><b>{coPilotActive ? (autoArmed ? 'DING DONG LISTENING' : 'ARM CO-PILOT') : 'BUY DIFFERS'}</b><strong>{differs.toFixed(2)}%</strong></button><button type='button' className='bt-matches' disabled={running} onClick={() => { setContract('DIGITMATCH'); void executeBulk('DIGITMATCH'); }}><b>BUY MATCHES</b><strong>{matches.toFixed(2)}%</strong></button></div>
             <div className='bt-total'><span>ESTIMATED TOTAL STAKE</span><strong>{currency} {Number.isFinite(totalStake) ? totalStake.toFixed(2) : '0.00'}</strong></div>
-            <p className='bt-status'>{status}</p>
+            {coPilotActive && <p className='bt-copilot-status' role='status'>Co-Pilot {autoArmed ? 'is monitoring live digits' : 'is activated'} · {autoPlaced}/{autoConfigRef.current.target} trades placed</p>}<p className='bt-status'>{status}</p>
             {error && <p className='bt-error' role='alert'>{error}</p>}
             {placed > 0 && <div className='bt-results'><div className='bt-results-head'><b>Bulk execution results</b><span>{settled.length}/{placed} settled</span></div><div className='bt-result-stats'><span>Placed <b>{placed}</b></span><span>Open <b>{placed - settled.length}</b></span><span>Net P/L <b className={totalProfit >= 0 ? 'positive' : 'negative'}>{currency} {totalProfit.toFixed(2)}</b></span></div><div className='bt-contract-list'>{contracts.map((item, index) => <div key={item.id}><span>#{index + 1} · {item.id}</span><b className={item.status === 'OPEN' ? 'open' : item.status === 'WON' ? 'positive' : 'negative'}>{item.status === 'OPEN' ? 'OPEN' : `${item.status} · ${item.profit >= 0 ? '+' : ''}${item.profit.toFixed(2)}`}</b></div>)}</div></div>}
         </section>
