@@ -4,14 +4,14 @@ import { excludeOptionFromContextMenu, modifyContextMenu, runIrreversibleEvents 
 window.Blockly.Blocks.trade_definition_stoploss = {
     init() {
         this.jsonInit({
-            message0: localize('Stop Loss: %1'),
+            message0: localize('Stop Loss (consecutive losses): %1'),
             args0: [
                 {
                     type: 'field_number',
                     name: 'ICONIC_STOP_LOSS',
-                    value: 0,
-                    min: 0,
-                    precision: 0.01,
+                    value: 2,
+                    min: 1,
+                    precision: 1,
                 },
             ],
             colour: window.Blockly.Colours.Base.colour,

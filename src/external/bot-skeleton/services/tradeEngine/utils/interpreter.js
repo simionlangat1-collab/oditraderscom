@@ -126,6 +126,36 @@ const Interpreter = () => {
             })
         );
 
+        // Start without pausing Blockly's interpreter so live-tick analysis keeps running.
+        js_interpreter.setProperty(
+            pseudo_bot_interface,
+            'startInBackground',
+            js_interpreter.nativeToPseudo((...args) => {
+                // nativeToPseudo wraps this callback and already converts interpreter arguments to native values.
+                const nativeArgs = args;
+                if (shouldRestartOnError(bot)) {
+                    $scope.startState = js_interpreter.takeStateSnapshot();
+                }
+                Promise.resolve(bot_interface.start(...nativeArgs))
+                    .then(() => {
+                        js_interpreter.setProperty(
+                            scope,
+                            'BinaryBotPrivateHasCalledTradeOptions',
+                            js_interpreter.nativeToPseudo(true)
+                        );
+                        // Allow the next outer trading cycle to initialize again after this trade.
+                        js_interpreter.setProperty(
+                            scope,
+                            'BinaryBotPrivateStartRequested',
+                            js_interpreter.nativeToPseudo(false)
+                        );
+                    })
+                    .catch(error => {
+                        $scope.observer.emit('Error', error.error || error);
+                    });
+            })
+        );
+
         js_interpreter.setProperty(
             pseudo_bot_interface,
             'purchase',

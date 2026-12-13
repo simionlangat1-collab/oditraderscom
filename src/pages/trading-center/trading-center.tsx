@@ -64,17 +64,23 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
     const nextStakeRef = useRef(1);
     const tradingRef = useRef(false);
     const pendingPurchaseCountRef = useRef(0);
-    const contractAvailabilityPromiseRef = useRef<Promise<void> | null>(null);
-    const checkedContractAvailabilityRef = useRef(new Set<string>());
     const targetStopTriggeredRef = useRef(false);
+    // Independent synchronous STOP latch: checked at every async purchase boundary.
+    const stopRequestedRef = useRef(true);
     const tradeGenerationRef = useRef(0);
     const buyRequestInFlightRef = useRef(false);
+    const buyDispatchedRef = useRef(false);
+    const schedulerTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const scheduleNextTradeRef = useRef<() => void>(() => undefined);
     const targetProfitPopupShownRef = useRef(false);
     const audioContextRef = useRef<AudioContext | null>(null);
     const soundEnabledRef = useRef(true);
     const soundQueueRef = useRef<Array<'WON' | 'LOST'>>([]);
     const soundPlayingRef = useRef(false);
     const [soundEnabled, setSoundEnabled] = useState(true);
+    const [fastTrading, setFastTrading] = useState(false);
+    const fastTradingRef = useRef(false);
+    fastTradingRef.current = fastTrading;
 
     const playNextTradeSoundRef = useRef<() => void>(() => undefined);
     playNextTradeSoundRef.current = () => {
@@ -139,15 +145,17 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
                 }
                 tradingRef.current = false;
                 setIsTrading(false);
-                setExecutionMessage('Target Profit achieved. New trades stopped; open contracts remain monitored.');
+                setExecutionMessage('Target Profit achieved. New trades stopped; active contracts remain monitored.');
             } else if (stopLossReached) {
                 targetStopTriggeredRef.current = true;
                 tradeGenerationRef.current += 1;
                 tradingRef.current = false;
                 setIsTrading(false);
                 setLimitNotification({ type: 'loss', amount: sessionProfitRef.current });
-                setExecutionMessage('Stop Loss reached. New trades stopped; open contracts remain monitored.');
+                setExecutionMessage('Stop Loss reached. New trades stopped; active contracts remain monitored.');
             }
+            // Release the next cycle only after the current contract has settled.
+            if (contractMap.current.size === 0) scheduleNextTradeRef.current();
         });
         return () => listener.unsubscribe();
     }, [appliedSettings, connectionStatus]);
@@ -183,6 +191,23 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
         }
     }, [sessionProfit, appliedSettings.targetProfit, appliedSettings.stopLoss, limitNotification]);
 
+    const stopTrading = () => {
+        // Stop the scheduler synchronously in the click handler, before React effect cleanup.
+        // Latch STOP before touching React state so in-flight async continuations see it immediately.
+        stopRequestedRef.current = true;
+        tradingRef.current = false;
+        targetStopTriggeredRef.current = true;
+        tradeGenerationRef.current += 1;
+        if (schedulerTimeoutRef.current !== null) {
+            clearTimeout(schedulerTimeoutRef.current);
+            schedulerTimeoutRef.current = null;
+        }
+        setIsTrading(false);
+        setExecutionMessage(buyDispatchedRef.current
+            ? 'Trading stopped. One BUY was already sent to Deriv and may still confirm; no further purchases will be scheduled.'
+            : 'Trading stopped immediately. No further BUY requests will be sent; open contracts remain monitored.');
+    };
+
     const startTrading = () => {
         if (!isDemoAccount(activeLoginid) || !authData?.is_virtual) {
             setExecutionMessage('DEMO ONLY: switch to a Demo account before starting.');
@@ -190,6 +215,10 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
         }
         if (contractMap.current.size > 0) {
             setExecutionMessage('Wait for all existing contracts to settle before starting a new session.');
+            return;
+        }
+        if (buyRequestInFlightRef.current) {
+            setExecutionMessage('A purchase request is still resolving. Wait briefly before starting again.');
             return;
         }
         if (connectionStatus !== CONNECTION_STATUS.OPENED || streamState !== 'live' || ticks.length < 2) {
@@ -213,20 +242,32 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
         setLatestTradeResult(null);
         targetProfitPopupShownRef.current = false;
         targetStopTriggeredRef.current = false;
+        stopRequestedRef.current = false;
         tradeGenerationRef.current += 1;
-        buyRequestInFlightRef.current = false;
         setLimitNotification(null);
         tradingRef.current = true;
         setIsTrading(true);
-        setExecutionMessage('Demo trading active · one purchase cycle every second.');
+        setExecutionMessage(fastTrading ? 'Demo trading active · FAST mode · next trade starts after the current contract settles.' : 'Demo trading active · NORMAL mode · 1-second pause after each contract settles.');
     };
 
     useEffect(() => {
         if (!isTrading) return undefined;
         let stopped = false;
-        const placeTrade = async () => {
+        const cycleGenerationAtStart = tradeGenerationRef.current;
+        let placeTrade: () => Promise<void>;
+        const scheduleNextCycle = () => {
+            if (stopped || stopRequestedRef.current || !tradingRef.current || targetStopTriggeredRef.current || tradeGenerationRef.current !== cycleGenerationAtStart) return;
+            if (schedulerTimeoutRef.current !== null) window.clearTimeout(schedulerTimeoutRef.current);
+            schedulerTimeoutRef.current = window.setTimeout(() => {
+                schedulerTimeoutRef.current = null;
+                void placeTrade();
+            }, fastTradingRef.current ? 0 : 1000);
+        };
+        placeTrade = async () => {
             let purchaseCycleReleased = false;
-            if (stopped || !tradingRef.current || targetStopTriggeredRef.current) return;
+            if (stopped || stopRequestedRef.current || !tradingRef.current || targetStopTriggeredRef.current) return;
+            // Do not overlap active contracts: STOP can leave at most one purchased trade to settle.
+            if (contractMap.current.size > 0) return;
             // Never allow two scheduler cycles to cross the final BUY gate together.
             if (buyRequestInFlightRef.current) return;
             const cycleGeneration = tradeGenerationRef.current;
@@ -270,52 +311,20 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
             }
             const contractType = selectedContract === 'EVEN' ? 'DIGITEVEN' : 'DIGITODD';
             const stakeAmount = Math.max(0.35, Number(nextStakeRef.current.toFixed(2)));
+            // Reserve the complete proposal-to-buy pipeline immediately to prevent overlapping purchases.
+            buyRequestInFlightRef.current = true;
             pendingPurchaseCountRef.current += 1;
             try {
-                // Verify availability once per symbol/type. If several scheduler cycles arrive
-                // while this request is still in flight, they share the same promise instead
-                // of sending duplicate contracts_for requests.
-                const availabilityKey = `${symbol}:${contractType}`;
-                if (!checkedContractAvailabilityRef.current.has(availabilityKey)) {
-                    if (!contractAvailabilityPromiseRef.current) {
-                        contractAvailabilityPromiseRef.current = (async () => {
-                            const contractsResponse: any = await api.send({ contracts_for: symbol });
-                            if (contractsResponse?.error) {
-                                const code = contractsResponse.error.code ? ` (${contractsResponse.error.code})` : '';
-                                throw new Error(`Unable to verify contract availability: ${contractsResponse.error.message || 'Deriv returned an error'}${code}`);
-                            }
-                            const availableContracts = contractsResponse?.contracts_for?.available;
-                            if (!Array.isArray(availableContracts)) {
-                                throw new Error('Deriv did not return contract availability for this market.');
-                            }
-                            const matchingContract = availableContracts.find((item: any) => item.contract_type === contractType);
-                            if (!matchingContract) {
-                                throw new Error(`${contractType} is not currently offered on ${symbol}. No trade was placed.`);
-                            }
-                            checkedContractAvailabilityRef.current.add(availabilityKey);
-                        })().finally(() => {
-                            contractAvailabilityPromiseRef.current = null;
-                        });
-                    }
-                    await contractAvailabilityPromiseRef.current;
-                    if (stopped || !tradingRef.current || targetStopTriggeredRef.current || tradeGenerationRef.current !== cycleGeneration) return;
-                }
-
                 const proposalResponse: any = await api.send({
                     proposal: 1, amount: stakeAmount, basis: 'stake', contract_type: contractType,
                     currency: accountCurrency, duration: 1, duration_unit: 't', underlying_symbol: symbol, subscribe: 1,
                 });
-                if (stopped || !tradingRef.current || targetStopTriggeredRef.current || tradeGenerationRef.current !== cycleGeneration) return;
-
-                // Lock the final purchase section so overlapping scheduler cycles cannot
-                // race through the stop check and both initiate a BUY.
-                if (buyRequestInFlightRef.current) return;
-                buyRequestInFlightRef.current = true;
+                if (stopped || stopRequestedRef.current || !tradingRef.current || targetStopTriggeredRef.current || tradeGenerationRef.current !== cycleGeneration) return;
 
                 // Final hard gate: never send a buy after either session limit has been reached.
                 const profitLimitReachedBeforeBuy = appliedSettings.targetProfit > 0 && sessionProfitRef.current >= appliedSettings.targetProfit;
                 const lossLimitReachedBeforeBuy = appliedSettings.stopLoss > 0 && sessionProfitRef.current <= -appliedSettings.stopLoss;
-                if (profitLimitReachedBeforeBuy || lossLimitReachedBeforeBuy || targetStopTriggeredRef.current || tradeGenerationRef.current !== cycleGeneration || stopped || !tradingRef.current) {
+                if (profitLimitReachedBeforeBuy || lossLimitReachedBeforeBuy || stopRequestedRef.current || targetStopTriggeredRef.current || tradeGenerationRef.current !== cycleGeneration || stopped || !tradingRef.current) {
                     targetStopTriggeredRef.current = true;
                     tradeGenerationRef.current += 1;
                     tradingRef.current = false;
@@ -337,7 +346,13 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
                     const errorCode = proposalError?.code ? ` (${proposalError.code})` : '';
                     throw new Error(`${proposalError?.message || 'No valid proposal returned by Deriv.'}${errorCode}`);
                 }
+                // Mark the irreversible boundary immediately before dispatching BUY.
+                // STOP blocks proposals still waiting here, but cannot revoke a BUY already sent to Deriv.
+                // Final synchronous STOP check immediately before the irreversible BUY dispatch.
+                if (stopRequestedRef.current || !tradingRef.current || tradeGenerationRef.current !== cycleGeneration) return;
+                buyDispatchedRef.current = true;
                 const buyResponse: any = await api.send({ buy: proposalResponse.proposal.id, price: Number(proposalResponse.proposal.ask_price) });
+                buyDispatchedRef.current = false;
                 if (buyResponse?.error || !buyResponse?.buy?.contract_id) {
                     throw new Error(buyResponse?.error?.message || 'Deriv did not confirm the purchase.');
                 }
@@ -376,15 +391,26 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
                 setIsTrading(false);
                 setExecutionMessage(error?.message || 'Trade request failed. Trading stopped for safety.');
             } finally {
+                buyDispatchedRef.current = false;
                 buyRequestInFlightRef.current = false;
                 if (!purchaseCycleReleased) {
                     pendingPurchaseCountRef.current = Math.max(0, pendingPurchaseCountRef.current - 1);
                 }
+                // A successful BUY remains active until its settlement event.
+                // Only the settlement listener may release the next purchase cycle.
+                if (contractMap.current.size === 0) scheduleNextCycle();
             }
         };
-        placeTrade();
-        const interval = window.setInterval(placeTrade, 1000);
-        return () => { stopped = true; window.clearInterval(interval); };
+        scheduleNextTradeRef.current = scheduleNextCycle;
+        void placeTrade();
+        return () => {
+            stopped = true;
+            if (scheduleNextTradeRef.current === scheduleNextCycle) scheduleNextTradeRef.current = () => undefined;
+            if (schedulerTimeoutRef.current !== null) {
+                window.clearTimeout(schedulerTimeoutRef.current);
+                schedulerTimeoutRef.current = null;
+            }
+        };
     }, [isTrading, selectedContract, symbol, accountCurrency, activeLoginid, authData]);
 
     // Keep the displayed account balance aligned with the currently authorized account.
@@ -504,6 +530,25 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
         };
     }, [ticks, tickWindow]);
 
+    const digitFrequency = useMemo(() => {
+        const sample = ticks.slice(-tickWindow);
+        const counts = Array.from({ length: 10 }, (_, digit) => sample.filter(tick => tick.digit === digit).length);
+        const percentages = counts.map(count => sample.length ? (count / sample.length) * 100 : 0);
+        const distinct = [...new Set(percentages)].sort((a, b) => b - a);
+        const top = distinct[0];
+        const second = distinct[1];
+        const bottom = distinct[distinct.length - 1];
+        const secondBottom = distinct[distinct.length - 2];
+        return percentages.map((percent, digit) => ({
+            digit,
+            percent,
+            leading: distinct.length > 1 && percent === top,
+            second: distinct.length > 2 && percent === second,
+            lowest: distinct.length > 1 && percent === bottom,
+            secondLowest: distinct.length > 2 && percent === secondBottom,
+        }));
+    }, [ticks, tickWindow]);
+
     const latest = ticks[ticks.length - 1];
     const signal = stats.count < 20
         ? 'Collecting data'
@@ -512,9 +557,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
           : stats.oddPercent > stats.evenPercent
             ? 'Odd currently leads'
             : 'Even / Odd balanced';
-    const recentTicks = ticks.slice(-36).reverse();
     const completedTradeHistory = tradeHistory.filter(item => item.status !== 'OPEN');
-    const activeTrade = tradeHistory.find(item => item.status === 'OPEN');
 
     const resetSettings = () => {
         setStake('1.00');
@@ -564,13 +607,22 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
 
             <section className='tc-panel tc-market-panel'>
                 <div className='tc-market-controls'>
-                    <label className='tc-symbol'><span>◈</span><select aria-label='Market symbol' value={symbol} onChange={event => setSymbol(event.target.value)}>{SYMBOLS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+                    <label className='tc-symbol'><span>◈</span><select aria-label='Market symbol' value={symbol} onChange={event => { const nextSymbol = event.target.value; if (nextSymbol !== symbol) { setTradeHistory([]); setLatestTradeResult(null); } setSymbol(nextSymbol); }}>{SYMBOLS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
                     <div className='tc-window' aria-live='polite'><span className='tc-sr-only'>Selected analysis window</span><strong>{tickWindow}</strong></div>
                     <div className='tc-window-buttons'>{[30, 60, 120, 1000].map(value => <button type='button' key={value} className={tickWindow === value ? 'active' : ''} onClick={() => setTickWindow(value)}>{value}</button>)}</div>
                 </div>
-                <div className='tc-digit-stream' aria-label='Live last digit stream'>
-                    {recentTicks.map((tick, index) => <span key={tick.epoch + '-' + index} className={tick.digit % 2 === 0 ? 'even' : 'odd'} title={'Quote: ' + tick.quote}>{tick.digit}</span>)}
-                    {!recentTicks.length && <span className='tc-empty-inline'>Waiting for live digits…</span>}
+                <div className='tc-frequency-grid' aria-label='Live digit frequency panel'>
+                    {digitFrequency.map(item => {
+                        const isCurrent = latest?.digit === item.digit;
+                        const rankClass = item.leading ? ' is-leading' : item.second ? ' is-second' : item.lowest ? ' is-lowest' : item.secondLowest ? ' is-second-lowest' : '';
+                        return <div className={'tc-frequency-digit' + rankClass + (isCurrent ? ' is-current' : '')} key={item.digit} aria-label={item.digit + ': ' + item.percent.toFixed(2) + ' percent'}>
+                            <span className='tc-frequency-ring'>
+                                <b>{item.digit}</b><small>{item.percent.toFixed(2)}%</small>
+                                {isCurrent && <i className='tc-frequency-cursor' aria-label='Latest tick' />}
+                            </span>
+                        </div>;
+                    })}
+                    {!stats.count && <span className='tc-empty-inline'>Waiting for live digits…</span>}
                 </div>
                 <div className='tc-stream-footer'><span className={'tc-stream-dot tc-stream-dot--' + streamState} />{streamState === 'live' ? 'Receiving live market ticks' : streamState === 'offline' ? 'Connect Deriv to receive live ticks' : streamState === 'error' ? lastError : 'Connecting to market…'}<small>{stats.count} / {tickWindow} sampled</small></div>
             </section>
@@ -596,7 +648,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
 
             <div className='tc-performance-grid'>
                 <article className='tc-panel tc-stat-panel'><small>{isDemoAccountState === null ? 'BALANCE' : isDemoAccountState ? 'D. Bal =' : 'R. Bal ='}</small><strong>{accountBalance === null || !Number.isFinite(accountBalance) ? '—' : accountBalance.toFixed(2)} {accountCurrency}</strong></article>
-                <button type='button' className='tc-panel tc-stat-panel tc-stat-panel--start tc-start-button' onClick={isTrading && limitNotification === null ? () => { tradingRef.current = false; targetStopTriggeredRef.current = true; tradeGenerationRef.current += 1; setIsTrading(false); setExecutionMessage('Trading stopped. Existing contracts remain tracked.'); } : startTrading}>{isTrading && limitNotification === null ? 'STOP TRADES' : 'START TRADES'}<small>{isTrading && limitNotification === null ? 'RUNNING · 1s CYCLE' : 'DEMO ONLY'}</small></button>
+                <button type='button' className='tc-panel tc-stat-panel tc-stat-panel--start tc-start-button' onClick={isTrading && limitNotification === null ? stopTrading : startTrading}>{isTrading && limitNotification === null ? 'STOP TRADES' : 'START TRADES'}<small>{isTrading && limitNotification === null ? 'RUNNING · 1s CYCLE' : 'DEMO ONLY'}</small></button>
                 <article className='tc-panel tc-stat-panel tc-stat-panel--money'><small>PROFIT / LOSS</small><strong>{sessionProfit >= 0 ? '+' : ''}{sessionProfit.toFixed(2)} {accountCurrency}</strong></article>
             </div>
 
@@ -647,7 +699,6 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
             <div className='tc-signal-note'>ACTIVE SETTINGS · Result sounds {soundEnabled ? 'ON' : 'OFF'} · Stake ${appliedSettings.stake.toFixed(2)} · Target ${appliedSettings.targetProfit.toFixed(2)}{appliedSettings.targetProfit === 0 ? ' (OFF)' : ''} · Stop Loss ${appliedSettings.stopLoss.toFixed(2)}{appliedSettings.stopLoss === 0 ? ' (OFF)' : ''} · Martingale ×{appliedSettings.martingale.toFixed(2)}</div>
 
             <section className='tc-panel tc-history-panel'>
-                {activeTrade && <div className='tc-history-body tc-active-trade'><div className='tc-history-title'>CURRENT TRADE <span>IN PROGRESS</span></div><div className='tc-history-columns'><span>PROFIT</span><span>STATUS</span><span>CONTRACT TYPE</span><span>STAKE</span><span>EXIT SPOT</span></div><div className='tc-trade-list'><div className='tc-trade-row tc-trade-row--open' key={activeTrade.id}><strong>—</strong><span>OPEN</span><span>{activeTrade.contractType === 'DIGITEVEN' ? 'EVEN' : 'ODD'}</span><span>{activeTrade.stake.toFixed(2)}</span><span>—</span></div></div></div>}
                 <div className='tc-history-columns'><span>PROFIT</span><span>STATUS</span><span>CONTRACT TYPE</span><span>STAKE</span><span>EXIT SPOT</span></div>
                 <div className='tc-history-body'><div className='tc-history-title'>TRADE HISTORY <span>COMPLETED</span></div><div className='tc-history-empty'>{completedTradeHistory.length === 0 ? <><strong>No completed trades yet</strong><p>Settled win and loss results will appear here.</p></> : <div className='tc-trade-list'>{completedTradeHistory.map(item => <div className={`tc-trade-row tc-trade-row--${item.status.toLowerCase()}`} key={item.id}><strong>{(item.profit > 0 ? '+' : '') + item.profit.toFixed(2)}</strong><span>{item.status}</span><span>{item.contractType === 'DIGITEVEN' ? 'EVEN' : 'ODD'}</span><span>{item.stake.toFixed(2)}</span><span>{item.exitSpot ?? '—'}</span></div>)}</div>}</div><button type='button' className='tc-history-menu' aria-label='Trade history menu' disabled>☰</button></div>
             </section>
@@ -662,6 +713,14 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
                             <label className='tc-setting-field'><span>Stop Loss</span><small>Stop when loss reaches</small><input type='number' min='0' step='0.01' value={stopLoss} onChange={event => setStopLoss(event.target.value)} /></label>
                             <label className='tc-setting-field'><span>Martingale</span><small>Multiplier after a loss</small><input type='number' min='1' step='0.1' value={martingale} onChange={event => setMartingale(event.target.value)} /></label>
                         </div>
+                        <label
+                            className='tc-speed-toggle'
+                            style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginTop: '1rem', padding: '1rem', border: '1px solid #118d73', borderRadius: '1rem', background: '#0b2035', color: '#f5fbff' }}
+                        >
+                            <input type='checkbox' role='switch' aria-label='Fast trading speed' checked={fastTrading} style={{ width: '2.8rem', height: '1.5rem', accentColor: '#1bd9a2' }} onChange={event => setFastTrading(event.target.checked)} />
+                            <span style={{ display: 'flex', flexDirection: 'column', gap: '.2rem' }}><strong>Trading Speed</strong><small style={{ color: '#91adbf' }}>{fastTrading ? 'FAST · Next purchase starts immediately after the current contract settles.' : 'NORMAL · Wait 1 second after each contract settles before the next purchase.'}</small></span>
+                            <b style={{ marginLeft: 'auto', color: fastTrading ? '#1bd9a2' : '#91adbf' }}>{fastTrading ? 'FAST' : 'NORMAL'}</b>
+                        </label>
                         <label
                             className='tc-sound-toggle'
                             style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginTop: '1rem', padding: '1rem', border: '1px solid #118d73', borderRadius: '1rem', background: '#0b2035', color: '#f5fbff' }}

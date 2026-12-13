@@ -84,9 +84,38 @@ export default class TradeEngine extends Balance(Purchase(Sell(OpenContract(Prop
 
         this.initArgs = args;
         this.options = options;
+        this.entryPointOpen = false;
         this.startPromise = this.loginAndGetBalance(token);
 
         this.watchTicksPromise = this.watchTicks(symbol);
+    }
+
+    waitForEntryPoint(digit) {
+        if (this.entryPointOpen) return Promise.resolve(true);
+        const selectedDigit = Number(digit);
+        if (!Number.isInteger(selectedDigit) || selectedDigit < 0 || selectedDigit > 9) {
+            return Promise.reject(new Error('Entry Point digit must be between 0 and 9'));
+        }
+        const symbol = this.options?.symbol;
+        return new Promise(resolve => {
+            const cleanup = () => {
+                if (globalObserver.isRegistered('bot.live_tick')) globalObserver.unregister('bot.live_tick', onTick);
+                if (globalObserver.isRegistered('bot.stop')) globalObserver.unregister('bot.stop', onStop);
+            };
+            const onTick = tick => {
+                if (tick?.symbol !== symbol || Number(tick?.digit) !== selectedDigit) return;
+                this.entryPointOpen = true;
+                cleanup();
+                resolve(true);
+            };
+            const onStop = () => {
+                this.entryPointOpen = false;
+                cleanup();
+                resolve(false);
+            };
+            globalObserver.register('bot.live_tick', onTick);
+            globalObserver.register('bot.stop', onStop);
+        });
     }
 
     async start(tradeOptions) {
@@ -95,6 +124,20 @@ export default class TradeEngine extends Balance(Purchase(Sell(OpenContract(Prop
         }
 
         if (this.isRiskManagementStopped()) return;
+
+        // Entry Point is an execution gate, not a fire-and-forget Blockly call.
+        // Await the first matching live tick before starting any purchase logic.
+        const requested_entry_digit = tradeOptions?.entryPointDigit;
+        if (
+            requested_entry_digit !== undefined &&
+            requested_entry_digit !== null &&
+            !this.entryPointOpen
+        ) {
+            this.entryPointPromise = this.waitForEntryPoint(requested_entry_digit);
+            const entry_point_reached = await this.entryPointPromise;
+            this.entryPointPromise = null;
+            if (!entry_point_reached || this.isRiskManagementStopped()) return;
+        }
 
         // Safety Mode makes its authoritative market/contract decision at the
         // purchase boundary. Do not hold the Run button behind the separate UI

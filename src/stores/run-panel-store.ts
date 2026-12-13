@@ -580,9 +580,12 @@ export default class RunPanelStore {
 
     onRiskLimitReached = (data: { limit?: string; limitValue?: number; currency?: string }) => {
         const is_target = data?.limit === 'target_profit';
+        const is_loss_count = data?.limit === 'stop_loss_count';
         const message = is_target
             ? localize('TARGET PROFIT LIMIT REACHED. Bot stopped.')
-            : localize('STOP LOSS LIMIT REACHED. Bot stopped.');
+            : is_loss_count
+              ? localize('CONSECUTIVE LOSS LIMIT REACHED. Bot stopped.')
+              : localize('STOP LOSS LIMIT REACHED. Bot stopped.');
 
         botNotification(message, undefined, { type: is_target ? 'success' : 'warning', autoClose: 10000 });
         this.stopBot();

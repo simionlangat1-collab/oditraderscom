@@ -754,20 +754,31 @@ window.Blockly.JavaScript.javascriptGenerator.forBlock.trade_definition_tradeopt
         second_barrier_offset_value = getBarrierValue(barrier_offset_type, value);
     }
 
+    const entry_point_root = block.getRootBlock?.();
+    const entry_point_risk = entry_point_root?.getBlocksInStatement?.('RISK_PARAMETERS')?.find(item => item.type === 'trade_definition_entrypoint');
+    const entry_point_enabled = Boolean(entry_point_risk) && entry_point_risk.getFieldValue('ENTRY_POINT_MODE') !== 'DISABLE';
+    const entry_point_digit = Number(entry_point_risk?.getFieldValue('ENTRY_POINT_DIGIT') ?? 0);
+
     const code = `
-        Bot.start({
-            limitations        : BinaryBotPrivateLimitations,
-            duration           : ${duration_value},
-            duration_unit      : '${duration_type}',
-            currency           : '${currency}',
-            amount             : ${stake_amount},
-            prediction         : ${prediction_value || 'undefined'},
-            recoveryDigit      : ${recovery_digit_value},
-            barrierOffset      : ${barrier_offset_value || 'undefined'},
-            secondBarrierOffset: ${second_barrier_offset_value || 'undefined'},
-            basis              : '${block.type === 'trade_definition_tradeoptions' ? 'stake' : 'payout'}',
-        });
-        BinaryBotPrivateHasCalledTradeOptions = true;
+        if (!BinaryBotPrivateStartRequested) {
+            BinaryBotPrivateStartRequested = true;
+            // Keep the interpreter's live-tick analysis loop running while Entry Point is closed.
+            // The purchase/watch phase is enabled only after the background start resolves
+            // following the selected digit touch.
+            Bot.startInBackground({
+                entryPointDigit    : ${entry_point_enabled ? entry_point_digit : 'undefined'},
+                limitations        : BinaryBotPrivateLimitations,
+                duration           : ${duration_value},
+                duration_unit      : '${duration_type}',
+                currency           : '${currency}',
+                amount             : ${stake_amount},
+                prediction         : ${prediction_value || 'undefined'},
+                recoveryDigit      : ${recovery_digit_value},
+                barrierOffset      : ${barrier_offset_value || 'undefined'},
+                secondBarrierOffset: ${second_barrier_offset_value || 'undefined'},
+                basis              : '${block.type === 'trade_definition_tradeoptions' ? 'stake' : 'payout'}',
+            });
+        }
     `;
 
     return code;
