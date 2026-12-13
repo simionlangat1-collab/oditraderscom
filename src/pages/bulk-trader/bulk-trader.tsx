@@ -357,7 +357,9 @@ const BulkTrader = () => {
         setAutoPlaced(0);
         setContracts([]);
         setError('');
-        dingDongStageRef.current = 0;
+        // Auto Anchor treats the latest live tick as the first target digit,
+        // so the next incoming ticks can complete the different -> target return.
+        dingDongStageRef.current = predictionMode === 'anchor' ? 1 : 0;
         lastProcessedTickRef.current = latest ? `${latest.epoch}:${latest.quote}` : null;
         autoArmedRef.current = true;
         setAutoArmed(true);
