@@ -10,7 +10,13 @@
     --bt-cyan: #08b9ae;
 }
 .bulk-trader * { box-sizing: border-box; }
-.bt-heading { display:flex; align-items:center; justify-content:space-between; margin-bottom:1.2rem; }
+.bt-heading { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; column-gap:.65rem; margin-bottom:1.2rem; }
+.bt-heading-title { min-width:0; }
+.bt-brand-mark { display:flex; align-items:center; justify-content:center; min-width:0; }
+.bt-brand-mark .app-header__logo-mark { justify-content:center; }
+.bt-brand-mark .app-header__logo-img { max-width:160px; }
+.bt-brand-mark .app-header__logo-text { color:#eef5ff; font-size:1.25rem; font-weight:700; margin-left:.6rem; }
+.bt-connection-indicators { min-width:0; }
 .bt-eyebrow { color:#d6b35d; font-size:.9rem; font-weight:900; letter-spacing:.16em; }
 .bt-heading h2 { margin:.15rem 0 0; color:#f5d98a; font-size:1.8rem; }
 .bt-connection-indicators { display:flex; flex-direction:column; align-items:flex-end; gap:.35rem; text-align:right; }
