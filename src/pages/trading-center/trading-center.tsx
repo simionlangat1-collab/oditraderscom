@@ -71,6 +71,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
     const buyRequestInFlightRef = useRef(false);
     const buyDispatchedRef = useRef(false);
     const schedulerTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const scheduleNextTradeRef = useRef<() => void>(() => undefined);
     const targetProfitPopupShownRef = useRef(false);
     const audioContextRef = useRef<AudioContext | null>(null);
     const soundEnabledRef = useRef(true);
@@ -153,6 +154,8 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
                 setLimitNotification({ type: 'loss', amount: sessionProfitRef.current });
                 setExecutionMessage('Stop Loss reached. New trades stopped; active contracts remain monitored.');
             }
+            // Release the next cycle only after the current contract has settled.
+            if (contractMap.current.size === 0) scheduleNextTradeRef.current();
         });
         return () => listener.unsubscribe();
     }, [appliedSettings, connectionStatus]);
@@ -244,16 +247,26 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
         setLimitNotification(null);
         tradingRef.current = true;
         setIsTrading(true);
-        setExecutionMessage(fastTrading ? 'Demo trading active · FAST mode.' : 'Demo trading active · NORMAL mode · 1-second pause between purchase cycles.');
+        setExecutionMessage(fastTrading ? 'Demo trading active · FAST mode · next trade starts after the current contract settles.' : 'Demo trading active · NORMAL mode · 1-second pause after each contract settles.');
     };
 
     useEffect(() => {
         if (!isTrading) return undefined;
         let stopped = false;
         const cycleGenerationAtStart = tradeGenerationRef.current;
+        const scheduleNextCycle = () => {
+            if (stopped || stopRequestedRef.current || !tradingRef.current || targetStopTriggeredRef.current || tradeGenerationRef.current !== cycleGenerationAtStart) return;
+            if (schedulerTimeoutRef.current !== null) window.clearTimeout(schedulerTimeoutRef.current);
+            schedulerTimeoutRef.current = window.setTimeout(() => {
+                schedulerTimeoutRef.current = null;
+                void placeTrade();
+            }, fastTradingRef.current ? 0 : 1000);
+        };
         const placeTrade = async () => {
             let purchaseCycleReleased = false;
             if (stopped || stopRequestedRef.current || !tradingRef.current || targetStopTriggeredRef.current) return;
+            // Do not overlap active contracts: STOP can leave at most one purchased trade to settle.
+            if (contractMap.current.size > 0) return;
             // Never allow two scheduler cycles to cross the final BUY gate together.
             if (buyRequestInFlightRef.current) return;
             const cycleGeneration = tradeGenerationRef.current;
@@ -384,17 +397,15 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
                 }
                 // Queue the next cycle only after this proposal/BUY request has fully resolved.
                 // This prevents interval ticks from creating delayed or overlapping purchase cycles.
-                if (!stopped && !stopRequestedRef.current && tradingRef.current && !targetStopTriggeredRef.current && tradeGenerationRef.current === cycleGenerationAtStart) {
-                    schedulerTimeoutRef.current = window.setTimeout(() => {
-                        schedulerTimeoutRef.current = null;
-                        void placeTrade();
-                    }, fastTradingRef.current ? 0 : 1000);
-                }
+                // BUY confirmation does not release another cycle; settlement does.
+                if (contractMap.current.size === 0) scheduleNextCycle();
             }
         };
+        scheduleNextTradeRef.current = scheduleNextCycle;
         void placeTrade();
         return () => {
             stopped = true;
+            if (scheduleNextTradeRef.current === scheduleNextCycle) scheduleNextTradeRef.current = () => undefined;
             if (schedulerTimeoutRef.current !== null) {
                 window.clearTimeout(schedulerTimeoutRef.current);
                 schedulerTimeoutRef.current = null;
@@ -707,7 +718,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
                             style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginTop: '1rem', padding: '1rem', border: '1px solid #118d73', borderRadius: '1rem', background: '#0b2035', color: '#f5fbff' }}
                         >
                             <input type='checkbox' role='switch' aria-label='Fast trading speed' checked={fastTrading} style={{ width: '2.8rem', height: '1.5rem', accentColor: '#1bd9a2' }} onChange={event => setFastTrading(event.target.checked)} />
-                            <span style={{ display: 'flex', flexDirection: 'column', gap: '.2rem' }}><strong>Trading Speed</strong><small style={{ color: '#91adbf' }}>{fastTrading ? 'FAST · Next purchase starts immediately after BUY resolves.' : 'NORMAL · Wait 1 second after BUY resolves before the next purchase.'}</small></span>
+                            <span style={{ display: 'flex', flexDirection: 'column', gap: '.2rem' }}><strong>Trading Speed</strong><small style={{ color: '#91adbf' }}>{fastTrading ? 'FAST · Next purchase starts immediately after the current contract settles.' : 'NORMAL · Wait 1 second after each contract settles before the next purchase.'}</small></span>
                             <b style={{ marginLeft: 'auto', color: fastTrading ? '#1bd9a2' : '#91adbf' }}>{fastTrading ? 'FAST' : 'NORMAL'}</b>
                         </label>
                         <label
