@@ -56,6 +56,13 @@
 .bt-digit:focus-visible { outline:3px solid #fff0a8; outline-offset:2px; }
 .bt-digit.is-selected .bt-ring { outline:3px solid #fff0a8; outline-offset:3px; box-shadow:0 0 0 5px rgba(245,184,0,.2),0 0 1.2rem rgba(245,184,0,.5); transform:scale(1.04); }
 .bt-prediction-value { display:grid; place-items:center; width:100%; min-height:4.5rem; padding:0 .8rem; color:#f5d98a; background:#0e2038; border:1px solid #d6b35d; border-radius:.65rem; font-size:1.7rem; font-weight:950; text-align:center; }
+.bt-prediction-control { display:flex; flex-direction:column; min-width:0; gap:.35rem; margin-bottom:1rem; }
+.bt-prediction-control>span:first-child { color:var(--bt-muted); font-size:.95rem; font-weight:900; letter-spacing:.06em; }
+.bt-prediction-modes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.3rem; }
+.bt-prediction-modes button { min-width:0; min-height:2.8rem; padding:.4rem .2rem; border:1px solid var(--bt-border); border-radius:.5rem; color:#dbe8f8; background:#0e2038; font-size:.82rem; font-weight:850; }
+.bt-prediction-modes button.active { color:#071526; background:linear-gradient(120deg,#f4d98a,#c99c3c); border-color:#f4d98a; }
+.bt-prediction-modes button:disabled { opacity:.65; }
+.bt-prediction-caption { color:var(--bt-muted); font-size:.78rem; text-align:center; }
 .bt-ring {
     position:relative;
     display:flex;
