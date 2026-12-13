@@ -75,6 +75,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
     const soundQueueRef = useRef<Array<'WON' | 'LOST'>>([]);
     const soundPlayingRef = useRef(false);
     const [soundEnabled, setSoundEnabled] = useState(true);
+    const [fastTrading, setFastTrading] = useState(false);
 
     const playNextTradeSoundRef = useRef<() => void>(() => undefined);
     playNextTradeSoundRef.current = () => {
@@ -236,7 +237,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
         setLimitNotification(null);
         tradingRef.current = true;
         setIsTrading(true);
-        setExecutionMessage('Demo trading active · one purchase cycle every second.');
+        setExecutionMessage(fastTrading ? 'Demo trading active · FAST mode.' : 'Demo trading active · NORMAL mode · 1-second pause between purchase cycles.');
     };
 
     useEffect(() => {
@@ -378,7 +379,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
                     schedulerTimeoutRef.current = window.setTimeout(() => {
                         schedulerTimeoutRef.current = null;
                         void placeTrade();
-                    }, 1000);
+                    }, fastTrading ? 0 : 1000);
                 }
             }
         };
@@ -390,7 +391,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
                 schedulerTimeoutRef.current = null;
             }
         };
-    }, [isTrading, selectedContract, symbol, accountCurrency, activeLoginid, authData]);
+    }, [isTrading, selectedContract, symbol, accountCurrency, activeLoginid, authData, fastTrading]);
 
     // Keep the displayed account balance aligned with the currently authorized account.
     useEffect(() => {
@@ -692,6 +693,14 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
                             <label className='tc-setting-field'><span>Stop Loss</span><small>Stop when loss reaches</small><input type='number' min='0' step='0.01' value={stopLoss} onChange={event => setStopLoss(event.target.value)} /></label>
                             <label className='tc-setting-field'><span>Martingale</span><small>Multiplier after a loss</small><input type='number' min='1' step='0.1' value={martingale} onChange={event => setMartingale(event.target.value)} /></label>
                         </div>
+                        <label
+                            className='tc-speed-toggle'
+                            style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginTop: '1rem', padding: '1rem', border: '1px solid #118d73', borderRadius: '1rem', background: '#0b2035', color: '#f5fbff' }}
+                        >
+                            <input type='checkbox' role='switch' aria-label='Fast trading speed' checked={fastTrading} style={{ width: '2.8rem', height: '1.5rem', accentColor: '#1bd9a2' }} onChange={event => setFastTrading(event.target.checked)} />
+                            <span style={{ display: 'flex', flexDirection: 'column', gap: '.2rem' }}><strong>Trading Speed</strong><small style={{ color: '#91adbf' }}>{fastTrading ? 'FAST · Next purchase starts immediately after BUY resolves.' : 'NORMAL · Wait 1 second after BUY resolves before the next purchase.'}</small></span>
+                            <b style={{ marginLeft: 'auto', color: fastTrading ? '#1bd9a2' : '#91adbf' }}>{fastTrading ? 'FAST' : 'NORMAL'}</b>
+                        </label>
                         <label
                             className='tc-sound-toggle'
                             style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginTop: '1rem', padding: '1rem', border: '1px solid #118d73', borderRadius: '1rem', background: '#0b2035', color: '#f5fbff' }}
