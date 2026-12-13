@@ -8,6 +8,7 @@ import './bulk-trader.scss';
 type Market = { symbol: string; display_name: string };
 type Tick = { quote: number; epoch: number; digit: number };
 type BulkContract = { id: number; status: 'OPEN' | 'WON' | 'LOST'; profit: number; buyPrice: number };
+type PredictionMode = 'manual' | 'random' | 'anchor';
 const MAX_BULK_TRADES = 100;
 
 const lastDigit = (quote: number | string, precision?: number) => {
@@ -27,6 +28,7 @@ const BulkTrader = () => {
     const [contract, setContract] = useState<'DIGITMATCH' | 'DIGITDIFF'>('DIGITMATCH');
     const [ticksCount, setTicksCount] = useState('1');
     const [prediction, setPrediction] = useState('4');
+    const [predictionMode, setPredictionMode] = useState<PredictionMode>('manual');
     const [stake, setStake] = useState('1.00');
     const [tradeCount, setTradeCount] = useState('30');
     const [windowSize, setWindowSize] = useState(1000);
@@ -326,7 +328,17 @@ const BulkTrader = () => {
         const count = Number(tradeCount);
         const amount = Number(stake);
         const duration = Number(ticksCount);
-        const barrier = Number(prediction);
+        let barrier = Number(prediction);
+        if (predictionMode === 'random') {
+            // Use browser cryptographic randomness; reject the top six byte values
+            // so each digit 0-9 has exactly the same number of possible inputs.
+            const randomByte = new Uint8Array(1);
+            do { window.crypto.getRandomValues(randomByte); } while (randomByte[0] >= 250);
+            barrier = randomByte[0] % 10;
+        } else if (predictionMode === 'anchor') {
+            if (!latest) { setError('Wait for a live tick before using Auto Anchor.'); return; }
+            barrier = latest.digit;
+        }
         if (!api_base.is_authorized || !api_base.api || api_base.api.connection?.readyState !== 1) {
             setError('Please connect and authorize your Deriv account first.');
             return;
@@ -339,6 +351,7 @@ const BulkTrader = () => {
             setError(`Insufficient balance: ${currency} ${(amount * count).toFixed(2)} is required for this order.`);
             return;
         }
+        setPrediction(String(barrier));
         autoConfigRef.current = { symbol, amount, currency, duration, prediction: barrier, target: count };
         autoPlacedRef.current = 0;
         setAutoPlaced(0);
@@ -348,7 +361,8 @@ const BulkTrader = () => {
         lastProcessedTickRef.current = latest ? `${latest.epoch}:${latest.quote}` : null;
         autoArmedRef.current = true;
         setAutoArmed(true);
-        setStatus(`Co-Pilot armed for ${count} Differs trades on digit ${barrier}. Waiting for ${barrier} → different digit → ${barrier}.`);
+        const modeLabel = predictionMode === 'random' ? 'randomly selected' : predictionMode === 'anchor' ? 'latest-tick anchored' : 'manually selected';
+        setStatus(`Co-Pilot armed for ${count} Differs trades on ${modeLabel} digit ${barrier}. Waiting for ${barrier} → different digit → ${barrier}.`);
     };
 
     useEffect(() => {
@@ -451,7 +465,7 @@ const BulkTrader = () => {
             </div>
             <div className='bt-input-grid'>
                 <label><span>NUMBER OF TICKS</span><input type='number' min='15' max='1000' step='1' disabled={autoArmed} value={windowSize} onChange={e => setWindowSize(Math.max(15, Math.min(1000, Number(e.target.value) || 15)))} /></label>
-                <label><span>PREDICTION DIGIT</span><output className='bt-prediction-value' aria-live='polite'>{prediction}</output></label>
+                <div className='bt-prediction-control'><span>PREDICTION MODE</span><div className='bt-prediction-modes' role='group' aria-label='Co-Pilot prediction mode'><button type='button' className={predictionMode === 'manual' ? 'active' : ''} disabled={autoArmed} aria-pressed={predictionMode === 'manual'} onClick={() => setPredictionMode('manual')}>Manual</button><button type='button' className={predictionMode === 'random' ? 'active' : ''} disabled={autoArmed} aria-pressed={predictionMode === 'random'} onClick={() => setPredictionMode('random')}>Auto Random</button><button type='button' className={predictionMode === 'anchor' ? 'active' : ''} disabled={autoArmed} aria-pressed={predictionMode === 'anchor'} onClick={() => setPredictionMode('anchor')}>Auto Anchor</button></div><span className='bt-prediction-caption'>{predictionMode === 'manual' ? 'Choose a digit below' : predictionMode === 'random' ? 'Uniform random digit 0–9, selected when armed' : 'Uses the latest live tick digit when armed'}</span><output className='bt-prediction-value' aria-live='polite'>{prediction}</output></div>
             </div>
             <div className='bt-current'><span>CURRENT TICK</span><strong>{latest ? latest.quote.toFixed((api_base.pip_sizes as any)?.[symbol] ?? 2) : '—'}</strong></div>
             <div className='bt-digit-grid' aria-label='Digit frequency panel'>{percentages.map((percent, digit) => {
