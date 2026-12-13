@@ -445,18 +445,18 @@ const BulkTrader = () => {
         <section className='bulk-trader'>
             <div className='bt-heading'><div className='bt-heading-title'><span className='bt-eyebrow'>ODI TRADERS</span><h2>Bulk Trader</h2></div><button type='button' className={`bt-brand-mark bt-copilot-toggle${coPilotActive ? ' is-active' : ''}`} aria-label={coPilotActive ? 'Deactivate Co-Pilot' : 'Activate Co-Pilot'} aria-pressed={coPilotActive} onClick={toggleCoPilot}><LogoMark height={32} /><span className='bt-brand-label'>Co-Pilot</span><small>{coPilotActive ? 'ACTIVATED' : 'DEACTIVATED'}</small></button><div className='bt-connection-indicators'><span className={isAuthorized ? 'bt-authorized' : 'bt-unauthorized'}>{isAuthorized ? 'DERIV ACCOUNT CONNECTED' : 'DERIV ACCOUNT NOT CONNECTED'}</span><span className={streamStatus === 'live' ? 'bt-live' : 'bt-offline'}>{streamStatus === 'live' ? '● MARKET LIVE' : '● MARKET OFFLINE'}</span></div></div>
             <div className='bt-select-grid'>
-                <label><span>MARKET</span><select value={symbol} onChange={e => setSymbol(e.target.value)}>{markets.map(item => <option key={item.symbol} value={item.symbol}>{item.display_name}</option>)}</select></label>
-                <label><span>CONTRACT TYPE</span><select value={contract} onChange={e => setContract(e.target.value as any)}><option value='DIGITMATCH'>Matches</option><option value='DIGITDIFF'>Differs</option></select></label>
+                <label><span>MARKET</span><select value={symbol} disabled={autoArmed} onChange={e => setSymbol(e.target.value)}>{markets.map(item => <option key={item.symbol} value={item.symbol}>{item.display_name}</option>)}</select></label>
+                <label><span>CONTRACT TYPE</span><select value={contract} disabled={autoArmed} onChange={e => setContract(e.target.value as any)}><option value='DIGITMATCH'>Matches</option><option value='DIGITDIFF'>Differs</option></select></label>
             </div>
             <div className='bt-input-grid'>
-                <label><span>NUMBER OF TICKS</span><input type='number' min='15' max='1000' step='1' value={windowSize} onChange={e => setWindowSize(Math.max(15, Math.min(1000, Number(e.target.value) || 15)))} /></label>
+                <label><span>NUMBER OF TICKS</span><input type='number' min='15' max='1000' step='1' disabled={autoArmed} value={windowSize} onChange={e => setWindowSize(Math.max(15, Math.min(1000, Number(e.target.value) || 15)))} /></label>
                 <label><span>PREDICTION DIGIT</span><output className='bt-prediction-value' aria-live='polite'>{prediction}</output></label>
             </div>
             <div className='bt-current'><span>CURRENT TICK</span><strong>{latest ? latest.quote.toFixed((api_base.pip_sizes as any)?.[symbol] ?? 2) : '—'}</strong></div>
             <div className='bt-digit-grid' aria-label='Digit frequency panel'>{percentages.map((percent, digit) => {
                 const rank = frequencyRanks[digit];
                 const isCurrent = latest?.digit === digit;
-                return <button type='button' className={`bt-digit${rank.leading ? ' is-leading' : ''}${rank.second ? ' is-second' : ''}${rank.lowest ? ' is-lowest' : ''}${rank.secondLowest ? ' is-second-lowest' : ''}${isCurrent ? ' is-current' : ''}${prediction === String(digit) ? ' is-selected' : ''}`} key={digit} aria-label={`Select prediction digit ${digit}`} aria-pressed={prediction === String(digit)} onClick={() => setPrediction(String(digit))}>
+                return <button type='button' className={`bt-digit${rank.leading ? ' is-leading' : ''}${rank.second ? ' is-second' : ''}${rank.lowest ? ' is-lowest' : ''}${rank.secondLowest ? ' is-second-lowest' : ''}${isCurrent ? ' is-current' : ''}${prediction === String(digit) ? ' is-selected' : ''}`} key={digit} aria-label={`Select prediction digit ${digit}`} aria-pressed={prediction === String(digit)} disabled={autoArmed} onClick={() => setPrediction(String(digit))}>
                     <span className='bt-ring'>
                         <b>{digit}</b><small>{percent.toFixed(2)}%</small>
                         {isCurrent && <i className='bt-tick-cursor' aria-label='Latest tick' />}
@@ -465,9 +465,9 @@ const BulkTrader = () => {
             })}</div>
             <div className='bt-signals' aria-label='Recent prediction signals'>{analysis.slice(-8).map((tick, index) => <span key={tick.epoch + '-' + index} className={tick.digit === Number(prediction) ? 'is-match' : 'is-differ'}>{tick.digit === Number(prediction) ? 'M' : 'D'}</span>)}</div>
             <div className='bt-input-grid bt-order-inputs'>
-                <label><span>TICKS</span><input type='number' min='1' value={ticksCount} onChange={e => setTicksCount(e.target.value)} /></label>
-                <label><span>STAKE ({currency})</span><input type='number' min='0.35' step='0.01' value={stake} onChange={e => setStake(e.target.value)} /></label>
-                <label><span>NO OF TRADES</span><input type='number' min='1' max={MAX_BULK_TRADES} step='1' value={tradeCount} onChange={e => setTradeCount(e.target.value)} /></label>
+                <label><span>TICKS</span><input type='number' min='1' disabled={autoArmed} value={ticksCount} onChange={e => setTicksCount(e.target.value)} /></label>
+                <label><span>STAKE ({currency})</span><input type='number' min='0.35' step='0.01' disabled={autoArmed} value={stake} onChange={e => setStake(e.target.value)} /></label>
+                <label><span>NO OF TRADES</span><input type='number' min='1' max={MAX_BULK_TRADES} step='1' disabled={autoArmed} value={tradeCount} onChange={e => setTradeCount(e.target.value)} /></label>
             </div>
             <div className='bt-match-grid' aria-label='Buy contract type'><button type='button' className={`bt-differs${autoArmed ? ' is-armed' : ''}`} disabled={running || autoExecutingRef.current} onClick={() => { setContract('DIGITDIFF'); startCoPilot(); }}><b>{coPilotActive ? (autoArmed ? 'DING DONG LISTENING' : 'ARM CO-PILOT') : 'BUY DIFFERS'}</b><strong>{differs.toFixed(2)}%</strong></button><button type='button' className='bt-matches' disabled={running} onClick={() => { setContract('DIGITMATCH'); void executeBulk('DIGITMATCH'); }}><b>BUY MATCHES</b><strong>{matches.toFixed(2)}%</strong></button></div>
             <div className='bt-total'><span>ESTIMATED TOTAL STAKE</span><strong>{currency} {Number.isFinite(totalStake) ? totalStake.toFixed(2) : '0.00'}</strong></div>
