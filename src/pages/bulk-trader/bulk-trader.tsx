@@ -47,10 +47,12 @@ const BulkTrader = () => {
     const contractsRef = useRef(new Map<number, boolean>());
     const coPilotActiveRef = useRef(false);
     const autoArmedRef = useRef(false);
-    const autoConfigRef = useRef({ symbol, amount: 1, currency, duration: 1, prediction: 4, target: 1, anchorMission: false });
+    const autoConfigRef = useRef({ symbol, amount: 1, currency, duration: 1, prediction: 4, target: 1, anchorMission: false, randomDingDong: false });
     const autoPlacedRef = useRef(0);
     const autoExecutingRef = useRef(false);
     const dingDongStageRef = useRef(0);
+    const randomAnchorDigitRef = useRef<number | null>(null);
+    const randomMiddleDigitRef = useRef<number | null>(null);
     const lastProcessedTickRef = useRef<string | null>(null);
     const placeCoPilotDiffersTradeRef = useRef<() => Promise<void>>(async () => undefined);
 
@@ -225,8 +227,9 @@ const BulkTrader = () => {
         return () => sub?.unsubscribe?.();
     }, [connectionStatus]);
 
-    // Co-Pilot listens only to new live ticks. A valid trigger is target -> any
-    // different digit -> target. Each completed pattern can place only one Differs buy.
+    // Co-Pilot listens only to new live ticks. Auto Anchor and Manual retain
+    // their existing fixed-prediction behavior. Auto Random scans all digits for
+    // an exact three-tick pattern: X -> one different digit -> X.
     useEffect(() => {
         if (!ticks.length) return;
         const tick = ticks[ticks.length - 1];
@@ -235,7 +238,43 @@ const BulkTrader = () => {
         lastProcessedTickRef.current = tickKey;
         if (!autoArmedRef.current || !coPilotActiveRef.current || autoExecutingRef.current) return;
 
-        const target = autoConfigRef.current.prediction;
+        const config = autoConfigRef.current;
+        if (config.randomDingDong) {
+            const stage = dingDongStageRef.current;
+            if (stage === 0 || randomAnchorDigitRef.current === null) {
+                randomAnchorDigitRef.current = tick.digit;
+                randomMiddleDigitRef.current = null;
+                dingDongStageRef.current = 1;
+                return;
+            }
+            if (stage === 1) {
+                if (tick.digit !== randomAnchorDigitRef.current) {
+                    randomMiddleDigitRef.current = tick.digit;
+                    dingDongStageRef.current = 2;
+                }
+                return;
+            }
+            if (tick.digit === randomAnchorDigitRef.current) {
+                const matchedAnchor = randomAnchorDigitRef.current;
+                const middleDigit = randomMiddleDigitRef.current;
+                config.prediction = matchedAnchor;
+                setPrediction(String(matchedAnchor));
+                dingDongStageRef.current = 0;
+                randomAnchorDigitRef.current = null;
+                randomMiddleDigitRef.current = null;
+                setStatus(`Ding Dong detected: ${matchedAnchor} → ${middleDigit} → ${matchedAnchor}. Executing Differs for digit ${matchedAnchor}.`);
+                void placeCoPilotDiffersTradeRef.current();
+                return;
+            }
+            // Slide the three-tick window forward to keep checking consecutive
+            // triples, while still requiring exactly one middle digit.
+            randomAnchorDigitRef.current = randomMiddleDigitRef.current;
+            randomMiddleDigitRef.current = tick.digit;
+            dingDongStageRef.current = randomAnchorDigitRef.current === tick.digit ? 1 : 2;
+            return;
+        }
+
+        const target = config.prediction;
         if (dingDongStageRef.current === 0) {
             if (tick.digit === target) dingDongStageRef.current = 1;
             return;
@@ -248,7 +287,6 @@ const BulkTrader = () => {
             dingDongStageRef.current = 0;
             if (!autoExecutingRef.current) void placeCoPilotDiffersTradeRef.current();
         } else {
-            // The return must be the very next tick after the single middle digit.
             dingDongStageRef.current = 0;
         }
     }, [ticks]);
@@ -296,9 +334,7 @@ const BulkTrader = () => {
                 dingDongStageRef.current = 0;
                 setStatus(`Three Trades Mission completed: all ${config.target} Differs trades were placed. Change the market and arm a new mission.`);
             } else if (config.anchorMission) {
-                // Start the next cycle from the latest live digit after this BUY succeeds.
-                // Ticks received while the purchase was in flight are ignored by the
-                // signal listener, preventing an accidental partial Ding Dong.
+                // Preserve Auto Anchor's existing next-anchor behavior.
                 const nextAnchor = latestTickRef.current?.digit;
                 if (Number.isInteger(nextAnchor) && nextAnchor >= 0 && nextAnchor <= 9) {
                     config.prediction = nextAnchor;
@@ -309,6 +345,13 @@ const BulkTrader = () => {
                     dingDongStageRef.current = 0;
                     setStatus(`Trade ${autoPlacedRef.current}/${config.target} placed. Waiting for the next live digit to become the new anchor.`);
                 }
+            } else if (config.randomDingDong) {
+                // Resume Auto Random from a fresh live tick after this BUY succeeds.
+                const nextAnchor = latestTickRef.current?.digit;
+                randomAnchorDigitRef.current = Number.isInteger(nextAnchor) && nextAnchor >= 0 && nextAnchor <= 9 ? nextAnchor : null;
+                randomMiddleDigitRef.current = null;
+                dingDongStageRef.current = randomAnchorDigitRef.current === null ? 0 : 1;
+                setStatus(`Trade ${autoPlacedRef.current}/${config.target} placed. Auto Random is listening to digits 0–9 for the next exact X → Y → X pattern.`);
             } else {
                 setStatus(`Co-Pilot placed Differs trade ${autoPlacedRef.current}/${config.target}. Waiting for the next Ding Dong signal.`);
             }
@@ -347,11 +390,8 @@ const BulkTrader = () => {
         const duration = Number(ticksCount);
         let barrier = Number(prediction);
         if (predictionMode === 'random') {
-            // Use browser cryptographic randomness; reject the top six byte values
-            // so each digit 0-9 has exactly the same number of possible inputs.
-            const randomByte = new Uint8Array(1);
-            do { window.crypto.getRandomValues(randomByte); } while (randomByte[0] >= 250);
-            barrier = randomByte[0] % 10;
+            // Auto Random discovers the prediction from a live X → Y → X pattern.
+            barrier = 0;
         } else if (predictionMode === 'anchor') {
             if (!latest) { setError('Wait for a live tick before using Auto Anchor.'); return; }
             barrier = latest.digit;
@@ -363,27 +403,30 @@ const BulkTrader = () => {
         if (streamStatus !== 'live') { setError('Wait for the live market tick stream.'); return; }
         if (!Number.isInteger(count) || count < 1 || count > MAX_BULK_TRADES) { setError('Number of trades must be between 1 and 100.'); return; }
         if (!Number.isFinite(amount) || amount <= 0 || !Number.isInteger(duration) || duration < 1) { setError('Enter a valid stake and tick duration.'); return; }
-        if (!Number.isInteger(barrier) || barrier < 0 || barrier > 9) { setError('Prediction must be a digit from 0 to 9.'); return; }
+        if (predictionMode !== 'random' && (!Number.isInteger(barrier) || barrier < 0 || barrier > 9)) { setError('Prediction must be a digit from 0 to 9.'); return; }
         if (balance !== null && amount * count > balance) {
             setError(`Insufficient balance: ${currency} ${(amount * count).toFixed(2)} is required for this order.`);
             return;
         }
-        setPrediction(String(barrier));
-        autoConfigRef.current = { symbol, amount, currency, duration, prediction: barrier, target: count, anchorMission: predictionMode === 'anchor' };
+        setPrediction(predictionMode === 'random' ? '—' : String(barrier));
+        autoConfigRef.current = { symbol, amount, currency, duration, prediction: barrier, target: count, anchorMission: predictionMode === 'anchor', randomDingDong: predictionMode === 'random' };
         autoPlacedRef.current = 0;
         setAutoPlaced(0);
         setContracts([]);
         setError('');
-        // Auto Anchor treats the latest live tick as the first target digit,
-        // so the next incoming ticks can complete the different -> target return.
+        randomAnchorDigitRef.current = null;
+        randomMiddleDigitRef.current = null;
+        // Auto Anchor keeps its existing live-tick anchor. Auto Random begins
+        // scanning fresh incoming ticks across all ten digits.
         dingDongStageRef.current = predictionMode === 'anchor' ? 1 : 0;
         lastProcessedTickRef.current = latest ? `${latest.epoch}:${latest.quote}` : null;
         autoArmedRef.current = true;
         setAutoArmed(true);
-        const modeLabel = predictionMode === 'random' ? 'randomly selected' : predictionMode === 'anchor' ? 'latest-tick anchored' : 'manually selected';
         setStatus(predictionMode === 'anchor'
             ? `Three Trades Mission armed on ${symbol}. Anchor: ${barrier}. Waiting for ${barrier} → different digit → ${barrier}.`
-            : `Co-Pilot armed for ${count} Differs trades on ${modeLabel} digit ${barrier}. Waiting for ${barrier} → different digit → ${barrier}.`);
+            : predictionMode === 'random'
+              ? `Auto Random armed for ${count} Differs trades on ${symbol}. Listening to digits 0–9 for an exact X → one different digit → X pattern.`
+              : `Co-Pilot armed for ${count} Differs trades on manually selected digit ${barrier}. Waiting for ${barrier} → different digit → ${barrier}.`);
     };
 
     useEffect(() => {
@@ -486,7 +529,7 @@ const BulkTrader = () => {
             </div>
             <div className='bt-input-grid'>
                 <label><span>NUMBER OF TICKS</span><input type='number' min='15' max='1000' step='1' disabled={autoArmed} value={windowSize} onChange={e => setWindowSize(Math.max(15, Math.min(1000, Number(e.target.value) || 15)))} /></label>
-                <div className='bt-prediction-control'><span>PREDICTION MODE</span><div className='bt-prediction-modes' role='group' aria-label='Co-Pilot prediction mode'><button type='button' className={predictionMode === 'manual' ? 'active' : ''} disabled={autoArmed} aria-pressed={predictionMode === 'manual'} onClick={() => setPredictionMode('manual')}>Manual</button><button type='button' className={predictionMode === 'random' ? 'active' : ''} disabled={autoArmed} aria-pressed={predictionMode === 'random'} onClick={() => setPredictionMode('random')}>Auto Random</button><button type='button' className={predictionMode === 'anchor' ? 'active' : ''} disabled={autoArmed} aria-pressed={predictionMode === 'anchor'} onClick={() => setPredictionMode('anchor')}>Auto Anchor</button></div><span className='bt-prediction-caption'>{predictionMode === 'manual' ? 'Choose a digit below' : predictionMode === 'random' ? 'Uniform random digit 0–9, selected when armed' : 'Uses the latest live tick digit when armed'}</span><output className='bt-prediction-value' aria-live='polite'>{prediction}</output></div>
+                <div className='bt-prediction-control'><span>PREDICTION MODE</span><div className='bt-prediction-modes' role='group' aria-label='Co-Pilot prediction mode'><button type='button' className={predictionMode === 'manual' ? 'active' : ''} disabled={autoArmed} aria-pressed={predictionMode === 'manual'} onClick={() => setPredictionMode('manual')}>Manual</button><button type='button' className={predictionMode === 'random' ? 'active' : ''} disabled={autoArmed} aria-pressed={predictionMode === 'random'} onClick={() => setPredictionMode('random')}>Auto Random</button><button type='button' className={predictionMode === 'anchor' ? 'active' : ''} disabled={autoArmed} aria-pressed={predictionMode === 'anchor'} onClick={() => setPredictionMode('anchor')}>Auto Anchor</button></div><span className='bt-prediction-caption'>{predictionMode === 'manual' ? 'Choose a digit below' : predictionMode === 'random' ? 'Scans digits 0–9 for an exact X → one different digit → X pattern' : 'Uses the latest live tick digit when armed'}</span><output className='bt-prediction-value' aria-live='polite'>{prediction}</output></div>
             </div>
             <div className='bt-current'><span>CURRENT TICK</span><strong>{latest ? latest.quote.toFixed((api_base.pip_sizes as any)?.[symbol] ?? 2) : '—'}</strong></div>
             <div className='bt-digit-grid' aria-label='Digit frequency panel'>{percentages.map((percent, digit) => {
