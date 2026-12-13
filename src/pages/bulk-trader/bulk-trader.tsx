@@ -73,6 +73,8 @@ const BulkTrader = () => {
     const matches = percentages[Number(prediction)] || 0;
     const differs = Math.max(0, 100 - matches);
     const latest = ticks[ticks.length - 1];
+    const latestTickRef = useRef<Tick | undefined>(latest);
+    latestTickRef.current = latest;
 
     useEffect(() => {
         let active = true;
@@ -231,7 +233,7 @@ const BulkTrader = () => {
         const tickKey = `${tick.epoch}:${tick.quote}`;
         if (lastProcessedTickRef.current === tickKey) return;
         lastProcessedTickRef.current = tickKey;
-        if (!autoArmedRef.current || !coPilotActiveRef.current) return;
+        if (!autoArmedRef.current || !coPilotActiveRef.current || autoExecutingRef.current) return;
 
         const target = autoConfigRef.current.prediction;
         if (dingDongStageRef.current === 0) {
@@ -291,7 +293,22 @@ const BulkTrader = () => {
             if (autoPlacedRef.current >= config.target) {
                 autoArmedRef.current = false;
                 setAutoArmed(false);
-                setStatus(`Co-Pilot completed: all ${config.target} Differs trades were placed.`);
+                dingDongStageRef.current = 0;
+                setStatus(`Three Trades Mission completed: all ${config.target} Differs trades were placed. Change the market and arm a new mission.`);
+            } else if (config.anchorMission) {
+                // Start the next cycle from the latest live digit after this BUY succeeds.
+                // Ticks received while the purchase was in flight are ignored by the
+                // signal listener, preventing an accidental partial Ding Dong.
+                const nextAnchor = latestTickRef.current?.digit;
+                if (Number.isInteger(nextAnchor) && nextAnchor >= 0 && nextAnchor <= 9) {
+                    config.prediction = nextAnchor;
+                    setPrediction(String(nextAnchor));
+                    dingDongStageRef.current = 1;
+                    setStatus(`Trade ${autoPlacedRef.current}/${config.target} placed. New anchor: ${nextAnchor}. Waiting for ${nextAnchor} → different digit → ${nextAnchor}.`);
+                } else {
+                    dingDongStageRef.current = 0;
+                    setStatus(`Trade ${autoPlacedRef.current}/${config.target} placed. Waiting for the next live digit to become the new anchor.`);
+                }
             } else {
                 setStatus(`Co-Pilot placed Differs trade ${autoPlacedRef.current}/${config.target}. Waiting for the next Ding Dong signal.`);
             }
@@ -325,7 +342,7 @@ const BulkTrader = () => {
             void executeBulk('DIGITDIFF');
             return;
         }
-        const count = Number(tradeCount);
+        const count = predictionMode === 'anchor' ? 3 : Number(tradeCount);
         const amount = Number(stake);
         const duration = Number(ticksCount);
         let barrier = Number(prediction);
@@ -352,7 +369,7 @@ const BulkTrader = () => {
             return;
         }
         setPrediction(String(barrier));
-        autoConfigRef.current = { symbol, amount, currency, duration, prediction: barrier, target: count };
+        autoConfigRef.current = { symbol, amount, currency, duration, prediction: barrier, target: count, anchorMission: predictionMode === 'anchor' };
         autoPlacedRef.current = 0;
         setAutoPlaced(0);
         setContracts([]);
@@ -364,7 +381,9 @@ const BulkTrader = () => {
         autoArmedRef.current = true;
         setAutoArmed(true);
         const modeLabel = predictionMode === 'random' ? 'randomly selected' : predictionMode === 'anchor' ? 'latest-tick anchored' : 'manually selected';
-        setStatus(`Co-Pilot armed for ${count} Differs trades on ${modeLabel} digit ${barrier}. Waiting for ${barrier} → different digit → ${barrier}.`);
+        setStatus(predictionMode === 'anchor'
+            ? `Three Trades Mission armed on ${symbol}. Anchor: ${barrier}. Waiting for ${barrier} → different digit → ${barrier}.`
+            : `Co-Pilot armed for ${count} Differs trades on ${modeLabel} digit ${barrier}. Waiting for ${barrier} → different digit → ${barrier}.`);
     };
 
     useEffect(() => {
@@ -484,7 +503,7 @@ const BulkTrader = () => {
             <div className='bt-input-grid bt-order-inputs'>
                 <label><span>TICKS</span><input type='number' min='1' disabled={autoArmed} value={ticksCount} onChange={e => setTicksCount(e.target.value)} /></label>
                 <label><span>STAKE ({currency})</span><input type='number' min='0.35' step='0.01' disabled={autoArmed} value={stake} onChange={e => setStake(e.target.value)} /></label>
-                <label><span>NO OF TRADES</span><input type='number' min='1' max={MAX_BULK_TRADES} step='1' disabled={autoArmed} value={tradeCount} onChange={e => setTradeCount(e.target.value)} /></label>
+                <label><span>{predictionMode === 'anchor' ? 'MISSION TRADES' : 'NO OF TRADES'}</span><input type='number' min={predictionMode === 'anchor' ? 3 : 1} max={MAX_BULK_TRADES} step='1' disabled={autoArmed || predictionMode === 'anchor'} value={predictionMode === 'anchor' ? '3' : tradeCount} onChange={e => setTradeCount(e.target.value)} /></label>
             </div>
             <div className='bt-match-grid' aria-label='Buy contract type'><button type='button' className={`bt-differs${autoArmed ? ' is-armed' : ''}`} disabled={running || autoExecutingRef.current} onClick={() => { setContract('DIGITDIFF'); startCoPilot(); }}><b>{coPilotActive ? (autoArmed ? 'DING DONG LISTENING' : 'ARM CO-PILOT') : 'BUY DIFFERS'}</b><strong>{differs.toFixed(2)}%</strong></button><button type='button' className='bt-matches' disabled={running} onClick={() => { setContract('DIGITMATCH'); void executeBulk('DIGITMATCH'); }}><b>BUY MATCHES</b><strong>{matches.toFixed(2)}%</strong></button></div>
             <div className='bt-total'><span>ESTIMATED TOTAL STAKE</span><strong>{currency} {Number.isFinite(totalStake) ? totalStake.toFixed(2) : '0.00'}</strong></div>
