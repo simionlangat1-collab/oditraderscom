@@ -84,13 +84,23 @@ window.Blockly.Blocks.trade_definition_market = {
         } else if (event.type === window.Blockly.Events.BLOCK_CHANGE && event.blockId === this.id) {
             if (event.name === 'MARKET_LIST') {
                 const submarket_options = active_symbols.getSubmarketDropdownOptions(market);
-                // Keep Jump Indices as a separate final group in Iconic Bot only.
-                // Other Bot Builder workspaces retain the standard market ordering.
-                const ordered_submarket_options =
-                    this.id === 'iconic_market'
+                // Iconic Bot shows the existing Volatility group followed by Jump Indices only.
+                // Do not introduce the other Derived submarkets into this bot.
+                const iconic_submarket_options =
+                    this.id === 'iconic_market' && ['synthetic_index', 'volidx'].includes(market)
                         ? [
                               ...submarket_options.filter(([, value]) => !['jump_indices', 'jump_index'].includes(value)),
                               ...submarket_options.filter(([, value]) => ['jump_indices', 'jump_index'].includes(value)),
+                              ...(submarket_options.some(([, value]) => ['jump_indices', 'jump_index'].includes(value))
+                                  ? []
+                                  : [[localize('Jump Indices'), 'jump_index']]),
+                          ]
+                        : submarket_options;
+                const ordered_submarket_options =
+                    this.id === 'iconic_market'
+                        ? [
+                              ...iconic_submarket_options.filter(([, value]) => !['jump_indices', 'jump_index'].includes(value)),
+                              ...iconic_submarket_options.filter(([, value]) => ['jump_indices', 'jump_index'].includes(value)),
                           ]
                         : submarket_options;
 
