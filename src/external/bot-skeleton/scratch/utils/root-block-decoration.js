@@ -148,6 +148,8 @@ const renderWorkspaceNeonFrame = workspace => {
     const purchase = getBlockBounds(purchaseBlock);
     if (!trade || !purchase) return;
 
+    ensureNeonGradient(workspace);
+    decorateMarkedBlocks(workspace);
     removeOldBlockFrames(workspace);
 
     let frame = canvas.querySelector(`:scope > .${FRAME_CLASS}`);
