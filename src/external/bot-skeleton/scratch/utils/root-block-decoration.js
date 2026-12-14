@@ -2,14 +2,68 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const FRAME_CLASS = 'odt-workspace-neon-frame';
 const FRAME_EXTENSION = 280;
 const FRAME_CLEARANCE = 28;
-const FRAME_COLOR = '#39FF14';
+const FRAME_GRADIENT_ID = 'odt-neon-gradient-stroke';
 const FRAME_STROKE_WIDTH = 16;
+const GRADIENT_BLOCK_TYPES = new Set([
+    'trade_definition',
+    'trade_definition_market',
+    'trade_definition_tradetype',
+    'trade_definition_contracttype',
+    'trade_definition_candleinterval',
+    'trade_definition_restartbuysell',
+    'trade_definition_restartonerror',
+    'trade_definition_targetprofit',
+    'trade_definition_stoploss',
+    'trade_definition_martingale',
+    'trade_definition_entrypoint',
+]);
+const GRADIENT_BLOCK_CLASS = 'odt-neon-gradient-frame';
 
 const scheduledWorkspaces = new WeakSet();
 
+const ensureNeonGradient = workspace => {
+    const svg = workspace.getCanvas?.()?.ownerSVGElement;
+    if (!svg) return;
+
+    let defs = svg.querySelector('defs');
+    if (!defs) {
+        defs = document.createElementNS(SVG_NS, 'defs');
+        svg.insertBefore(defs, svg.firstChild);
+    }
+
+    if (defs.querySelector('#' + FRAME_GRADIENT_ID)) return;
+
+    const gradient = document.createElementNS(SVG_NS, 'linearGradient');
+    gradient.setAttribute('id', FRAME_GRADIENT_ID);
+    gradient.setAttribute('x1', '0%');
+    gradient.setAttribute('y1', '0%');
+    gradient.setAttribute('x2', '100%');
+    gradient.setAttribute('y2', '100%');
+
+    [['0%', '#245BFF'], ['32%', '#00DFFF'], ['68%', '#8B35FF'], ['88%', '#D94CFF'], ['100%', '#FFFFFF']].forEach(([offset, color]) => {
+        const stop = document.createElementNS(SVG_NS, 'stop');
+        stop.setAttribute('offset', offset);
+        stop.setAttribute('stop-color', color);
+        gradient.appendChild(stop);
+    });
+
+    defs.appendChild(gradient);
+};
+
+const decorateMarkedBlocks = workspace => {
+    workspace.getAllBlocks(false).forEach(block => {
+        if (!block.svgGroup_) return;
+        if (GRADIENT_BLOCK_TYPES.has(block.type)) {
+            block.svgGroup_.classList.add(GRADIENT_BLOCK_CLASS);
+        } else {
+            block.svgGroup_.classList.remove(GRADIENT_BLOCK_CLASS);
+        }
+    });
+};
+
 const makeLine = () => {
     const line = document.createElementNS(SVG_NS, 'line');
-    line.setAttribute('stroke', FRAME_COLOR);
+    line.setAttribute('stroke', 'url(#' + FRAME_GRADIENT_ID + ')');
     line.setAttribute('stroke-width', String(FRAME_STROKE_WIDTH));
     line.setAttribute('stroke-linecap', 'square');
     line.setAttribute('fill', 'none');
@@ -94,6 +148,8 @@ const renderWorkspaceNeonFrame = workspace => {
     const purchase = getBlockBounds(purchaseBlock);
     if (!trade || !purchase) return;
 
+    ensureNeonGradient(workspace);
+    decorateMarkedBlocks(workspace);
     removeOldBlockFrames(workspace);
 
     let frame = canvas.querySelector(`:scope > .${FRAME_CLASS}`);

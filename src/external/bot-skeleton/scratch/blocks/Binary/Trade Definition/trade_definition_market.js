@@ -1,5 +1,6 @@
 import { localize } from '@deriv-com/translations';
 import ApiHelpers from '../../../../services/api/api-helpers';
+import { SYMBOL_OPTIONS } from '../../../../../../components/shared/utils/common-data';
 import DBotStore from '../../../dbot-store';
 import { excludeOptionFromContextMenu, modifyContextMenu, runIrreversibleEvents } from '../../../utils';
 /* eslint-disable */
@@ -83,13 +84,28 @@ window.Blockly.Blocks.trade_definition_market = {
             populateMarketDropdown();
         } else if (event.type === window.Blockly.Events.BLOCK_CHANGE && event.blockId === this.id) {
             if (event.name === 'MARKET_LIST') {
-                submarket_dropdown.updateOptions(active_symbols.getSubmarketDropdownOptions(market), {
+                const is_iconic_derived_market =
+                    this.id === 'iconic_market' && ['synthetic_index', 'volidx'].includes(market);
+                // Iconic Bot has exactly two Derived submarkets: Volatility first, Jump last.
+                // Keep every other bot's normal API-driven market options unchanged.
+                const submarket_options = is_iconic_derived_market
+                    ? [
+                          [localize('Continuous Indices'), 'random_index'],
+                          [localize('Jump Indices'), 'jump_index'],
+                      ]
+                    : active_symbols.getSubmarketDropdownOptions(market);
+
+                submarket_dropdown.updateOptions(submarket_options, {
                     default_value: submarket,
                     should_pretend_empty: true,
                     event_group: event.group,
                 });
             } else if (event.name === 'SUBMARKET_LIST') {
-                symbol_dropdown.updateOptions(active_symbols.getSymbolDropdownOptions(submarket), {
+                const symbol_options =
+                    this.id === 'iconic_market' && submarket === 'jump_index'
+                        ? SYMBOL_OPTIONS.jump_index
+                        : active_symbols.getSymbolDropdownOptions(submarket);
+                symbol_dropdown.updateOptions(symbol_options, {
                     default_value: symbol,
                     should_pretend_empty: true,
                     event_group: event.group,
