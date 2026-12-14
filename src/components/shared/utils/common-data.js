@@ -334,6 +334,15 @@ export const SUBMARKET_OPTIONS = {
 
 // Symbol Options by Submarket
 export const SYMBOL_OPTIONS = {
+    jump_index: [
+        ['Jump 10 Index', 'JD10'],
+        ['Jump 25 Index', 'JD25'],
+        ['Jump 50 Index', 'JD50'],
+        ['Jump 75 Index', 'JD75'],
+        ['Jump 100 Index', 'JD100'],
+        ['Jump 150 Index', 'JD150'],
+        ['Jump 200 Index', 'JD200'],
+    ],
     random_index: [
         ['Volatility 100 (1s) Index', '1HZ100V'],
         ['Volatility 10 (1s) Index', '1HZ10V'],
