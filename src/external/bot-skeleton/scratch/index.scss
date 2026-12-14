@@ -1560,3 +1560,18 @@ g.editing .blocklyEditableText {
         0 0 18px rgb(245 184 0 / 32%),
         0 8px 24px rgb(0 0 0 / 45%) !important;
 }
+
+
+/* ODI TRADERS — Blue/Cyan/Purple neon frames for only the red-marked
+ * Trade parameters and Run once at start blocks. The classes are attached
+ * by the existing decoration utility to these exact Blockly block types.
+ * Block fills, fields, dropdowns, connections and execution remain unchanged.
+ */
+.bot-builder .blocklySvg .odt-neon-gradient-frame > .blocklyPath {
+    stroke: url(#odt-neon-gradient-stroke) !important;
+    stroke-width: 2.8px !important;
+    stroke-linejoin: round !important;
+    filter:
+        drop-shadow(0 0 3px rgb(0 210 255 / 70%))
+        drop-shadow(0 0 6px rgb(139 53 255 / 55%)) !important;
+}
