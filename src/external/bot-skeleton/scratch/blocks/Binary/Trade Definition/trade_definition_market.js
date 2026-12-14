@@ -83,7 +83,18 @@ window.Blockly.Blocks.trade_definition_market = {
             populateMarketDropdown();
         } else if (event.type === window.Blockly.Events.BLOCK_CHANGE && event.blockId === this.id) {
             if (event.name === 'MARKET_LIST') {
-                submarket_dropdown.updateOptions(active_symbols.getSubmarketDropdownOptions(market), {
+                const submarket_options = active_symbols.getSubmarketDropdownOptions(market);
+                // Keep Jump Indices as a separate final group in Iconic Bot only.
+                // Other Bot Builder workspaces retain the standard market ordering.
+                const ordered_submarket_options =
+                    this.id === 'iconic_market'
+                        ? [
+                              ...submarket_options.filter(([, value]) => !['jump_indices', 'jump_index'].includes(value)),
+                              ...submarket_options.filter(([, value]) => ['jump_indices', 'jump_index'].includes(value)),
+                          ]
+                        : submarket_options;
+
+                submarket_dropdown.updateOptions(ordered_submarket_options, {
                     default_value: submarket,
                     should_pretend_empty: true,
                     event_group: event.group,
