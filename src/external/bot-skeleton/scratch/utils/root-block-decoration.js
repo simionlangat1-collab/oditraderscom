@@ -127,8 +127,10 @@ const renderTradingPanels = workspace => {
     renderTradingPanelFrames(workspace);
 };
 
-export const updateRootBlockGoldFrame = block => {
-    const workspace = block?.workspace;
+export const updateRootBlockGoldFrame = workspaceOrBlock => {
+    const workspace = typeof workspaceOrBlock?.getAllBlocks === 'function'
+        ? workspaceOrBlock
+        : workspaceOrBlock?.workspace;
     if (!workspace || workspace.isFlyout || scheduledWorkspaces.has(workspace)) return;
 
     scheduledWorkspaces.add(workspace);
