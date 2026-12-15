@@ -4,6 +4,7 @@ const scheduledWorkspaces = new WeakSet();
 
 const TRADING_PANEL_GROUPS = [
     {
+        className: 'odt-trading-panel-parameters',
         types: [
             'trade_definition_market',
             'trade_definition_tradetype',
@@ -14,6 +15,7 @@ const TRADING_PANEL_GROUPS = [
         stroke: '#20AFA5',
     },
     {
+        className: 'odt-trading-panel-restart',
         types: [
             'trade_definition_restartbuysell',
             'trade_definition_restartonerror',
@@ -22,6 +24,7 @@ const TRADING_PANEL_GROUPS = [
         stroke: '#20AFA5',
     },
     {
+        className: 'odt-trading-panel-trade-options',
         types: [
             'trade_definition_targetprofit',
             'trade_definition_stoploss',
@@ -106,6 +109,21 @@ const renderTradingPanelFrames = workspace => {
 
 const renderTradingPanels = workspace => {
     if (!workspace || workspace.isFlyout || workspace.isDisposed?.()) return;
+
+    // Tag only the existing trading-panel blocks so CSS can apply the
+    // screenshot palette to their visible surfaces. No Blockly state changes.
+    workspace.getAllBlocks(false).forEach(block => {
+        const svgRoot = block.getSvgRoot?.();
+        if (!svgRoot) return;
+
+        TRADING_PANEL_GROUPS.forEach(panel => {
+            svgRoot.classList.remove(panel.className);
+        });
+
+        const panel = TRADING_PANEL_GROUPS.find(item => item.types.includes(block.type));
+        if (panel) svgRoot.classList.add(panel.className);
+    });
+
     renderTradingPanelFrames(workspace);
 };
 
