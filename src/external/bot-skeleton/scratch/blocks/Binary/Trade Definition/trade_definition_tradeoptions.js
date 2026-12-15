@@ -6,6 +6,7 @@ import { DURATIONS } from '../../../../../../components/shared/utils/common-data
 import { config } from '../../../../constants/config';
 import ApiHelpers from '../../../../services/api/api-helpers';
 import DBotStore from '../../../dbot-store';
+import { updateRootBlockGoldFrame } from '../../../utils/root-block-decoration';
 import {
     excludeOptionFromContextMenu,
     modifyContextMenu,
@@ -239,6 +240,11 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
                 recovery_digit_shadow.renderEfficiently();
             }
         });
+
+        // Re-apply Iconic Bot numeric-field decoration after Blockly creates
+        // Prediction and Recovery Digit shadow blocks dynamically.
+        const trade_definition_block = this.workspace.getTradeDefinitionBlock?.();
+        if (trade_definition_block) updateRootBlockGoldFrame(trade_definition_block);
     },
     createBarrierInputs(barriers) {
         runIrreversibleEvents(() => {
