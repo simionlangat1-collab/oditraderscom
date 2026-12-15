@@ -81,7 +81,7 @@
 
 /* Metallic-gold labels on the six specified Iconic Bot blocks only.
    Non-editable text keeps dropdown values and editable inputs unchanged. */
-#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-gold-text .blocklyNonEditableText .blocklyText {
+#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-gold-text .blocklyText.blocklyNonEditableText {
     fill: #D4AF37 !important;
     filter: drop-shadow(0 0 1px rgb(212 175 55 / 45%));
     font-weight: 700 !important;
