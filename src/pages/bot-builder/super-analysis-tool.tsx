@@ -6,6 +6,8 @@ import { WS_SERVERS, isProduction } from '@/components/shared/utils/config';
 import './super-analysis-tool.scss';
 
 const VOLATILITY_MARKETS = [
+    'Volatility 15 (1s) Index',
+    'Volatility 30 (1s) Index',
     'Volatility 10 Index',
     'Volatility 10 (1s) Index',
     'Volatility 25 Index',
@@ -253,6 +255,8 @@ const SuperAnalysisTool = () => {
                     'Volatility 75 Index': 'R_75',
                     'Volatility 100 Index': 'R_100',
                     'Volatility 10 (1s) Index': '1HZ10V',
+                    'Volatility 15 (1s) Index': '1HZ15V',
+                    'Volatility 30 (1s) Index': '1HZ30V',
                     'Volatility 25 (1s) Index': '1HZ25V',
                     'Volatility 50 (1s) Index': '1HZ50V',
                     'Volatility 75 (1s) Index': '1HZ75V',
