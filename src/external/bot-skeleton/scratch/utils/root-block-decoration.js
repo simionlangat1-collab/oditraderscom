@@ -136,6 +136,70 @@ const removeOldBlockFrames = workspace => {
     });
 };
 
+
+const TRADING_PANEL_GROUPS = [
+    {
+        types: [
+            'trade_definition_market',
+            'trade_definition_tradetype',
+            'trade_definition_contracttype',
+            'trade_definition_candleinterval',
+        ],
+        fill: '#DDF7F4',
+        stroke: '#20B5A7',
+    },
+    {
+        types: [
+            'trade_definition_restartbuysell',
+            'trade_definition_restartonerror',
+        ],
+        fill: '#DDF7F4',
+        stroke: '#20B5A7',
+    },
+    {
+        types: [
+            'trade_definition_targetprofit',
+            'trade_definition_stoploss',
+            'trade_definition_martingale',
+            'trade_definition_entrypoint',
+            'trade_definition_tradeoptions',
+        ],
+        fill: '#A9D8F5',
+        stroke: '#3986BD',
+    },
+];
+
+const renderTradingPanelFrames = (workspace, frame) => {
+    const blocks = workspace.getAllBlocks(false);
+    TRADING_PANEL_GROUPS.forEach(panel => {
+        const bounds = blocks
+            .filter(block => panel.types.includes(block.type))
+            .map(getBlockBounds)
+            .filter(Boolean);
+        if (!bounds.length) return;
+
+        const padding = 14;
+        const left = Math.min(...bounds.map(item => item.left)) - padding;
+        const top = Math.min(...bounds.map(item => item.top)) - padding;
+        const right = Math.max(...bounds.map(item => item.right)) + padding;
+        const bottom = Math.max(...bounds.map(item => item.bottom)) + padding;
+
+        const rect = document.createElementNS(SVG_NS, 'rect');
+        rect.setAttribute('x', String(left));
+        rect.setAttribute('y', String(top));
+        rect.setAttribute('width', String(right - left));
+        rect.setAttribute('height', String(bottom - top));
+        rect.setAttribute('rx', '12');
+        rect.setAttribute('ry', '12');
+        rect.setAttribute('fill', panel.fill);
+        rect.setAttribute('fill-opacity', '0.42');
+        rect.setAttribute('stroke', panel.stroke);
+        rect.setAttribute('stroke-width', '5');
+        rect.setAttribute('pointer-events', 'none');
+        frame.appendChild(rect);
+    });
+};
+
 const renderWorkspaceNeonFrame = workspace => {
     if (!workspace || workspace.isFlyout || workspace.isDisposed?.()) return;
 
@@ -163,6 +227,7 @@ const renderWorkspaceNeonFrame = workspace => {
         canvas.insertBefore(frame, canvas.firstChild);
     }
     while (frame.firstChild) frame.removeChild(frame.firstChild);
+    renderTradingPanelFrames(workspace, frame);
 
     const direction = workspace.RTL ? -1 : 1;
     const tradeAnchor = workspace.RTL ? trade.left : trade.right;
