@@ -77,3 +77,24 @@
 #scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options .blocklyDropdownText {
     fill: #172B36 !important;
 }
+
+
+/* Numeric shadow/value blocks inside Iconic Bot Trade Options. */
+#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-numeric-input > .blocklyPath {
+    fill: #DCEFFC !important;
+    stroke: #3986BD !important;
+    stroke-width: 2px !important;
+    filter: none !important;
+}
+
+#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-numeric-input .blocklyEditableText > rect,
+#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-numeric-input .blocklyFieldRect {
+    fill: #EAF5FC !important;
+    stroke: #3986BD !important;
+    stroke-width: 1.25px !important;
+}
+
+#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-numeric-input .blocklyText,
+#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-numeric-input .blocklyEditableText text {
+    fill: #172B36 !important;
+}
