@@ -1,5 +1,6 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const PANEL_FRAME_CLASS = 'odt-trading-panel-frames';
+const NUMERIC_INPUT_CLASS = 'odt-trading-panel-numeric-input';
 const scheduledRoots = new WeakSet();
 
 const TRADING_PANEL_GROUPS = [
@@ -56,8 +57,30 @@ const renderIconicTradingPanels = rootBlock => {
     const descendants = rootBlock.getDescendants?.(false) || [];
     descendants.forEach(block => {
         const svg = block.getSvgRoot?.();
-        if (svg) TRADING_PANEL_GROUPS.forEach(panel => svg.classList.remove(panel.className));
+        if (svg) {
+            TRADING_PANEL_GROUPS.forEach(panel => svg.classList.remove(panel.className));
+            svg.classList.remove(NUMERIC_INPUT_CLASS);
+        }
     });
+
+    // Numeric value blocks are connected through value inputs, not the statement stack.
+    // Tag those nested blocks so dark-theme field rules cannot leave their values black.
+    const tradeOptionsBlock = descendants.find(block => block.type === 'trade_definition_tradeoptions');
+    if (tradeOptionsBlock) {
+        const numericBlocks = [];
+        (tradeOptionsBlock.inputList || []).forEach(input => {
+            const target = input.connection && input.connection.targetBlock();
+            if (target) {
+                numericBlocks.push(target);
+                numericBlocks.push(...(target.getDescendants ? target.getDescendants(false) : []));
+            }
+        });
+        numericBlocks.forEach(block => {
+            if (!/^math_number(_positive)?$/.test(block.type)) return;
+            const svg = block.getSvgRoot && block.getSvgRoot();
+            if (svg) svg.classList.add(NUMERIC_INPUT_CLASS);
+        });
+    }
 
     const rootPosition = rootBlock.getRelativeToSurfaceXY?.() || { x: 0, y: 0 };
     const frameGroup = document.createElementNS(SVG_NS, 'g');
