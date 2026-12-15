@@ -90,7 +90,7 @@ const renderIconicTradingPanels = rootBlock => {
 
     TRADING_PANEL_GROUPS.forEach(panel => {
         const matchingBlocks = descendants.filter(
-            block => panel.types.includes(block.type) && block.getParent?.()?.type === 'trade_definition'
+            block => panel.types.includes(block.type)
         );
         matchingBlocks.forEach(block => {
             const svg = block.getSvgRoot?.();
