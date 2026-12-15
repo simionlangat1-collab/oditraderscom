@@ -89,8 +89,9 @@ const renderIconicTradingPanels = rootBlock => {
     frameGroup.setAttribute('aria-hidden', 'true');
 
     TRADING_PANEL_GROUPS.forEach(panel => {
-        const statementBlocks = rootBlock.getBlocksInStatement?.(panel.statement) || [];
-        const matchingBlocks = statementBlocks.filter(block => panel.types.includes(block.type));
+        const matchingBlocks = descendants.filter(
+            block => panel.types.includes(block.type) && block.getParent?.()?.type === 'trade_definition'
+        );
         matchingBlocks.forEach(block => {
             const svg = block.getSvgRoot?.();
             if (svg) svg.classList.add(panel.className);
