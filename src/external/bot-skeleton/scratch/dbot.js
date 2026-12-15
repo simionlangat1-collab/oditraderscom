@@ -11,7 +11,6 @@ import { forgetAccumulatorsProposalRequest } from './accumulators-proposal-handl
 import { loadBlockly } from './blockly';
 import DBotStore from './dbot-store';
 import { isAllRequiredBlocksEnabled, updateDisabledBlocks, validateErrorOnBlockDelete } from './utils';
-import { updateRootBlockGoldFrame } from './utils/root-block-decoration';
 
 class DBot {
     constructor() {
