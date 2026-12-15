@@ -1,58 +1,38 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const PANEL_FRAME_CLASS = 'odt-trading-panel-frames';
-const scheduledWorkspaces = new WeakSet();
+const scheduledRoots = new WeakSet();
 
 const TRADING_PANEL_GROUPS = [
     {
         className: 'odt-trading-panel-parameters',
-        types: [
-            'trade_definition_market',
-            'trade_definition_tradetype',
-            'trade_definition_contracttype',
-            'trade_definition_candleinterval',
-        ],
+        types: ['trade_definition_market', 'trade_definition_tradetype', 'trade_definition_contracttype', 'trade_definition_candleinterval'],
         fill: '#DDF7F4',
         stroke: '#20AFA5',
+        statement: 'TRADE_OPTIONS',
     },
     {
         className: 'odt-trading-panel-restart',
-        types: [
-            'trade_definition_restartbuysell',
-            'trade_definition_restartonerror',
-        ],
+        types: ['trade_definition_restartbuysell', 'trade_definition_restartonerror'],
         fill: '#DDF7F4',
         stroke: '#20AFA5',
+        statement: 'TRADE_OPTIONS',
     },
     {
         className: 'odt-trading-panel-trade-options',
-        types: [
-            'trade_definition_targetprofit',
-            'trade_definition_stoploss',
-            'trade_definition_martingale',
-            'trade_definition_entrypoint',
-            'trade_definition_tradeoptions',
-        ],
+        types: ['trade_definition_tradeoptions'],
         fill: '#DCEFFC',
         stroke: '#3986BD',
+        statement: 'SUBMARKET',
     },
 ];
 
 const getBlockBounds = block => {
     if (!block?.workspace) return null;
-    const position = block.getRelativeToSurfaceXY();
-    const dimensions = block.getHeightWidth();
-    if (
-        !position ||
-        !dimensions ||
-        !Number.isFinite(position.x) ||
-        !Number.isFinite(position.y) ||
-        !Number.isFinite(dimensions.width) ||
-        !Number.isFinite(dimensions.height) ||
-        dimensions.width <= 0 ||
-        dimensions.height <= 0
-    ) {
-        return null;
-    }
+    const position = block.getRelativeToSurfaceXY?.();
+    const dimensions = block.getHeightWidth?.();
+    if (!position || !dimensions || !Number.isFinite(position.x) || !Number.isFinite(position.y) ||
+        !Number.isFinite(dimensions.width) || !Number.isFinite(dimensions.height) ||
+        dimensions.width <= 0 || dimensions.height <= 0) return null;
 
     const rtl = !!block.workspace.RTL;
     return {
@@ -63,85 +43,75 @@ const getBlockBounds = block => {
     };
 };
 
-const renderTradingPanelFrames = workspace => {
-    const canvas = workspace.getCanvas?.();
-    if (!canvas) return;
+// Iconic Bot's three colored groups live inside the trade_definition parent.
+// Draw the frames inside that parent's SVG, above its background path and below
+// its child blocks. Workspace-canvas backgrounds are hidden behind the parent.
+const renderIconicTradingPanels = rootBlock => {
+    if (!rootBlock?.workspace || rootBlock.type !== 'trade_definition') return;
+    const rootSvg = rootBlock.getSvgRoot?.();
+    if (!rootSvg) return;
 
-    let frame = canvas.querySelector(`:scope > .${PANEL_FRAME_CLASS}`);
-    if (!frame) {
-        frame = document.createElementNS(SVG_NS, 'g');
-        frame.setAttribute('class', PANEL_FRAME_CLASS);
-        frame.setAttribute('pointer-events', 'none');
-        frame.setAttribute('aria-hidden', 'true');
-        canvas.insertBefore(frame, canvas.firstChild);
-    }
-    while (frame.firstChild) frame.removeChild(frame.firstChild);
+    rootSvg.querySelectorAll(`:scope > .${PANEL_FRAME_CLASS}`).forEach(node => node.remove());
 
-    const blocks = workspace.getAllBlocks(false);
+    const descendants = rootBlock.getDescendants?.(false) || [];
+    descendants.forEach(block => {
+        const svg = block.getSvgRoot?.();
+        if (svg) TRADING_PANEL_GROUPS.forEach(panel => svg.classList.remove(panel.className));
+    });
+
+    const rootPosition = rootBlock.getRelativeToSurfaceXY?.() || { x: 0, y: 0 };
+    const frameGroup = document.createElementNS(SVG_NS, 'g');
+    frameGroup.setAttribute('class', PANEL_FRAME_CLASS);
+    frameGroup.setAttribute('pointer-events', 'none');
+    frameGroup.setAttribute('aria-hidden', 'true');
+
     TRADING_PANEL_GROUPS.forEach(panel => {
-        const bounds = blocks
-            .filter(block => panel.types.includes(block.type))
-            .map(getBlockBounds)
-            .filter(Boolean);
+        const statementBlocks = rootBlock.getBlocksInStatement?.(panel.statement) || [];
+        const matchingBlocks = statementBlocks.filter(block => panel.types.includes(block.type));
+        matchingBlocks.forEach(block => {
+            const svg = block.getSvgRoot?.();
+            if (svg) svg.classList.add(panel.className);
+        });
+
+        const bounds = matchingBlocks.map(getBlockBounds).filter(Boolean);
         if (!bounds.length) return;
 
-        const padding = 12;
-        const left = Math.min(...bounds.map(item => item.left)) - padding;
-        const top = Math.min(...bounds.map(item => item.top)) - padding;
-        const right = Math.max(...bounds.map(item => item.right)) + padding;
-        const bottom = Math.max(...bounds.map(item => item.bottom)) + padding;
+        const padding = 9;
+        const left = Math.min(...bounds.map(item => item.left)) - padding - rootPosition.x;
+        const top = Math.min(...bounds.map(item => item.top)) - padding - rootPosition.y;
+        const right = Math.max(...bounds.map(item => item.right)) + padding - rootPosition.x;
+        const bottom = Math.max(...bounds.map(item => item.bottom)) + padding - rootPosition.y;
 
         const rect = document.createElementNS(SVG_NS, 'rect');
         rect.setAttribute('x', String(left));
         rect.setAttribute('y', String(top));
         rect.setAttribute('width', String(right - left));
         rect.setAttribute('height', String(bottom - top));
-        rect.setAttribute('rx', '12');
-        rect.setAttribute('ry', '12');
+        rect.setAttribute('rx', '10');
+        rect.setAttribute('ry', '10');
         rect.setAttribute('fill', panel.fill);
-        rect.setAttribute('fill-opacity', '0.22');
+        rect.setAttribute('fill-opacity', '0.42');
         rect.setAttribute('stroke', panel.stroke);
-        rect.setAttribute('stroke-width', '3');
+        rect.setAttribute('stroke-width', '2.5');
         rect.setAttribute('pointer-events', 'none');
-        frame.appendChild(rect);
-    });
-};
-
-const renderTradingPanels = workspace => {
-    if (!workspace || workspace.isFlyout || workspace.isDisposed?.()) return;
-
-    // Tag only the existing trading-panel blocks so CSS can apply the
-    // screenshot palette to their visible surfaces. No Blockly state changes.
-    workspace.getAllBlocks(false).forEach(block => {
-        const svgRoot = block.getSvgRoot?.();
-        if (!svgRoot) return;
-
-        TRADING_PANEL_GROUPS.forEach(panel => {
-            svgRoot.classList.remove(panel.className);
-        });
-
-        const panel = TRADING_PANEL_GROUPS.find(item => item.types.includes(block.type));
-        if (panel) svgRoot.classList.add(panel.className);
+        frameGroup.appendChild(rect);
     });
 
-    renderTradingPanelFrames(workspace);
+    const parentPath = rootSvg.querySelector(':scope > .blocklyPath');
+    if (parentPath?.nextSibling) rootSvg.insertBefore(frameGroup, parentPath.nextSibling);
+    else rootSvg.appendChild(frameGroup);
 };
 
-export const updateRootBlockGoldFrame = workspaceOrBlock => {
-    const workspace = typeof workspaceOrBlock?.getAllBlocks === 'function'
-        ? workspaceOrBlock
-        : workspaceOrBlock?.workspace;
-    if (!workspace || workspace.isFlyout || scheduledWorkspaces.has(workspace)) return;
+export const updateRootBlockGoldFrame = rootBlock => {
+    if (!rootBlock || rootBlock.type !== 'trade_definition' || !rootBlock.workspace ||
+        rootBlock.workspace.isFlyout || rootBlock.workspace.isDisposed?.() || scheduledRoots.has(rootBlock)) return;
 
-    scheduledWorkspaces.add(workspace);
+    scheduledRoots.add(rootBlock);
     const update = () => {
-        scheduledWorkspaces.delete(workspace);
-        renderTradingPanels(workspace);
+        scheduledRoots.delete(rootBlock);
+        if (rootBlock.workspace) renderIconicTradingPanels(rootBlock);
     };
 
-    if (typeof requestAnimationFrame === 'function') {
-        requestAnimationFrame(update);
-    } else {
-        Promise.resolve().then(update);
-    }
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(update);
+    else Promise.resolve().then(update);
 };
