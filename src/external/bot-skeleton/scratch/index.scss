@@ -1575,3 +1575,53 @@ g.editing .blocklyEditableText {
         drop-shadow(0 0 3px rgb(0 210 255 / 70%))
         drop-shadow(0 0 6px rgb(139 53 255 / 55%)) !important;
 }
+
+
+/* ODI TRADERS — Screenshot-inspired Bot Builder trading panel skin.
+ * Decoration only. The Dashboard navigation and Blockly workspace logic,
+ * block geometry, inputs, connections, dropdown behaviour and execution are
+ * intentionally untouched. Scope is limited to the Bot Builder root panel.
+ */
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) > .blocklyPath {
+    fill: #DDF7F4 !important;
+    stroke: #20B5A7 !important;
+    stroke-width: 2.8px !important;
+    stroke-linejoin: round !important;
+    filter: drop-shadow(0 1px 3px rgb(16 115 104 / 16%)) !important;
+}
+
+/* Section headings: emerald text on the pale-cyan trading panel. */
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyTextRootBlockHeader,
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyTextRootBlockHeaderCollapsed {
+    fill: #168C72 !important;
+    color: #168C72 !important;
+    font-weight: 700 !important;
+}
+
+/* Existing Blockly field surfaces only: soft blue fill and turquoise outline.
+ * Popup menus remain under their existing light-theme rules above.
+ */
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyFieldRect,
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) rect.blocklyDropdownRect,
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyEditableText > rect,
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyNonEditableText > rect {
+    fill: #BDE8F8 !important;
+    stroke: #36BFAE !important;
+    stroke-width: 1.4px !important;
+}
+
+/* Keep labels and values dark for legibility on the light trading panel. */
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyText,
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyDropdownText,
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyNonEditableText > text,
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyEditableText > text,
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyEditableText > .blocklyEditableLabel {
+    fill: #17252A !important;
+}
+
+/* Keep the selected root block clearly visible without restoring the old gold skin. */
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader).blocklySelected > .blocklyPath {
+    stroke: #168C72 !important;
+    stroke-width: 3.5px !important;
+    filter: drop-shadow(0 0 4px rgb(32 181 167 / 35%)) !important;
+}
