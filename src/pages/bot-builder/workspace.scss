@@ -98,20 +98,3 @@
 #scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-numeric-input .blocklyEditableText text {
     fill: #172B36 !important;
 }
-
-/* Iconic Bot: restore the light numeric value pills in Trade Options only. */
-#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options .blocklyFieldNumber rect,
-#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options .blocklyEditableText rect,
-#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-numeric-input .blocklyFieldNumber rect,
-#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-numeric-input .blocklyEditableText rect {
-    fill: #EAF5FC !important;
-    stroke: #3986BD !important;
-    stroke-width: 1.25px !important;
-}
-
-#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options .blocklyFieldNumber text,
-#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options .blocklyEditableText text,
-#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-numeric-input .blocklyFieldNumber text,
-#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-numeric-input .blocklyEditableText text {
-    fill: #172B36 !important;
-}
