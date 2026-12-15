@@ -32,3 +32,48 @@
     touch-action: none;
     overflow: hidden;
 }
+
+
+/* Iconic Bot trading panels — loaded by the Bot Builder interface itself. */
+#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-parameters > .blocklyPath,
+#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-restart > .blocklyPath {
+    fill: #DDF7F4 !important;
+    stroke: #20AFA5 !important;
+    stroke-width: 2.5px !important;
+    filter: none !important;
+}
+
+#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options > .blocklyPath {
+    fill: #DCEFFC !important;
+    stroke: #3986BD !important;
+    stroke-width: 2.5px !important;
+    filter: none !important;
+}
+
+#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-parameters .blocklyFieldRect,
+#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-restart .blocklyFieldRect,
+#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-parameters rect.blocklyDropdownRect,
+#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-restart rect.blocklyDropdownRect,
+#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-parameters .blocklyEditableText > rect,
+#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-restart .blocklyEditableText > rect {
+    fill: #EAF7F4 !important;
+    stroke: #20AFA5 !important;
+    stroke-width: 1.25px !important;
+}
+
+#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options .blocklyFieldRect,
+#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options rect.blocklyDropdownRect,
+#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options .blocklyEditableText > rect {
+    fill: #EAF5FC !important;
+    stroke: #3986BD !important;
+    stroke-width: 1.25px !important;
+}
+
+#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-parameters .blocklyText,
+#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-restart .blocklyText,
+#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options .blocklyText,
+#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-parameters .blocklyDropdownText,
+#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-restart .blocklyDropdownText,
+#scratch_div .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options .blocklyDropdownText {
+    fill: #172B36 !important;
+}
