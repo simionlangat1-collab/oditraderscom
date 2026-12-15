@@ -1,6 +1,7 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const PANEL_FRAME_CLASS = 'odt-trading-panel-frames';
 const NUMERIC_INPUT_CLASS = 'odt-trading-panel-numeric-input';
+const GOLD_TEXT_CLASS = 'odt-trading-panel-gold-text';
 const scheduledRoots = new WeakSet();
 
 const TRADING_PANEL_GROUPS = [
@@ -77,7 +78,23 @@ const renderIconicTradingPanels = rootBlock => {
         if (svg) {
             TRADING_PANEL_GROUPS.forEach(panel => svg.classList.remove(panel.className));
             svg.classList.remove(NUMERIC_INPUT_CLASS);
+            svg.classList.remove(GOLD_TEXT_CLASS);
         }
+    });
+
+    // Give only the six requested Iconic Bot labels a dedicated gold text hook.
+    const goldTextTypes = [
+        'trade_definition_market',
+        'trade_definition_tradetype',
+        'trade_definition_contracttype',
+        'trade_definition_targetprofit',
+        'trade_definition_stoploss',
+        'trade_definition_martingale',
+    ];
+    descendants.forEach(block => {
+        if (!goldTextTypes.includes(block.type)) return;
+        const svg = block.getSvgRoot?.();
+        if (svg) svg.classList.add(GOLD_TEXT_CLASS);
     });
 
     // Target the four live value connections directly. Blockly shadow blocks
