@@ -58,6 +58,22 @@ const isDescendantOf = (block, ancestor) => {
     return false;
 };
 
+const applyNumericInputSkin = svg => {
+    if (!svg) return;
+    const set = (selector, property, value) => {
+        svg.querySelectorAll(selector).forEach(node => node.style.setProperty(property, value, 'important'));
+    };
+
+    // Inline SVG styles take precedence over the older global dark Blockly theme.
+    set(':scope > .blocklyPath', 'fill', '#DCEFFC');
+    set(':scope > .blocklyPath', 'stroke', '#3986BD');
+    set(':scope > .blocklyPath', 'stroke-width', '2px');
+    set('.blocklyFieldRect, .blocklyEditableText > rect, .blocklyNonEditableText > rect', 'fill', '#EAF5FC');
+    set('.blocklyFieldRect, .blocklyEditableText > rect, .blocklyNonEditableText > rect', 'stroke', '#3986BD');
+    set('.blocklyFieldRect, .blocklyEditableText > rect, .blocklyNonEditableText > rect', 'stroke-width', '1.25px');
+    set('.blocklyText, .blocklyEditableText > text, .blocklyNonEditableText > text', 'fill', '#172B36');
+};
+
 const renderIconicTradingPanels = rootBlock => {
     if (!rootBlock?.workspace || rootBlock.type !== 'trade_definition') return;
     const rootSvg = rootBlock.getSvgRoot?.();
@@ -86,7 +102,10 @@ const renderIconicTradingPanels = rootBlock => {
             if (!/^math_number(_positive)?$/.test(block.type)) return;
             if (!isDescendantOf(block, tradeOptionsBlock)) return;
             const svg = block.getSvgRoot?.();
-            if (svg) svg.classList.add(NUMERIC_INPUT_CLASS);
+            if (svg) {
+                svg.classList.add(NUMERIC_INPUT_CLASS);
+                applyNumericInputSkin(svg);
+            }
         });
     }
 
