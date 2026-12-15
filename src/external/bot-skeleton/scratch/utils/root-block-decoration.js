@@ -71,7 +71,17 @@ const renderIconicTradingPanels = rootBlock => {
     // during replacement/re-render cycles; those are the visible Tick/Stake/
     // Prediction/Recovery Digit value fields that need the light numeric skin.
     const workspaceBlocks = rootBlock.workspace.getAllBlocks?.(false) || [];
-    const descendants = workspaceBlocks.filter(block => isDescendantOf(block, rootBlock));
+    // Statement-stack blocks are connected through previous/next connections;
+    // Blockly's getParent() does not classify those as parent descendants.
+    // Include the actual statement stacks so Market, Trade Type, Contract Type,
+    // Target Profit, Stop Loss and Martingale receive their styling classes.
+    const statementBlocks = ['TRADE_OPTIONS', 'RISK_PARAMETERS', 'SUBMARKET'].flatMap(inputName =>
+        rootBlock.getBlocksInStatement?.(inputName) || []
+    );
+    const descendants = [...new Set([
+        ...workspaceBlocks.filter(block => isDescendantOf(block, rootBlock)),
+        ...statementBlocks,
+    ])];
 
     descendants.forEach(block => {
         const svg = block.getSvgRoot?.();
