@@ -1642,3 +1642,13 @@ g.editing .blocklyEditableText {
     fill: #172B36 !important;
     color: #172B36 !important;
 }
+
+/* ODI TRADERS — metallic gold text limited to the six requested Iconic Bot blocks. */
+.bot-builder .blocklySvg .odt-trading-panel-gold-text .blocklyText,
+.bot-builder .blocklySvg .odt-trading-panel-gold-text .blocklyDropdownText,
+.bot-builder .blocklySvg .odt-trading-panel-gold-text .blocklyNonEditableText > text,
+.bot-builder .blocklySvg .odt-trading-panel-gold-text .blocklyEditableText > text,
+.bot-builder .blocklySvg .odt-trading-panel-gold-text .blocklyEditableText > .blocklyEditableLabel {
+    fill: #D4AF37 !important;
+    color: #D4AF37 !important;
+}
