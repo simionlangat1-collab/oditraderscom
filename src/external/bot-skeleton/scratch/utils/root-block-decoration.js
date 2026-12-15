@@ -47,6 +47,17 @@ const getBlockBounds = block => {
 // Iconic Bot's three colored groups live inside the trade_definition parent.
 // Draw the frames inside that parent's SVG, above its background path and below
 // its child blocks. Workspace-canvas backgrounds are hidden behind the parent.
+const getParentBlock = block => block?.getParent?.() || block?.parentBlock_ || null;
+
+const isDescendantOf = (block, ancestor) => {
+    let current = getParentBlock(block);
+    while (current) {
+        if (current === ancestor) return true;
+        current = getParentBlock(current);
+    }
+    return false;
+};
+
 const renderIconicTradingPanels = rootBlock => {
     if (!rootBlock?.workspace || rootBlock.type !== 'trade_definition') return;
     const rootSvg = rootBlock.getSvgRoot?.();
@@ -54,7 +65,13 @@ const renderIconicTradingPanels = rootBlock => {
 
     rootSvg.querySelectorAll(`:scope > .${PANEL_FRAME_CLASS}`).forEach(node => node.remove());
 
-    const descendants = rootBlock.getDescendants?.(false) || [];
+    // Read the live workspace block list instead of relying on getDescendants().
+    // Blockly can keep shadow number blocks outside the ordinary descendant list
+    // during replacement/re-render cycles; those are the visible Tick/Stake/
+    // Prediction/Recovery Digit value fields that need the light numeric skin.
+    const workspaceBlocks = rootBlock.workspace.getAllBlocks?.(false) || [];
+    const descendants = workspaceBlocks.filter(block => isDescendantOf(block, rootBlock));
+
     descendants.forEach(block => {
         const svg = block.getSvgRoot?.();
         if (svg) {
@@ -63,21 +80,12 @@ const renderIconicTradingPanels = rootBlock => {
         }
     });
 
-    // Numeric value blocks are connected through value inputs, not the statement stack.
-    // Tag those nested blocks so dark-theme field rules cannot leave their values black.
     const tradeOptionsBlock = descendants.find(block => block.type === 'trade_definition_tradeoptions');
     if (tradeOptionsBlock) {
-        const numericBlocks = [];
-        (tradeOptionsBlock.inputList || []).forEach(input => {
-            const target = input.connection && input.connection.targetBlock();
-            if (target) {
-                numericBlocks.push(target);
-                numericBlocks.push(...(target.getDescendants ? target.getDescendants(false) : []));
-            }
-        });
-        numericBlocks.forEach(block => {
+        workspaceBlocks.forEach(block => {
             if (!/^math_number(_positive)?$/.test(block.type)) return;
-            const svg = block.getSvgRoot && block.getSvgRoot();
+            if (!isDescendantOf(block, tradeOptionsBlock)) return;
+            const svg = block.getSvgRoot?.();
             if (svg) svg.classList.add(NUMERIC_INPUT_CLASS);
         });
     }
@@ -89,9 +97,7 @@ const renderIconicTradingPanels = rootBlock => {
     frameGroup.setAttribute('aria-hidden', 'true');
 
     TRADING_PANEL_GROUPS.forEach(panel => {
-        const matchingBlocks = descendants.filter(
-            block => panel.types.includes(block.type)
-        );
+        const matchingBlocks = descendants.filter(block => panel.types.includes(block.type));
         matchingBlocks.forEach(block => {
             const svg = block.getSvgRoot?.();
             if (svg) svg.classList.add(panel.className);
