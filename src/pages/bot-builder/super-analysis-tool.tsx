@@ -80,6 +80,27 @@ const SuperAnalysisTool = () => {
             return [item.digit, rankClass];
         }));
     }, [frequencies, analysisTicks.length]);
+    // Detect the digit gaining the strongest recent momentum. Compare the
+    // latest third of the selected window with the preceding third: repeated
+    // cursor hits and a rising share both contribute to the momentum score.
+    const hotDigit = React.useMemo(() => {
+        const sampleSize = Math.max(1, Math.floor(analysisTicks.length / 3));
+        if (analysisTicks.length < 3) return null;
+        const recentTicks = analysisTicks.slice(-sampleSize);
+        const previousTicks = analysisTicks.slice(-sampleSize * 2, -sampleSize);
+        const candidates = DIGITS.map(digit => {
+            const recentTouches = recentTicks.filter(tick => tick.digit === digit).length;
+            const previousTouches = previousTicks.filter(tick => tick.digit === digit).length;
+            const recentPercentage = recentTouches / recentTicks.length * 100;
+            const previousPercentage = previousTicks.length ? previousTouches / previousTicks.length * 100 : 0;
+            const growth = recentPercentage - previousPercentage;
+            const score = recentTouches * 2 + Math.max(0, growth);
+            return { digit, recentTouches, recentPercentage, growth, score };
+        });
+        return candidates.sort((a, b) =>
+            b.score - a.score || b.recentTouches - a.recentTouches || b.growth - a.growth || a.digit - b.digit
+        )[0];
+    }, [analysisTicks]);
     const latestTick = analysisTicks.length ? analysisTicks[analysisTicks.length - 1] : null;
     const botTickMarket = botLiveTick
         ? api_base.active_symbols.find((item: any) => String(item.symbol) === botLiveTick.symbol)?.display_name
@@ -448,6 +469,17 @@ const SuperAnalysisTool = () => {
                                         onClick={() => setSelectedWindow(windowSize)}
                                     >{windowSize}</button>
                                 ))}
+                                <div className={`super-analysis-tool__hot-digit ${hotDigit ? 'has-signal' : ''}`} role='status' aria-live='polite' aria-label={hotDigit ? `Hot digit ${hotDigit.digit}, ${hotDigit.recentTouches} recent cursor touches, percentage change ${hotDigit.growth.toFixed(1)} points` : 'Hot digit waiting for tick data'}>
+                                    <span className='super-analysis-tool__hot-label'>HOT DIGIT</span>
+                                    {hotDigit ? (
+                                        <>
+                                            <strong className='super-analysis-tool__hot-value'>{hotDigit.digit}</strong>
+                                            <span className='super-analysis-tool__hot-growth'>{hotDigit.growth >= 0 ? '+' : ''}{hotDigit.growth.toFixed(1)} pp</span>
+                                        </>
+                                    ) : (
+                                        <span className='super-analysis-tool__hot-wait'>WAITING</span>
+                                    )}
+                                </div>
                             </div>
 
                             <div className='super-analysis-tool__stream-status' role='status' aria-live='polite'>
