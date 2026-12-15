@@ -1537,3 +1537,71 @@ g.editing .blocklyEditableText {
     stroke-width: 3px !important;
     filter: none !important;
 }
+
+
+/* ODI TRADERS — exact screenshot palette for the three trading panels.
+ * These classes are attached to existing Blockly SVG roots only. Styling does
+ * not alter block definitions, dimensions, connections, inputs or execution.
+ */
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-parameters > .blocklyPath,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-restart > .blocklyPath {
+    fill: #DDF7F4 !important;
+    stroke: #20AFA5 !important;
+    stroke-width: 2.5px !important;
+    filter: none !important;
+}
+
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options > .blocklyPath {
+    fill: #DCEFFC !important;
+    stroke: #3986BD !important;
+    stroke-width: 2.5px !important;
+    filter: none !important;
+}
+
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-parameters .blocklyFieldRect,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-restart .blocklyFieldRect,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-parameters rect.blocklyDropdownRect,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-restart rect.blocklyDropdownRect,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-parameters .blocklyEditableText > rect,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-restart .blocklyEditableText > rect,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-parameters .blocklyNonEditableText > rect,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-restart .blocklyNonEditableText > rect {
+    fill: #EAF7F4 !important;
+    stroke: #20AFA5 !important;
+    stroke-width: 1.25px !important;
+}
+
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options .blocklyFieldRect,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options rect.blocklyDropdownRect,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options .blocklyEditableText > rect,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options .blocklyNonEditableText > rect {
+    fill: #EAF5FC !important;
+    stroke: #3986BD !important;
+    stroke-width: 1.25px !important;
+}
+
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-parameters .blocklyText,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-parameters .blocklyDropdownText,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-restart .blocklyText,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-restart .blocklyDropdownText,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options .blocklyText,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options .blocklyDropdownText,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-parameters .blocklyNonEditableText > text,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-restart .blocklyNonEditableText > text,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options .blocklyNonEditableText > text,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-parameters .blocklyEditableText > text,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-restart .blocklyEditableText > text,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options .blocklyEditableText > text {
+    fill: #172B36 !important;
+}
+
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-parameters.blocklySelected > .blocklyPath,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-restart.blocklySelected > .blocklyPath {
+    stroke: #168C91 !important;
+    stroke-width: 3px !important;
+}
+
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options.blocklySelected > .blocklyPath {
+    stroke: #286C9E !important;
+    stroke-width: 3px !important;
+}
