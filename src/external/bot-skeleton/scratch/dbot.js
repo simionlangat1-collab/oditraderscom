@@ -11,6 +11,7 @@ import { forgetAccumulatorsProposalRequest } from './accumulators-proposal-handl
 import { loadBlockly } from './blockly';
 import DBotStore from './dbot-store';
 import { isAllRequiredBlocksEnabled, updateDisabledBlocks, validateErrorOnBlockDelete } from './utils';
+import { updateRootBlockGoldFrame } from './utils/root-block-decoration';
 
 class DBot {
     constructor() {
@@ -148,6 +149,8 @@ class DBot {
                 this.workspace.addChangeListener(this.valueInputLimitationsListener.bind(this));
                 this.workspace.addChangeListener(event => updateDisabledBlocks(this.workspace, event));
                 this.workspace.addChangeListener(event => this.workspace.dispatchBlockEventEffects(event));
+                // Apply screenshot-only trading panel decorations after Blockly renders or changes blocks.
+                this.workspace.addChangeListener(() => updateRootBlockGoldFrame(this.workspace));
                 this.workspace.addChangeListener(event => {
                     if (event.type === 'drag' && !event.isStart && !is_mobile) validateErrorOnBlockDelete();
                     if (event.type == window.Blockly.Events.BLOCK_CHANGE) {
