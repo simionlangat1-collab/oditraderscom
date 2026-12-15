@@ -1605,3 +1605,14 @@ g.editing .blocklyEditableText {
     stroke: #286C9E !important;
     stroke-width: 3px !important;
 }
+
+/* Section title labels use the same dark ink as the light panel surfaces. */
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-parameters .blocklyTextRootBlockHeader,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-parameters .blocklyTextRootBlockHeaderCollapsed,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-restart .blocklyTextRootBlockHeader,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-restart .blocklyTextRootBlockHeaderCollapsed,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options .blocklyTextRootBlockHeader,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options .blocklyTextRootBlockHeaderCollapsed {
+    fill: #172B36 !important;
+    color: #172B36 !important;
+}
