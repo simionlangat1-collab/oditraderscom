@@ -80,12 +80,16 @@ const renderIconicTradingPanels = rootBlock => {
         }
     });
 
+    // Target the four live value connections directly. Blockly shadow blocks
+    // are not consistently returned by workspace.getAllBlocks(), so scanning
+    // the workspace can miss the exact numeric blocks rendered in Trade Options.
     const tradeOptionsBlock = descendants.find(block => block.type === 'trade_definition_tradeoptions');
     if (tradeOptionsBlock) {
-        workspaceBlocks.forEach(block => {
-            if (!/^math_number(_positive)?$/.test(block.type)) return;
-            if (!isDescendantOf(block, tradeOptionsBlock)) return;
-            const svg = block.getSvgRoot?.();
+        ['DURATION', 'AMOUNT', 'PREDICTION', 'RECOVERY_DIGIT'].forEach(inputName => {
+            const numericBlock = tradeOptionsBlock.getInputTargetBlock?.(inputName) ||
+                tradeOptionsBlock.getInput?.(inputName)?.connection?.targetBlock?.();
+            if (!numericBlock || !/^math_number(_positive)?$/.test(numericBlock.type)) return;
+            const svg = numericBlock.getSvgRoot?.();
             if (svg) svg.classList.add(NUMERIC_INPUT_CLASS);
         });
     }
