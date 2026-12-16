@@ -145,7 +145,16 @@ const SuperAnalysisTool = () => {
         }
 
         const incumbent = hotDigitCandidates.find(candidate => candidate.digit === hotDigit.digit);
-        if (incumbent) setHotDigit(incumbent);
+        if (incumbent) {
+            setHotDigit(previous => previous
+                && previous.digit === incumbent.digit
+                && previous.score === incumbent.score
+                && previous.signal === incumbent.signal
+                && previous.recentPercentage === incumbent.recentPercentage
+                && previous.growth === incumbent.growth
+                && previous.acceleration === incumbent.acceleration
+                ? previous : incumbent);
+        }
         const currentScore = incumbent?.score ?? hotDigit.score;
         if (strongest.digit === hotDigit.digit) {
             hotDigitChallengeRef.current = null;
