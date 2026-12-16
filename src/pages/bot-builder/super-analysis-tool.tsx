@@ -123,13 +123,15 @@ const SuperAnalysisTool = () => {
     const [hotDigit, setHotDigit] = React.useState<(typeof hotDigitCandidates)[number] | null>(null);
     const hotDigitRef = React.useRef<(typeof hotDigitCandidates)[number] | null>(null);
     const hotDigitChallengeRef = React.useRef<{ digit: number; confirmations: number } | null>(null);
+    const hotDigitHoldTicksRef = React.useRef(0);
 
-    // Lock the current Hot Digit. A challenger must beat it by at least 8 score
-    // points and remain the strongest non-observing candidate for 3 new ticks.
-    // Reset the lock when the user changes market or analysis window.
+    // Keep the displayed digit stable: hold it for at least 30 new ticks.
+    // A challenger must then lead by 15 score points and remain the strongest
+    // rising/accelerating candidate for 10 consecutive updates before switching.
     React.useEffect(() => {
         hotDigitRef.current = null;
         hotDigitChallengeRef.current = null;
+        hotDigitHoldTicksRef.current = 0;
         setHotDigit(null);
     }, [market, selectedWindow]);
 
@@ -137,6 +139,7 @@ const SuperAnalysisTool = () => {
         if (!hotDigitCandidates.length) {
             hotDigitRef.current = null;
             hotDigitChallengeRef.current = null;
+            hotDigitHoldTicksRef.current = 0;
             setHotDigit(null);
             return;
         }
@@ -145,6 +148,7 @@ const SuperAnalysisTool = () => {
         const locked = hotDigitRef.current;
         if (!locked) {
             hotDigitRef.current = strongest;
+            hotDigitHoldTicksRef.current = 0;
             setHotDigit(strongest);
             hotDigitChallengeRef.current = null;
             return;
@@ -155,14 +159,17 @@ const SuperAnalysisTool = () => {
             hotDigitRef.current = incumbent;
             setHotDigit(incumbent);
         }
-        const currentScore = incumbent?.score ?? locked.score;
+        hotDigitHoldTicksRef.current += 1;
+
         if (strongest.digit === locked.digit) {
             hotDigitChallengeRef.current = null;
             return;
         }
 
-        const hasClearMomentum = strongest.signal !== 'OBSERVING'
-            && strongest.score >= currentScore + 8;
+        const currentScore = incumbent?.score ?? locked.score;
+        const hasClearMomentum = hotDigitHoldTicksRef.current >= 30
+            && (strongest.signal === 'ACCELERATING' || strongest.signal === 'RISING')
+            && strongest.score >= currentScore + 15;
         if (!hasClearMomentum) {
             hotDigitChallengeRef.current = null;
             return;
@@ -175,8 +182,9 @@ const SuperAnalysisTool = () => {
             hotDigitChallengeRef.current = { digit: strongest.digit, confirmations: 1 };
         }
 
-        if (hotDigitChallengeRef.current.confirmations >= 3) {
+        if (hotDigitChallengeRef.current.confirmations >= 10) {
             hotDigitRef.current = strongest;
+            hotDigitHoldTicksRef.current = 0;
             setHotDigit(strongest);
             hotDigitChallengeRef.current = null;
         }
