@@ -80,17 +80,15 @@ const SuperAnalysisTool = () => {
             return [item.digit, rankClass];
         }));
     }, [frequencies, analysisTicks.length]);
-    // Predictive Hot Digit: compare three consecutive 10-tick slices.
-    // Positive velocity means the digit's share is rising; positive
-    // acceleration means that rise is getting faster. A longer-window
-    // baseline (30/60/120 ticks when available) dampens one-off spikes.
-    const hotDigit = React.useMemo(() => {
-        if (analysisTicks.length < 30) return null;
+    // Predictive Hot Digit candidates: compare three consecutive 10-tick slices.
+    // A separate lock below prevents the displayed digit from chasing every tick.
+    const hotDigitCandidates = React.useMemo(() => {
+        if (analysisTicks.length < 30) return [];
         const sliceSize = 10;
         const recentTicks = analysisTicks.slice(-sliceSize);
         const previousTicks = analysisTicks.slice(-sliceSize * 2, -sliceSize);
         const earlierTicks = analysisTicks.slice(-sliceSize * 3, -sliceSize * 2);
-        const candidates = DIGITS.map(digit => {
+        return DIGITS.map(digit => {
             const countIn = (sample: AnalysisTick[]) => sample.filter(tick => tick.digit === digit).length;
             const recentPercentage = countIn(recentTicks) / sliceSize * 100;
             const previousPercentage = countIn(previousTicks) / sliceSize * 100;
@@ -106,8 +104,6 @@ const SuperAnalysisTool = () => {
                 ? baselinePercentages.reduce((sum, value) => sum + value, 0) / baselinePercentages.length
                 : 10;
             const lift = recentPercentage - baselinePercentage;
-            // Acceleration gets meaningful weight so an emerging rise can
-            // surface before it becomes the highest-frequency digit.
             const score = acceleration * 0.55 + velocity * 0.35 + lift * 0.10;
             const isAccelerating = velocity >= 10 && acceleration >= 10;
             const isRising = velocity >= 10 && acceleration > 0;
@@ -120,11 +116,61 @@ const SuperAnalysisTool = () => {
                 previousPercentage, growth: velocity, acceleration, baselinePercentage,
                 score, signal,
             };
-        });
-        return candidates.sort((a, b) =>
+        }).sort((a, b) =>
             b.score - a.score || b.acceleration - a.acceleration || b.growth - a.growth || a.digit - b.digit
-        )[0];
+        );
     }, [analysisTicks]);
+    const [hotDigit, setHotDigit] = React.useState<(typeof hotDigitCandidates)[number] | null>(null);
+    const hotDigitChallengeRef = React.useRef<{ digit: number; confirmations: number } | null>(null);
+
+    // Lock the current Hot Digit. A challenger must beat it by at least 8 score
+    // points and remain the strongest non-observing candidate for 3 updates.
+    // Reset the lock when the user changes market or analysis window.
+    React.useEffect(() => {
+        setHotDigit(null);
+        hotDigitChallengeRef.current = null;
+    }, [market, selectedWindow]);
+
+    React.useEffect(() => {
+        if (!hotDigitCandidates.length) {
+            setHotDigit(null);
+            hotDigitChallengeRef.current = null;
+            return;
+        }
+        const strongest = hotDigitCandidates[0];
+        if (!hotDigit) {
+            setHotDigit(strongest);
+            hotDigitChallengeRef.current = null;
+            return;
+        }
+
+        const incumbent = hotDigitCandidates.find(candidate => candidate.digit === hotDigit.digit);
+        if (incumbent) setHotDigit(incumbent);
+        const currentScore = incumbent?.score ?? hotDigit.score;
+        if (strongest.digit === hotDigit.digit) {
+            hotDigitChallengeRef.current = null;
+            return;
+        }
+
+        const hasClearMomentum = strongest.signal !== 'OBSERVING'
+            && strongest.score >= currentScore + 8;
+        if (!hasClearMomentum) {
+            hotDigitChallengeRef.current = null;
+            return;
+        }
+
+        const challenge = hotDigitChallengeRef.current;
+        if (challenge?.digit === strongest.digit) {
+            challenge.confirmations += 1;
+        } else {
+            hotDigitChallengeRef.current = { digit: strongest.digit, confirmations: 1 };
+        }
+
+        if (hotDigitChallengeRef.current.confirmations >= 3) {
+            setHotDigit(strongest);
+            hotDigitChallengeRef.current = null;
+        }
+    }, [hotDigitCandidates, hotDigit]);
     const latestTick = analysisTicks.length ? analysisTicks[analysisTicks.length - 1] : null;
     const botTickMarket = botLiveTick
         ? api_base.active_symbols.find((item: any) => String(item.symbol) === botLiveTick.symbol)?.display_name
