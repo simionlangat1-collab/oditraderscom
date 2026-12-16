@@ -80,25 +80,49 @@ const SuperAnalysisTool = () => {
             return [item.digit, rankClass];
         }));
     }, [frequencies, analysisTicks.length]);
-    // Detect the digit gaining the strongest recent momentum. Compare the
-    // latest third of the selected window with the preceding third: repeated
-    // cursor hits and a rising share both contribute to the momentum score.
+    // Predictive Hot Digit: compare three consecutive 10-tick slices.
+    // Positive velocity means the digit's share is rising; positive
+    // acceleration means that rise is getting faster. A longer-window
+    // baseline (30/60/120 ticks when available) dampens one-off spikes.
     const hotDigit = React.useMemo(() => {
-        const sampleSize = Math.max(1, Math.floor(analysisTicks.length / 3));
-        if (analysisTicks.length < 3) return null;
-        const recentTicks = analysisTicks.slice(-sampleSize);
-        const previousTicks = analysisTicks.slice(-sampleSize * 2, -sampleSize);
+        if (analysisTicks.length < 30) return null;
+        const sliceSize = 10;
+        const recentTicks = analysisTicks.slice(-sliceSize);
+        const previousTicks = analysisTicks.slice(-sliceSize * 2, -sliceSize);
+        const earlierTicks = analysisTicks.slice(-sliceSize * 3, -sliceSize * 2);
         const candidates = DIGITS.map(digit => {
-            const recentTouches = recentTicks.filter(tick => tick.digit === digit).length;
-            const previousTouches = previousTicks.filter(tick => tick.digit === digit).length;
-            const recentPercentage = recentTouches / recentTicks.length * 100;
-            const previousPercentage = previousTicks.length ? previousTouches / previousTicks.length * 100 : 0;
-            const growth = recentPercentage - previousPercentage;
-            const score = recentTouches * 2 + Math.max(0, growth);
-            return { digit, recentTouches, recentPercentage, growth, score };
+            const countIn = (sample: AnalysisTick[]) => sample.filter(tick => tick.digit === digit).length;
+            const recentPercentage = countIn(recentTicks) / sliceSize * 100;
+            const previousPercentage = countIn(previousTicks) / sliceSize * 100;
+            const earlierPercentage = countIn(earlierTicks) / sliceSize * 100;
+            const velocity = recentPercentage - previousPercentage;
+            const acceleration = velocity - (previousPercentage - earlierPercentage);
+            const availableWindows = [30, 60, 120].filter(size => analysisTicks.length >= size);
+            const baselinePercentages = availableWindows.map(size => {
+                const sample = analysisTicks.slice(-size);
+                return countIn(sample) / sample.length * 100;
+            });
+            const baselinePercentage = baselinePercentages.length
+                ? baselinePercentages.reduce((sum, value) => sum + value, 0) / baselinePercentages.length
+                : 10;
+            const lift = recentPercentage - baselinePercentage;
+            // Acceleration gets meaningful weight so an emerging rise can
+            // surface before it becomes the highest-frequency digit.
+            const score = acceleration * 0.55 + velocity * 0.35 + lift * 0.10;
+            const isAccelerating = velocity >= 10 && acceleration >= 10;
+            const isRising = velocity >= 10 && acceleration > 0;
+            const isBuilding = velocity > 0 && acceleration > 0 && lift >= 2;
+            const signal = isAccelerating ? 'ACCELERATING'
+                : isRising ? 'RISING'
+                    : isBuilding ? 'BUILDING' : 'OBSERVING';
+            return {
+                digit, recentTouches: countIn(recentTicks), recentPercentage,
+                previousPercentage, growth: velocity, acceleration, baselinePercentage,
+                score, signal,
+            };
         });
         return candidates.sort((a, b) =>
-            b.score - a.score || b.recentTouches - a.recentTouches || b.growth - a.growth || a.digit - b.digit
+            b.score - a.score || b.acceleration - a.acceleration || b.growth - a.growth || a.digit - b.digit
         )[0];
     }, [analysisTicks]);
     const latestTick = analysisTicks.length ? analysisTicks[analysisTicks.length - 1] : null;
@@ -469,15 +493,16 @@ const SuperAnalysisTool = () => {
                                         onClick={() => setSelectedWindow(windowSize)}
                                     >{windowSize}</button>
                                 ))}
-                                <div className={`super-analysis-tool__hot-digit ${hotDigit ? 'has-signal' : ''}`} role='status' aria-live='polite' aria-label={hotDigit ? `Hot digit ${hotDigit.digit}, ${hotDigit.recentTouches} recent cursor touches, percentage change ${hotDigit.growth.toFixed(1)} points` : 'Hot digit waiting for tick data'}>
+                                <div className={`super-analysis-tool__hot-digit ${hotDigit ? 'has-signal' : ''}`} role='status' aria-live='polite' aria-label={hotDigit ? `Hot digit ${hotDigit.digit}, ${hotDigit.signal}, recent share ${hotDigit.recentPercentage.toFixed(1)} percent, change ${hotDigit.growth.toFixed(1)} percentage points, acceleration ${hotDigit.acceleration.toFixed(1)} points` : 'Hot digit waiting for 30 ticks'}>
                                     <span className='super-analysis-tool__hot-label'>HOT DIGIT</span>
                                     {hotDigit ? (
                                         <>
                                             <strong className='super-analysis-tool__hot-value'>{hotDigit.digit}</strong>
-                                            <span className='super-analysis-tool__hot-growth'>{hotDigit.growth >= 0 ? '+' : ''}{hotDigit.growth.toFixed(1)} pp</span>
+                                            <span className='super-analysis-tool__hot-growth'>{hotDigit.signal}</span>
+                                            <span className='super-analysis-tool__hot-growth'>{hotDigit.recentPercentage.toFixed(0)}% · {hotDigit.growth >= 0 ? '+' : ''}{hotDigit.growth.toFixed(0)} pp</span>
                                         </>
                                     ) : (
-                                        <span className='super-analysis-tool__hot-wait'>WAITING</span>
+                                        <span className='super-analysis-tool__hot-wait'>NEED 30 TICKS</span>
                                     )}
                                 </div>
                             </div>
