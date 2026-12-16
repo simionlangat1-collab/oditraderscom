@@ -121,42 +121,42 @@ const SuperAnalysisTool = () => {
         );
     }, [analysisTicks]);
     const [hotDigit, setHotDigit] = React.useState<(typeof hotDigitCandidates)[number] | null>(null);
+    const hotDigitRef = React.useRef<(typeof hotDigitCandidates)[number] | null>(null);
     const hotDigitChallengeRef = React.useRef<{ digit: number; confirmations: number } | null>(null);
 
     // Lock the current Hot Digit. A challenger must beat it by at least 8 score
-    // points and remain the strongest non-observing candidate for 3 updates.
+    // points and remain the strongest non-observing candidate for 3 new ticks.
     // Reset the lock when the user changes market or analysis window.
     React.useEffect(() => {
-        setHotDigit(null);
+        hotDigitRef.current = null;
         hotDigitChallengeRef.current = null;
+        setHotDigit(null);
     }, [market, selectedWindow]);
 
     React.useEffect(() => {
         if (!hotDigitCandidates.length) {
-            setHotDigit(null);
+            hotDigitRef.current = null;
             hotDigitChallengeRef.current = null;
+            setHotDigit(null);
             return;
         }
+
         const strongest = hotDigitCandidates[0];
-        if (!hotDigit) {
+        const locked = hotDigitRef.current;
+        if (!locked) {
+            hotDigitRef.current = strongest;
             setHotDigit(strongest);
             hotDigitChallengeRef.current = null;
             return;
         }
 
-        const incumbent = hotDigitCandidates.find(candidate => candidate.digit === hotDigit.digit);
+        const incumbent = hotDigitCandidates.find(candidate => candidate.digit === locked.digit);
         if (incumbent) {
-            setHotDigit(previous => previous
-                && previous.digit === incumbent.digit
-                && previous.score === incumbent.score
-                && previous.signal === incumbent.signal
-                && previous.recentPercentage === incumbent.recentPercentage
-                && previous.growth === incumbent.growth
-                && previous.acceleration === incumbent.acceleration
-                ? previous : incumbent);
+            hotDigitRef.current = incumbent;
+            setHotDigit(incumbent);
         }
-        const currentScore = incumbent?.score ?? hotDigit.score;
-        if (strongest.digit === hotDigit.digit) {
+        const currentScore = incumbent?.score ?? locked.score;
+        if (strongest.digit === locked.digit) {
             hotDigitChallengeRef.current = null;
             return;
         }
@@ -176,10 +176,11 @@ const SuperAnalysisTool = () => {
         }
 
         if (hotDigitChallengeRef.current.confirmations >= 3) {
+            hotDigitRef.current = strongest;
             setHotDigit(strongest);
             hotDigitChallengeRef.current = null;
         }
-    }, [hotDigitCandidates, hotDigit]);
+    }, [hotDigitCandidates]);
     const latestTick = analysisTicks.length ? analysisTicks[analysisTicks.length - 1] : null;
     const botTickMarket = botLiveTick
         ? api_base.active_symbols.find((item: any) => String(item.symbol) === botLiveTick.symbol)?.display_name
