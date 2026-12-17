@@ -11,6 +11,8 @@ type TradeRecord = { id: number; contractId: number; contractType: 'DIGITEVEN' |
 
 const SYMBOLS = [
     { value: '1HZ10V', label: 'Volatility 10 (1s) Index' },
+    { value: '1HZ15V', label: 'Volatility 15 (1s) Index' },
+    { value: '1HZ30V', label: 'Volatility 30 (1s) Index' },
     { value: '1HZ25V', label: 'Volatility 25 (1s) Index' },
     { value: '1HZ50V', label: 'Volatility 50 (1s) Index' },
     { value: '1HZ75V', label: 'Volatility 75 (1s) Index' },
@@ -21,8 +23,6 @@ const SYMBOLS = [
     { value: 'R_50', label: 'Volatility 50 Index' },
     { value: 'R_75', label: 'Volatility 75 Index' },
     { value: 'R_100', label: 'Volatility 100 Index' },
-    { value: '1HZ150V', label: 'Volatility 150 (1s) Index' },
-    { value: '1HZ250V', label: 'Volatility 250 (1s) Index' },
 ];
 
 const MAX_PENDING_PURCHASES = 3;
