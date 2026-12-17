@@ -101,10 +101,24 @@ window.Blockly.Blocks.trade_definition_market = {
                     event_group: event.group,
                 });
             } else if (event.name === 'SUBMARKET_LIST') {
-                const symbol_options =
+                let symbol_options =
                     this.id === 'iconic_market' && submarket === 'jump_index'
                         ? SYMBOL_OPTIONS.jump_index
                         : active_symbols.getSymbolDropdownOptions(submarket);
+
+                // Keep the two supported 1-second volatility markets available in Iconic Bot,
+                // even when the active-symbol response omits them from its dropdown options.
+                if (this.id === 'iconic_market' && submarket === 'random_index') {
+                    const iconic_one_second_symbols = [
+                        ['Volatility 15 (1s) Index', '1HZ15V'],
+                        ['Volatility 30 (1s) Index', '1HZ30V'],
+                    ];
+                    const available_symbol_codes = new Set(symbol_options.map(option => option[1]));
+                    symbol_options = [
+                        ...symbol_options,
+                        ...iconic_one_second_symbols.filter(option => !available_symbol_codes.has(option[1])),
+                    ];
+                }
                 symbol_dropdown.updateOptions(symbol_options, {
                     default_value: symbol,
                     should_pretend_empty: true,
