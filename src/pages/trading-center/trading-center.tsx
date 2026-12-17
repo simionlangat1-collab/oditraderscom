@@ -16,6 +16,13 @@ const SYMBOLS = [
     { value: '1HZ75V', label: 'Volatility 75 (1s) Index' },
     { value: '1HZ90V', label: 'Volatility 90 (1s) Index' },
     { value: '1HZ100V', label: 'Volatility 100 (1s) Index' },
+    { value: 'R_10', label: 'Volatility 10 Index' },
+    { value: 'R_25', label: 'Volatility 25 Index' },
+    { value: 'R_50', label: 'Volatility 50 Index' },
+    { value: 'R_75', label: 'Volatility 75 Index' },
+    { value: 'R_100', label: 'Volatility 100 Index' },
+    { value: '1HZ150V', label: 'Volatility 150 (1s) Index' },
+    { value: '1HZ250V', label: 'Volatility 250 (1s) Index' },
 ];
 
 const MAX_PENDING_PURCHASES = 3;
