@@ -360,43 +360,80 @@ export const odiPrompt = (message, initialValue = '1') =>
         input.select();
     });
 
-// Use Blockly's prompt service rather than replacing FieldNumber internals.
-// Blockly owns the field lifecycle and applies its normal validation/change events.
-const installODIGoldenPrompt = () => {
-    const dialog = window.Blockly?.dialog;
-    if (typeof dialog?.setPrompt !== 'function') return false;
-    if (dialog.__odiGoldenPromptInstalled) return true;
+// Intercept Blockly's actual numeric-field editor entry point.
+// FieldNumber inherits showEditor_ from FieldInput in Blockly 10, so patch
+// the method owner while filtering strictly to FieldNumber instances.
+const installODIGoldenNumberEditor = () => {
+    const Blockly = window.Blockly;
+    const FieldNumber = Blockly?.FieldNumber;
+    if (!FieldNumber?.prototype) return false;
 
-    dialog.setPrompt((message, defaultValue, callback) => {
-        let completed = false;
-        const complete = value => {
-            if (completed) return;
-            completed = true;
-            if (typeof callback === 'function') callback(value);
-        };
+    const numberPrototype = FieldNumber.prototype;
+    let targetPrototype = numberPrototype;
+
+    while (
+        targetPrototype &&
+        !Object.prototype.hasOwnProperty.call(targetPrototype, 'showEditor_')
+    ) {
+        targetPrototype = Object.getPrototypeOf(targetPrototype);
+    }
+
+    if (!targetPrototype || typeof targetPrototype.showEditor_ !== 'function') return false;
+    if (targetPrototype.__odiGoldenNumberEditorInstalled) return true;
+
+    const originalShowEditor = targetPrototype.showEditor_;
+
+    targetPrototype.showEditor_ = function (...args) {
+        // Preserve Entry Point's existing native editor and every non-number field.
+        if (
+            !numberPrototype.isPrototypeOf(this) ||
+            this.getSourceBlock?.()?.type === 'trade_definition_entrypoint' ||
+            typeof window.odiPrompt !== 'function'
+        ) {
+            return originalShowEditor.apply(this, args);
+        }
+
+        const field = this;
+        if (field.__odiGoldenPromptOpen) return undefined;
+        field.__odiGoldenPromptOpen = true;
 
         try {
-            // Create and focus the custom editor synchronously during the
-            // original Blockly tap, preserving Android's keyboard activation.
-            odiPrompt(message, defaultValue).then(complete, error => {
-                console.error('ODI Golden Editor failed:', error);
-                complete(null);
-            });
+            // Open and focus synchronously inside the original field tap.
+            window.odiPrompt('Change value:', field.getValue())
+                .then(nextValue => {
+                    if (
+                        nextValue !== null &&
+                        nextValue !== undefined &&
+                        nextValue !== '' &&
+                        field.sourceBlock_ &&
+                        field.sourceBlock_.workspace
+                    ) {
+                        field.setValue(nextValue);
+                    }
+                })
+                .catch(error => {
+                    console.error('ODI Golden Editor failed:', error);
+                })
+                .finally(() => {
+                    field.__odiGoldenPromptOpen = false;
+                });
         } catch (error) {
+            field.__odiGoldenPromptOpen = false;
             console.error('ODI Golden Editor could not open:', error);
-            complete(null);
+            return originalShowEditor.apply(this, args);
         }
-    });
 
-    dialog.__odiGoldenPromptInstalled = true;
+        return undefined;
+    };
+
+    targetPrototype.__odiGoldenNumberEditorInstalled = true;
     return true;
 };
 
 if (typeof window !== 'undefined') {
     window.odiPrompt = odiPrompt;
-    // hooks/index.js is loaded after window.Blockly is initialized.
-    // No timer/retry is needed: install the prompt service immediately.
-    if (!installODIGoldenPrompt()) {
-        console.error('ODI Golden Editor: Blockly prompt service unavailable.');
+    // Blockly is initialized before hooks/index.js is imported in blockly.js.
+    if (!installODIGoldenNumberEditor()) {
+        console.error('ODI Golden Editor: Blockly numeric field editor unavailable.');
     }
 }
