@@ -135,9 +135,6 @@ class DBot {
                 this.workspace = window.Blockly.inject(el_scratch_div, {
                     media: `${window.__webpack_public_path__}assets/media/`,
                     renderer: 'zelos',
-                    // Force Blockly's supported mobile prompt editor for FieldNumber inputs.
-                    // Without this, Android can open then immediately lose the inline keyboard.
-                    modalInputs: true,
                     trashcan: !is_mobile,
                     zoom: { wheel: true, startScale: workspaceScale },
                     scrollbars: true,
