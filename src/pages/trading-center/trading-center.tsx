@@ -324,7 +324,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
             try {
                 const proposalResponse: any = await api.send({
                     proposal: 1, amount: stakeAmount, basis: 'stake', contract_type: contractType,
-                    currency: accountCurrency, duration: 1, duration_unit: 't', underlying_symbol: symbol, subscribe: 1,
+                    currency: accountCurrency, duration: 1, duration_unit: 't', underlying_symbol: symbol,
                 });
                 if (stopped || stopRequestedRef.current || !tradingRef.current || targetStopTriggeredRef.current || tradeGenerationRef.current !== cycleGeneration) return;
 
