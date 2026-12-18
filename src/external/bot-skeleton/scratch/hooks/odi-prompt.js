@@ -360,98 +360,40 @@ export const odiPrompt = (message, initialValue = '1') =>
         input.select();
     });
 
-// Intercept the numeric field on FieldNumber itself, rather than patching
-// FieldInput's shared prototype. This covers both direct numeric fields and
-// number fields hosted by regular or dynamically-created shadow blocks.
-const installODIGoldenNumberEditor = () => {
+// Register the ODI Golden Editor through Blockly's supported dialog API.
+// FieldInput's mobile prompt flow calls Blockly.dialog.prompt(message, value, callback),
+// so we leave Blockly's FieldNumber / FieldInput editor lifecycle intact.
+const installODIGoldenPrompt = () => {
     const Blockly = window.Blockly;
-    const FieldNumber = Blockly?.FieldNumber;
-    const numberPrototype = FieldNumber?.prototype;
-    if (!numberPrototype) return false;
+    const setPrompt = Blockly?.dialog?.setPrompt;
 
-    // Blockly 10 resolves FieldNumber's editor through its inherited
-    // FieldInput method. Install a guarded fallback on that actual owner,
-    // while retaining a FieldNumber-level wrapper for direct dispatch.
-    let editorOwner = numberPrototype;
-    while (
-        editorOwner &&
-        !Object.prototype.hasOwnProperty.call(editorOwner, 'showEditor_')
-    ) {
-        editorOwner = Object.getPrototypeOf(editorOwner);
+    if (typeof setPrompt !== 'function') {
+        console.error('ODI Golden Editor: Blockly dialog prompt API unavailable.');
+        return false;
     }
 
-    if (!editorOwner || typeof editorOwner.showEditor_ !== 'function') return false;
-
-    const createEditorWrapper = (originalShowEditor, requireNumberPrototype = true) => function (...args) {
-        // Entry Point deliberately keeps Blockly's original native editor.
-        // The prototype check also prevents this inherited hook from
-        // intercepting ordinary text inputs elsewhere in Blockly.
-        if (
-            (requireNumberPrototype && !numberPrototype.isPrototypeOf(this)) ||
-            this.getSourceBlock?.()?.type === 'trade_definition_entrypoint' ||
-            typeof window.odiPrompt !== 'function'
-        ) {
-            return originalShowEditor.apply(this, args);
+    setPrompt((message, defaultValue, callback) => {
+        // Entry Point must retain its existing native browser prompt. Blockly
+        // selects the owning block before invoking a field editor on tap.
+        const selectedBlock = Blockly.getSelected?.();
+        if (selectedBlock?.type === 'trade_definition_entrypoint') {
+            callback(window.prompt(message, defaultValue));
+            return;
         }
 
-        const field = this;
-        if (field.__odiGoldenPromptOpen) return undefined;
-        field.__odiGoldenPromptOpen = true;
-
-        try {
-            window.odiPrompt('Change value:', field.getValue())
-                .then(nextValue => {
-                    if (
-                        nextValue !== null &&
-                        nextValue !== undefined &&
-                        nextValue !== '' &&
-                        field.sourceBlock_?.workspace
-                    ) {
-                        field.setValue(nextValue);
-                    }
-                })
-                .catch(error => {
-                    console.error('ODI Golden Editor failed:', error);
-                })
-                .finally(() => {
-                    field.__odiGoldenPromptOpen = false;
-                });
-        } catch (error) {
-            field.__odiGoldenPromptOpen = false;
-            console.error('ODI Golden Editor could not open:', error);
-            return originalShowEditor.apply(this, args);
-        }
-
-        return undefined;
-    };
-
-    // Patch the inherited method owner as the reliable common entry point.
-    if (!editorOwner.__odiGoldenNumberEditorOwnerInstalled) {
-        const originalOwnerEditor = editorOwner.showEditor_;
-        editorOwner.showEditor_ = createEditorWrapper(originalOwnerEditor);
-        editorOwner.__odiGoldenNumberEditorOwnerInstalled = true;
-    }
-
-    // Also cover Blockly builds/fields that dispatch directly from the
-    // FieldNumber prototype. The per-field lock prevents duplicate prompts.
-    if (
-        numberPrototype !== editorOwner &&
-        !numberPrototype.__odiGoldenNumberEditorInstalled
-    ) {
-        const originalNumberEditor = numberPrototype.showEditor_;
-        if (typeof originalNumberEditor === 'function') {
-            numberPrototype.showEditor_ = createEditorWrapper(originalNumberEditor, false);
-        }
-        numberPrototype.__odiGoldenNumberEditorInstalled = true;
-    }
+        odiPrompt(message, defaultValue)
+            .then(value => callback(value))
+            .catch(error => {
+                console.error('ODI Golden Editor failed:', error);
+                callback(null);
+            });
+    });
 
     return true;
 };
 
 if (typeof window !== 'undefined') {
-    window.odiPrompt = odiPrompt;
-    // Blockly is initialized before hooks/index.js is imported in blockly.js.
-    if (!installODIGoldenNumberEditor()) {
-        console.error('ODI Golden Editor: Blockly numeric field editor unavailable.');
+    if (!installODIGoldenPrompt()) {
+        console.error('ODI Golden Editor could not register its Blockly prompt handler.');
     }
 }
