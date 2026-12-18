@@ -382,12 +382,12 @@ const installODIGoldenNumberEditor = () => {
 
     if (!editorOwner || typeof editorOwner.showEditor_ !== 'function') return false;
 
-    const createEditorWrapper = originalShowEditor => function (...args) {
+    const createEditorWrapper = (originalShowEditor, requireNumberPrototype = true) => function (...args) {
         // Entry Point deliberately keeps Blockly's original native editor.
         // The prototype check also prevents this inherited hook from
         // intercepting ordinary text inputs elsewhere in Blockly.
         if (
-            !numberPrototype.isPrototypeOf(this) ||
+            (requireNumberPrototype && !numberPrototype.isPrototypeOf(this)) ||
             this.getSourceBlock?.()?.type === 'trade_definition_entrypoint' ||
             typeof window.odiPrompt !== 'function'
         ) {
@@ -440,7 +440,7 @@ const installODIGoldenNumberEditor = () => {
     ) {
         const originalNumberEditor = numberPrototype.showEditor_;
         if (typeof originalNumberEditor === 'function') {
-            numberPrototype.showEditor_ = createEditorWrapper(originalNumberEditor);
+            numberPrototype.showEditor_ = createEditorWrapper(originalNumberEditor, false);
         }
         numberPrototype.__odiGoldenNumberEditorInstalled = true;
     }
