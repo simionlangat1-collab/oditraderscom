@@ -367,15 +367,27 @@ const installODIGoldenNumberEditor = () => {
     const Blockly = window.Blockly;
     const FieldNumber = Blockly?.FieldNumber;
     const numberPrototype = FieldNumber?.prototype;
-    if (!numberPrototype || typeof numberPrototype.showEditor_ !== 'function') return false;
-    if (numberPrototype.__odiGoldenNumberEditorInstalled) return true;
+    if (!numberPrototype) return false;
 
-    const originalShowEditor = numberPrototype.showEditor_;
+    // Blockly 10 resolves FieldNumber's editor through its inherited
+    // FieldInput method. Install a guarded fallback on that actual owner,
+    // while retaining a FieldNumber-level wrapper for direct dispatch.
+    let editorOwner = numberPrototype;
+    while (
+        editorOwner &&
+        !Object.prototype.hasOwnProperty.call(editorOwner, 'showEditor_')
+    ) {
+        editorOwner = Object.getPrototypeOf(editorOwner);
+    }
 
-    numberPrototype.showEditor_ = function (...args) {
-        // Keep Entry Point on its existing native editor and leave every
-        // non-Entry-Point number field on the ODI Golden Editor.
+    if (!editorOwner || typeof editorOwner.showEditor_ !== 'function') return false;
+
+    const createEditorWrapper = originalShowEditor => function (...args) {
+        // Entry Point deliberately keeps Blockly's original native editor.
+        // The prototype check also prevents this inherited hook from
+        // intercepting ordinary text inputs elsewhere in Blockly.
         if (
+            !numberPrototype.isPrototypeOf(this) ||
             this.getSourceBlock?.()?.type === 'trade_definition_entrypoint' ||
             typeof window.odiPrompt !== 'function'
         ) {
@@ -387,7 +399,6 @@ const installODIGoldenNumberEditor = () => {
         field.__odiGoldenPromptOpen = true;
 
         try {
-            // Open and focus synchronously inside Blockly's original tap.
             window.odiPrompt('Change value:', field.getValue())
                 .then(nextValue => {
                     if (
@@ -414,7 +425,26 @@ const installODIGoldenNumberEditor = () => {
         return undefined;
     };
 
-    numberPrototype.__odiGoldenNumberEditorInstalled = true;
+    // Patch the inherited method owner as the reliable common entry point.
+    if (!editorOwner.__odiGoldenNumberEditorOwnerInstalled) {
+        const originalOwnerEditor = editorOwner.showEditor_;
+        editorOwner.showEditor_ = createEditorWrapper(originalOwnerEditor);
+        editorOwner.__odiGoldenNumberEditorOwnerInstalled = true;
+    }
+
+    // Also cover Blockly builds/fields that dispatch directly from the
+    // FieldNumber prototype. The per-field lock prevents duplicate prompts.
+    if (
+        numberPrototype !== editorOwner &&
+        !numberPrototype.__odiGoldenNumberEditorInstalled
+    ) {
+        const originalNumberEditor = numberPrototype.showEditor_;
+        if (typeof originalNumberEditor === 'function') {
+            numberPrototype.showEditor_ = createEditorWrapper(originalNumberEditor);
+        }
+        numberPrototype.__odiGoldenNumberEditorInstalled = true;
+    }
+
     return true;
 };
 
