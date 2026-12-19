@@ -7,6 +7,11 @@ type TFreeBotsProps = {
 
 const FreeBots = ({ onOpenBotBuilder }: TFreeBotsProps) => (
     <section className='free-bots'>
+        <div className='free-bots__candles' aria-hidden='true'>
+            <span /><span /><span /><span /><span />
+            <span /><span /><span /><span /><span />
+        </div>
+
         <div className='free-bots__heading'>
             <span className='free-bots__eyebrow'>ODI TRADERS</span>
             <h1>Free Bots</h1>
