@@ -124,14 +124,14 @@ const SuperAnalysisTool = () => {
     const hotDigitRef = React.useRef<(typeof hotDigitCandidates)[number] | null>(null);
     const hotDigitChallengeRef = React.useRef<{ digit: number; confirmations: number } | null>(null);
     const hotDigitHoldTicksRef = React.useRef(0);
+    const hotDigitEvaluationCounterRef = React.useRef(0);
 
-    // Keep the displayed digit stable: hold it for at least 30 new ticks.
-    // A challenger must then lead by 15 score points and remain the strongest
-    // rising/accelerating candidate for 10 consecutive updates before switching.
+    // Reset the confirmation engine when the market or analysis window changes.
     React.useEffect(() => {
         hotDigitRef.current = null;
         hotDigitChallengeRef.current = null;
         hotDigitHoldTicksRef.current = 0;
+        hotDigitEvaluationCounterRef.current = 0;
         setHotDigit(null);
     }, [market, selectedWindow]);
 
@@ -140,6 +140,7 @@ const SuperAnalysisTool = () => {
             hotDigitRef.current = null;
             hotDigitChallengeRef.current = null;
             hotDigitHoldTicksRef.current = 0;
+            hotDigitEvaluationCounterRef.current = 0;
             setHotDigit(null);
             return;
         }
@@ -149,17 +150,25 @@ const SuperAnalysisTool = () => {
         if (!locked) {
             hotDigitRef.current = strongest;
             hotDigitHoldTicksRef.current = 0;
+            hotDigitEvaluationCounterRef.current = 0;
             setHotDigit(strongest);
             hotDigitChallengeRef.current = null;
             return;
         }
+
+        // Re-evaluate switching decisions once per 10 incoming ticks, not on
+        // every tick. This prevents overlapping samples from counting as
+        // repeated independent confirmations.
+        hotDigitEvaluationCounterRef.current += 1;
+        if (hotDigitEvaluationCounterRef.current < 10) return;
+        hotDigitEvaluationCounterRef.current = 0;
+        hotDigitHoldTicksRef.current += 10;
 
         const incumbent = hotDigitCandidates.find(candidate => candidate.digit === locked.digit);
         if (incumbent) {
             hotDigitRef.current = incumbent;
             setHotDigit(incumbent);
         }
-        hotDigitHoldTicksRef.current += 1;
 
         if (strongest.digit === locked.digit) {
             hotDigitChallengeRef.current = null;
@@ -167,9 +176,12 @@ const SuperAnalysisTool = () => {
         }
 
         const currentScore = incumbent?.score ?? locked.score;
-        const hasClearMomentum = hotDigitHoldTicksRef.current >= 30
-            && (strongest.signal === 'ACCELERATING' || strongest.signal === 'RISING')
-            && strongest.score >= currentScore + 15;
+        const hasClearMomentum =
+            hotDigitHoldTicksRef.current >= 60 &&
+            strongest.recentTouches >= 3 &&
+            (strongest.signal === 'ACCELERATING' || strongest.signal === 'RISING') &&
+            strongest.score >= currentScore + 20;
+
         if (!hasClearMomentum) {
             hotDigitChallengeRef.current = null;
             return;
@@ -182,7 +194,9 @@ const SuperAnalysisTool = () => {
             hotDigitChallengeRef.current = { digit: strongest.digit, confirmations: 1 };
         }
 
-        if (hotDigitChallengeRef.current.confirmations >= 10) {
+        // Three separate 10-tick evaluations (30 ticks total) must agree
+        // before the displayed digit is allowed to change.
+        if (hotDigitChallengeRef.current.confirmations >= 3) {
             hotDigitRef.current = strongest;
             hotDigitHoldTicksRef.current = 0;
             setHotDigit(strongest);
