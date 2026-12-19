@@ -6,9 +6,8 @@
     padding: 3.2rem;
     color: #f5f7ff;
     background:
-        radial-gradient(circle at 12% 15%, rgb(37 131 255 / 16%), transparent 28rem),
-        radial-gradient(circle at 92% 85%, rgb(165 35 131 / 16%), transparent 26rem),
-        linear-gradient(180deg, #0b1329 0%, #080d20 100%);
+        radial-gradient(circle at 50% 28%, rgba(57, 255, 20, 0.12), transparent 24rem),
+        linear-gradient(180deg, #030803 0%, #071407 48%, #030803 100%);
 
     &__heading {
         margin-bottom: 2.8rem;
