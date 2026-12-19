@@ -1,13 +1,64 @@
 @use 'components/shared/styles/mixins' as *;
 
 .free-bots {
+    position: relative;
+    isolation: isolate;
     min-height: var(--tab-content-height);
     box-sizing: border-box;
     padding: 3.2rem;
+    overflow: hidden;
     color: #f5f7ff;
     background:
         radial-gradient(circle at 50% 28%, rgba(57, 255, 20, 0.12), transparent 24rem),
         linear-gradient(180deg, #030803 0%, #071407 48%, #030803 100%);
+
+    &__candles {
+        position: absolute;
+        z-index: -1;
+        inset: 0;
+        overflow: hidden;
+        pointer-events: none;
+        opacity: 0.88;
+
+        span {
+            position: absolute;
+            top: var(--candle-top);
+            left: var(--candle-left);
+            width: 2px;
+            height: var(--candle-wick);
+            background: linear-gradient(180deg, rgb(119 255 83 / 10%), #39ff14 45%, rgb(119 255 83 / 15%));
+            box-shadow: 0 0 8px rgb(57 255 20 / 38%);
+
+            &::after {
+                content: '';
+                position: absolute;
+                top: var(--candle-body-top);
+                left: -4px;
+                width: 10px;
+                height: var(--candle-body);
+                border-radius: 2px;
+                background: linear-gradient(90deg, #087d16 0%, #43ff24 48%, #087d16 100%);
+                box-shadow: 0 0 10px rgb(57 255 20 / 48%);
+            }
+        }
+
+        span:nth-child(1) { --candle-top: 12rem; --candle-left: 3%; --candle-wick: 7rem; --candle-body-top: 2.2rem; --candle-body: 2.8rem; }
+        span:nth-child(2) { --candle-top: 9rem; --candle-left: 9%; --candle-wick: 8rem; --candle-body-top: 1.8rem; --candle-body: 3.2rem; }
+        span:nth-child(3) { --candle-top: 15rem; --candle-left: 15%; --candle-wick: 6rem; --candle-body-top: 1.1rem; --candle-body: 2.4rem; }
+        span:nth-child(4) { --candle-top: 11rem; --candle-left: 22%; --candle-wick: 9rem; --candle-body-top: 2.7rem; --candle-body: 3rem; }
+        span:nth-child(5) { --candle-top: 18rem; --candle-left: 29%; --candle-wick: 6rem; --candle-body-top: 1.4rem; --candle-body: 2.5rem; }
+        span:nth-child(6) { --candle-top: 10rem; --candle-left: 72%; --candle-wick: 8rem; --candle-body-top: 2.1rem; --candle-body: 3rem; }
+        span:nth-child(7) { --candle-top: 14rem; --candle-left: 79%; --candle-wick: 7rem; --candle-body-top: 1.4rem; --candle-body: 2.8rem; }
+        span:nth-child(8) { --candle-top: 8rem; --candle-left: 86%; --candle-wick: 9rem; --candle-body-top: 2.5rem; --candle-body: 3.2rem; }
+        span:nth-child(9) { --candle-top: 13rem; --candle-left: 92%; --candle-wick: 8rem; --candle-body-top: 1.7rem; --candle-body: 3rem; }
+        span:nth-child(10) { --candle-top: 7rem; --candle-left: 97%; --candle-wick: 10rem; --candle-body-top: 2.8rem; --candle-body: 3.4rem; }
+    }
+
+    &__heading,
+    &__cards {
+        position: relative;
+        z-index: 1;
+    }
 
     &__heading {
         margin-bottom: 2.8rem;
