@@ -350,8 +350,8 @@
         border: 1px solid #a9e7ff;
         border-radius: 1.2rem;
         color: #fff;
-        background: linear-gradient(105deg, #2478f5 0%, #16b5e9 100%);
-        box-shadow: 0 .4rem 1.2rem rgb(21 145 235 / 22%), inset 0 1px 0 rgb(255 255 255 / 30%);
+        background: linear-gradient(90deg, #8B0000 0%, #C80000 50%, #E60000 100%);
+        box-shadow: 0 .4rem 1.2rem rgb(200 0 0 / 32%), inset 0 1px 0 rgb(255 255 255 / 24%);
         font-size: 1.4rem;
         font-weight: 800;
         letter-spacing: .025rem;
@@ -360,7 +360,7 @@
 
         &:hover {
             filter: brightness(1.08);
-            box-shadow: 0 .6rem 1.6rem rgb(21 145 235 / 34%), inset 0 1px 0 rgb(255 255 255 / 35%);
+            box-shadow: 0 .6rem 1.6rem rgb(230 0 0 / 42%), inset 0 1px 0 rgb(255 255 255 / 30%);
         }
 
         &:active { transform: translateY(1px); }
