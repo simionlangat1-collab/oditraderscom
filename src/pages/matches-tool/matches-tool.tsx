@@ -40,7 +40,8 @@ const MatchesTool = () => {
     const runningRef = useRef(false);
     const stopRequestedRef = useRef(false);
     const runDigitRef = useRef<number | null>(null);
-    const runStartEpochRef = useRef(0);
+    const tickSequenceRef = useRef(0);
+    const runStartSequenceRef = useRef(0);
     const currency = String((api_base.account_info as any)?.currency || 'USD');
     const accountId = String((api_base.account_info as any)?.loginid || '');
 
@@ -116,8 +117,9 @@ const MatchesTool = () => {
             const epoch = Number(tick.epoch);
             if (!Number.isFinite(quote) || !Number.isFinite(epoch)) return;
             const next = { quote, epoch, digit: getLastDigit(tick.quote, precision) };
+            const tickSequence = ++tickSequenceRef.current;
             latestTickRef.current = next;
-            if (runningRef.current && next.epoch > runStartEpochRef.current && next.digit === runDigitRef.current) {
+            if (runningRef.current && tickSequence > runStartSequenceRef.current && next.digit === runDigitRef.current) {
                 stopRequestedRef.current = true;
                 setMessage(`Match digit ${next.digit} detected on the live tick. No further purchases will be made; waiting for the open contract to settle.`);
             }
@@ -216,7 +218,7 @@ const MatchesTool = () => {
         // matching this digit ends the run; historical ticks do not.
         const lockedDigit = bestDigit;
         runDigitRef.current = lockedDigit;
-        runStartEpochRef.current = latestTickRef.current.epoch;
+        runStartSequenceRef.current = tickSequenceRef.current;
         stopRequestedRef.current = false;
         runningRef.current = true;
         setRunDigit(lockedDigit);
