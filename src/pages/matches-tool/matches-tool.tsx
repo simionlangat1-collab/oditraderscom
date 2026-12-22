@@ -32,6 +32,7 @@ const MatchesTool = () => {
     const [continuousRunning, setContinuousRunning] = useState(false);
     const [continuousStopping, setContinuousStopping] = useState(false);
     const [continuousStats, setContinuousStats] = useState({ trades: 0, wins: 0, losses: 0 });
+    const [lastRunDigit, setLastRunDigit] = useState<number | null>(null);
     const runRef = useRef<any>(null);
     const runSequence = useRef(0);
     const [message, setMessage] = useState('');
@@ -297,6 +298,7 @@ const MatchesTool = () => {
         setContinuousRunning(true);
         setContinuousStopping(false);
         setContinuousStats({ trades: 0, wins: 0, losses: 0 });
+        setLastRunDigit(run.digit);
         setLastResult('');
         setMessage(`RUNNING · Market locked · Prediction digit ${run.digit}. Waiting for each contract to settle…`);
 
@@ -367,8 +369,8 @@ const MatchesTool = () => {
                 throw new Error(`Contract settled with status "${status || 'unknown'}". Continuous execution stopped safely.`);
             }
 
-            if (run.stopRequested && !message.startsWith('PROFIT HIT')) {
-                setMessage(current => current.startsWith('STOPPED') ? current : 'STOPPED · No further purchases will be made.');
+            if (run.stopRequested) {
+                setMessage(current => (current.startsWith('PROFIT HIT') || current.startsWith('STOPPED')) ? current : 'STOPPED · No further purchases will be made.');
             }
         } catch (error: any) {
             setMessage(error?.message || 'Continuous execution stopped because of an unexpected trading or monitoring error.');
@@ -491,7 +493,7 @@ const MatchesTool = () => {
                             disabled={!connected || continuousRunning || continuousStopping || !symbol || !ticks.length || buying}
                             onClick={() => void startContinuousMatch()}
                         >
-                            {continuousRunning || continuousStopping ? 'RUNNING…' : '▶ RUN CONTINUOUS'}
+                            {continuousStopping ? 'STOPPING…' : continuousRunning ? 'RUNNING…' : '▶ RUN CONTINUOUS'}
                         </button>
                         <button
                             className='matches-tool__stop'
@@ -504,7 +506,7 @@ const MatchesTool = () => {
                     </div>
                     {(continuousRunning || continuousStopping || continuousStats.trades > 0) && (
                         <p className='matches-tool__stage-note' role='status'>
-                            Locked: {symbol} · Digit {runRef.current?.digit ?? selectedDigit} · Trades {continuousStats.trades} · Wins {continuousStats.wins} · Losses {continuousStats.losses}
+                            Locked: {symbol} · Digit {runRef.current?.digit ?? lastRunDigit ?? selectedDigit} · Trades {continuousStats.trades} · Wins {continuousStats.wins} · Losses {continuousStats.losses}
                         </p>
                     )}
                     <button className='matches-tool__buy' type='button' disabled={!connected || !proposal || buying || quoteLoading || !symbol || continuousRunning || continuousStopping} onClick={() => void executeMatch()}>
