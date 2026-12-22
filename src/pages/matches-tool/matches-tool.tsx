@@ -29,6 +29,11 @@ const MatchesTool = () => {
     const [proposal, setProposal] = useState<Proposal | null>(null);
     const [quoteLoading, setQuoteLoading] = useState(false);
     const [buying, setBuying] = useState(false);
+    const [continuousRunning, setContinuousRunning] = useState(false);
+    const [continuousStopping, setContinuousStopping] = useState(false);
+    const [continuousStats, setContinuousStats] = useState({ trades: 0, wins: 0, losses: 0 });
+    const runRef = useRef<any>(null);
+    const runSequence = useRef(0);
     const [message, setMessage] = useState('');
     const [lastResult, setLastResult] = useState('');
     const latestTickRef = useRef<LiveTick | null>(null);
@@ -225,6 +230,176 @@ const MatchesTool = () => {
         }
     };
 
+
+    // Wait for the purchased DIGITMATCH contract to reach a terminal Deriv status.
+    // observeContract() resolves with its cleanup function when subscription setup
+    // completes, so settlement is deliberately awaited through this Promise.
+    const waitForMatchSettlement = (contractId: number, run: any) => new Promise<any>((resolve, reject) => {
+        let settled = false;
+        let cleanup: (() => void) | null = null;
+        const finish = (callback: (value: any) => void, value: any) => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(timeout);
+            if (cleanup) cleanup();
+            if (run.cleanup === cleanup) run.cleanup = null;
+            if (run.cancelWait) run.cancelWait = null;
+            callback(value);
+        };
+        const timeout = window.setTimeout(() => {
+            finish(reject, new Error('Contract settlement was not received within 60 seconds. Continuous execution stopped safely; no further purchase was made.'));
+        }, 60000);
+
+        run.cancelWait = () => finish(reject, new Error('Contract monitoring was interrupted. Continuous execution stopped safely.'));
+        manualTradeService.observeContract(contractId, contract => {
+            const status = String(contract?.status || 'open').toLowerCase();
+            if (['won', 'lost', 'sold'].includes(status)) finish(resolve, contract);
+        }).then(unsubscribe => {
+            cleanup = unsubscribe;
+            if (settled) unsubscribe();
+            else run.cleanup = unsubscribe;
+        }).catch(error => finish(reject, error));
+    });
+
+    const startContinuousMatch = async () => {
+        if (runRef.current || continuousRunning || continuousStopping) return;
+        if (!api_base.api || !api_base.is_authorized || api_base.api.connection?.readyState !== 1) {
+            setMessage('Connect and authorize your Deriv account before starting continuous execution.');
+            return;
+        }
+        if (!symbol) {
+            setMessage('Select a Volatility market first.');
+            return;
+        }
+        if (!ticks.length) {
+            setMessage('Wait for live ticks before starting the run.');
+            return;
+        }
+        const amount = Number(stake);
+        if (!Number.isFinite(amount) || amount <= 0) {
+            setMessage('Enter a valid stake before starting.');
+            return;
+        }
+
+        const run = {
+            id: ++runSequence.current,
+            stopRequested: false,
+            symbol,
+            digit: selectedDigit,
+            duration: selectedTicks,
+            amount,
+            currency,
+            accountId,
+            cleanup: null as null | (() => void),
+            cancelWait: null as null | (() => void),
+        };
+        runRef.current = run;
+        setContinuousRunning(true);
+        setContinuousStopping(false);
+        setContinuousStats({ trades: 0, wins: 0, losses: 0 });
+        setLastResult('');
+        setMessage(`RUNNING · Market locked · Prediction digit ${run.digit}. Waiting for each contract to settle…`);
+
+        let trades = 0;
+        let wins = 0;
+        let losses = 0;
+        try {
+            while (!run.stopRequested) {
+                const activeApi = api_base.api;
+                if (!activeApi || !api_base.is_authorized || activeApi.connection?.readyState !== 1) {
+                    throw new Error('Deriv connection or authorization was lost. Continuous execution stopped; reconnect before restarting.');
+                }
+                if (String((api_base.account_info as any)?.loginid || '') !== run.accountId) {
+                    throw new Error('The active Deriv account changed. Continuous execution stopped safely.');
+                }
+
+                const quote = await manualTradeService.getProposal({
+                    symbol: run.symbol,
+                    contractType: 'DIGITMATCH',
+                    amount: run.amount,
+                    currency: run.currency,
+                    duration: run.duration,
+                    prediction: run.digit,
+                });
+                // STOP pressed while the quote was loading: do not send a BUY.
+                if (run.stopRequested) break;
+                if (api_base.api !== activeApi || !api_base.is_authorized || activeApi.connection?.readyState !== 1) {
+                    throw new Error('Deriv connection changed before purchase. No further trade was sent.');
+                }
+
+                const purchase = await manualTradeService.buy(quote.id, quote.ask_price);
+                const contractId = Number(purchase.contract_id);
+                if (!Number.isFinite(contractId) || contractId <= 0) {
+                    throw new Error('Deriv did not return a valid contract ID. Continuous execution stopped.');
+                }
+
+                setLastResult(`RUN · ${run.symbol} · Digit ${run.digit} · Contract #${contractId} · Stake ${Number(purchase.buy_price ?? quote.ask_price).toFixed(2)} ${run.currency}`);
+                setMessage(`Contract #${contractId} is open. Waiting for its final result before the next purchase…`);
+                const result = await waitForMatchSettlement(contractId, run);
+                const status = String(result?.status || '').toLowerCase();
+                const profit = Number(result?.profit);
+                trades += 1;
+
+                if (status === 'won' && Number.isFinite(profit) && profit > 0) {
+                    wins += 1;
+                    setContinuousStats({ trades, wins, losses });
+                    run.stopRequested = true;
+                    setMessage(`PROFIT HIT · Digit ${run.digit} · +${profit.toFixed(2)} ${run.currency}. Continuous execution stopped automatically.`);
+                    break;
+                }
+
+                if (status === 'lost' && Number.isFinite(profit)) {
+                    losses += 1;
+                    setContinuousStats({ trades, wins, losses });
+                    if (run.stopRequested) {
+                        setMessage(`STOPPED · Last contract settled as a loss (${profit.toFixed(2)} ${run.currency}). No further purchase will be made.`);
+                        break;
+                    }
+                    setMessage(`Contract lost (${profit.toFixed(2)} ${run.currency}). Repeating digit ${run.digit} after settlement…`);
+                    continue;
+                }
+
+                if (status === 'won') {
+                    wins += 1;
+                    setContinuousStats({ trades, wins, losses });
+                    throw new Error('Deriv reported a win without a confirmed positive profit. Stopping safely instead of continuing.');
+                }
+                throw new Error(`Contract settled with status "${status || 'unknown'}". Continuous execution stopped safely.`);
+            }
+
+            if (run.stopRequested && !message.startsWith('PROFIT HIT')) {
+                setMessage(current => current.startsWith('STOPPED') ? current : 'STOPPED · No further purchases will be made.');
+            }
+        } catch (error: any) {
+            setMessage(error?.message || 'Continuous execution stopped because of an unexpected trading or monitoring error.');
+        } finally {
+            if (run.cleanup) run.cleanup();
+            if (runRef.current?.id === run.id) runRef.current = null;
+            setContinuousRunning(false);
+            setContinuousStopping(false);
+        }
+    };
+
+    const stopContinuousMatch = () => {
+        const run = runRef.current;
+        if (!run || run.stopRequested) return;
+        run.stopRequested = true;
+        setContinuousStopping(true);
+        setMessage('STOP REQUESTED · Any already-purchased contract will settle first. No new purchase will be started.');
+        // If a contract is currently being monitored, keep that subscription alive
+        // until settlement; the loop checks stopRequested before any next purchase.
+    };
+
+    useEffect(() => () => {
+        const run = runRef.current;
+        if (run) {
+            run.stopRequested = true;
+            run.cancelWait?.();
+            run.cleanup?.();
+            runRef.current = null;
+        }
+    }, []);
+
     const connected = socketReady && api_base.is_authorized;
     return (
         <main className='matches-tool'>
@@ -241,7 +416,7 @@ const MatchesTool = () => {
                         <h2>Market</h2>
                         <span className='matches-tool__live'><i /> {connected ? 'LIVE' : 'OFFLINE'}</span>
                     </div>
-                    <select className='matches-tool__market-card' aria-label='Select Volatility market' value={symbol} onChange={event => setSymbol(event.target.value)} disabled={!markets.length}>
+                    <select className='matches-tool__market-card' aria-label='Select Volatility market' value={symbol} onChange={event => setSymbol(event.target.value)} disabled={!markets.length || continuousRunning || continuousStopping}>
                         {markets.length ? markets.map(market => <option key={market.symbol} value={market.symbol}>{market.display_name}</option>) : <option value=''>{socketReady ? 'Loading Deriv markets…' : 'Waiting for Deriv connection…'}</option>}
                     </select>
                     <div className='matches-tool__market-price'>
@@ -286,22 +461,22 @@ const MatchesTool = () => {
                     <div className='matches-tool__field'>
                         <label>Ticks</label>
                         <div className='matches-tool__tick-options'>
-                            {TICK_OPTIONS.map(tick => <button type='button' className={selectedTicks === tick ? 'is-selected' : ''} onClick={() => setSelectedTicks(tick)} key={tick}>{tick}</button>)}
+                            {TICK_OPTIONS.map(tick => <button type='button' className={selectedTicks === tick ? 'is-selected' : ''} onClick={() => setSelectedTicks(tick)} disabled={continuousRunning || continuousStopping} key={tick}>{tick}</button>)}
                         </div>
                     </div>
                     <div className='matches-tool__field'>
                         <label>Prediction Digit</label>
                         <div className='matches-tool__prediction-options'>
-                            {DIGITS.map(digit => <button type='button' className={selectedDigit === digit ? 'is-selected' : ''} onClick={() => setSelectedDigit(digit)} key={digit}>{digit}</button>)}
+                            {DIGITS.map(digit => <button type='button' className={selectedDigit === digit ? 'is-selected' : ''} onClick={() => setSelectedDigit(digit)} disabled={continuousRunning || continuousStopping} key={digit}>{digit}</button>)}
                         </div>
                     </div>
                     <div className='matches-tool__money-row'>
                         <div className='matches-tool__field matches-tool__stake'>
                             <label>Stake ({currency})</label>
                             <div className='matches-tool__stake-control'>
-                                <button type='button' aria-label='Decrease stake' onClick={() => setStake(value => Math.max(0.35, Number((value - 0.5).toFixed(2))))}>−</button>
+                                <button type='button' aria-label='Decrease stake' onClick={() => setStake(value => Math.max(0.35, Number((value - 0.5).toFixed(2))))} disabled={continuousRunning || continuousStopping}>−</button>
                                 <strong>{currency} {stake.toFixed(2)}</strong>
-                                <button type='button' aria-label='Increase stake' onClick={() => setStake(value => Number((value + 0.5).toFixed(2)))}>＋</button>
+                                <button type='button' aria-label='Increase stake' onClick={() => setStake(value => Number((value + 0.5).toFixed(2)))} disabled={continuousRunning || continuousStopping}>＋</button>
                             </div>
                         </div>
                         <div className='matches-tool__field matches-tool__payout'>
@@ -309,6 +484,29 @@ const MatchesTool = () => {
                             <div className='matches-tool__payout-value'><strong>{proposal ? `${currency} ${proposal.payout.toFixed(2)}` : quoteLoading ? 'Loading…' : '—'}</strong><b>↑</b></div>
                         </div>
                     </div>
+                    <div className='matches-tool__continuous-controls'>
+                        <button
+                            className='matches-tool__run'
+                            type='button'
+                            disabled={!connected || continuousRunning || continuousStopping || !symbol || !ticks.length || buying}
+                            onClick={() => void startContinuousMatch()}
+                        >
+                            {continuousRunning || continuousStopping ? 'RUNNING…' : '▶ RUN CONTINUOUS'}
+                        </button>
+                        <button
+                            className='matches-tool__stop'
+                            type='button'
+                            disabled={!continuousRunning || continuousStopping}
+                            onClick={stopContinuousMatch}
+                        >
+                            {continuousStopping ? 'STOPPING…' : '■ STOP'}
+                        </button>
+                    </div>
+                    {(continuousRunning || continuousStopping || continuousStats.trades > 0) && (
+                        <p className='matches-tool__stage-note' role='status'>
+                            Locked: {symbol} · Digit {runRef.current?.digit ?? selectedDigit} · Trades {continuousStats.trades} · Wins {continuousStats.wins} · Losses {continuousStats.losses}
+                        </p>
+                    )}
                     <button className='matches-tool__buy' type='button' disabled={!connected || !proposal || buying || quoteLoading || !symbol} onClick={() => void executeMatch()}>
                         <span>{buying ? 'PROCESSING…' : '◎ MATCHES'}</span>
                         <strong>{proposal ? `${(proposal.payout / proposal.ask_price).toFixed(2)}x` : '—'}</strong>
