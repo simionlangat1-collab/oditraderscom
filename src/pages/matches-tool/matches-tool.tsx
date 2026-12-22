@@ -507,7 +507,7 @@ const MatchesTool = () => {
                             Locked: {symbol} · Digit {runRef.current?.digit ?? selectedDigit} · Trades {continuousStats.trades} · Wins {continuousStats.wins} · Losses {continuousStats.losses}
                         </p>
                     )}
-                    <button className='matches-tool__buy' type='button' disabled={!connected || !proposal || buying || quoteLoading || !symbol} onClick={() => void executeMatch()}>
+                    <button className='matches-tool__buy' type='button' disabled={!connected || !proposal || buying || quoteLoading || !symbol || continuousRunning || continuousStopping} onClick={() => void executeMatch()}>
                         <span>{buying ? 'PROCESSING…' : '◎ MATCHES'}</span>
                         <strong>{proposal ? `${(proposal.payout / proposal.ask_price).toFixed(2)}x` : '—'}</strong>
                     </button>
