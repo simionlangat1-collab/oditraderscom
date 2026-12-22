@@ -42,6 +42,7 @@ import RunPanel from '../../components/run-panel';
 import ChartModal from '../chart/chart-modal';
 import Dashboard from '../dashboard';
 import TradingCenter from '../trading-center/trading-center';
+import MatchesTool from '../matches-tool/matches-tool';
 import FreeBots from '../free-bots/free-bots';
 import ManualTrader from '../manual-trader/manual-trader';
 import BulkTrader from '../bulk-trader/bulk-trader';
@@ -84,7 +85,7 @@ const AppWrapper = observer(() => {
     const { clear } = summary_card;
     const { DASHBOARD, BOT_BUILDER } = DBOT_TABS;
     const init_render = React.useRef(true);
-    const hash = ['dashboard', 'bot_builder', 'free_bots', 'trading_center', 'manual_trader', 'bulk_trader', 'chart', 'strategy_lab', 'tutorial'];
+    const hash = ['dashboard', 'bot_builder', 'free_bots', 'trading_center', 'matches_tool', 'manual_trader', 'bulk_trader', 'chart', 'strategy_lab', 'tutorial'];
     const { isDesktop } = useDevice();
     const location = useLocation();
     const navigate = useNavigate();
@@ -457,6 +458,21 @@ const AppWrapper = observer(() => {
                                 <TradingCenter onExit={() => handleTabChange(DASHBOARD)} />
                             </div>
 
+                            <div
+                                label={
+                                    <>
+                                        <LabelPairedChartLineCaptionRegularIcon
+                                            height='24px'
+                                            width='24px'
+                                            fill='var(--text-general)'
+                                        />
+                                        <Localize i18n_default_text='Matches Tool' />
+                                    </>
+                                }
+                                id='id-matches-tool'
+                            >
+                                <MatchesTool />
+                            </div>
                             <div
                                 label={
                                     <>
