@@ -63,7 +63,7 @@ const MatchesTool = () => {
                     : await api_base.getActiveSymbols();
                 if (!active) return;
                 const list = (available || [])
-                    .filter((item: any) => /^Volatility\\b/i.test(String(item.display_name || '')) &&
+                    .filter((item: any) => /^Volatility\b/i.test(String(item.display_name || '')) &&
                         item.exchange_is_open !== false && item.is_trading_suspended !== true)
                     .map((item: any) => ({ symbol: String(item.symbol), display_name: String(item.display_name || item.symbol) }))
                     .sort((a: Market, b: Market) => a.display_name.localeCompare(b.display_name, undefined, { numeric: true }));
