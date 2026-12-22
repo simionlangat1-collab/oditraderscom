@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
-import { CONNECTION_STATUS } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
 import { manualTradeService } from '../manual-trader/services/manual-trade-service';
 import './matches-tool.scss';
 
@@ -25,7 +24,6 @@ const MatchesTool = () => {
     const [selectedTicks, setSelectedTicks] = useState(5);
     const [selectedDigit, setSelectedDigit] = useState(5);
     const [stake, setStake] = useState(1);
-    const [connection, setConnection] = useState<CONNECTION_STATUS>(api_base.getConnectionStatus());
     const [socketReady, setSocketReady] = useState(false);
     const [socketGeneration, setSocketGeneration] = useState(0);
     const [proposal, setProposal] = useState<Proposal | null>(null);
@@ -38,14 +36,12 @@ const MatchesTool = () => {
     const buyLock = useRef(false);
     const currency = String((api_base.account_info as any)?.currency || 'USD');
     const accountId = String((api_base.account_info as any)?.loginid || '');
-    const selectedMarket = markets.find(market => market.symbol === symbol);
 
     useEffect(() => {
         const sync = () => {
             const api = api_base.api;
             const ready = api?.connection?.readyState === 1;
             const previous = socketRef.current;
-            setConnection(api_base.getConnectionStatus());
             setSocketReady(ready);
             if (ready && (!previous.ready || previous.api !== api)) {
                 setSocketGeneration(value => value + 1);
