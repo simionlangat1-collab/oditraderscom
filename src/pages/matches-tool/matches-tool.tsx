@@ -368,7 +368,7 @@ const MatchesTool = () => {
                             <div className='matches-tool__payout-value'><strong>{proposal ? `${currency} ${proposal.payout.toFixed(2)}` : quoteLoading ? 'Loading…' : '—'}</strong><b>↑</b></div>
                         </div>
                     </div>
-                    <button className='matches-tool__buy' type='button' disabled={running ? false : (!connected || bestDigit === null || buying || !symbol)} onClick={() => running ? stopContinuousRun() : void startContinuousRun()}>
+                    <button className={`matches-tool__buy${running ? ' is-running' : ''}`} type='button' disabled={running ? false : (!connected || bestDigit === null || buying || !symbol)} onClick={() => running ? stopContinuousRun() : void startContinuousRun()}>
                         <span>{running ? '■ STOP' : '◎ RUN MATCHES'}</span>
                         <strong>{running ? `LOCKED DIGIT ${runDigit}` : bestDigit === null ? 'WAITING FOR TICKS' : `BEST MATCH ${bestDigit}`}</strong>
                     </button>
