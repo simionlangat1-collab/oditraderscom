@@ -130,9 +130,18 @@ const MatchesTool = () => {
             });
             setMessage('');
         };
-        const listener = api.onMessage().subscribe(({ data }: { data: any }) => {
-            if (data?.msg_type === 'tick') onTick(data.tick);
-        });
+        // Listen directly to the WebSocket message event. The API wrapper's
+        // onMessage().unsubscribe() can throw during its internal unregister
+        // cleanup when Matches Tool mounts/unmounts or changes markets.
+        const onSocketMessage = (event: MessageEvent) => {
+            try {
+                const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+                if (data?.msg_type === 'tick') onTick(data.tick);
+            } catch {
+                // Ignore non-JSON or unrelated WebSocket frames.
+            }
+        };
+        api.connection.addEventListener('message', onSocketMessage);
         const start = async () => {
             try {
                 const response: any = await api.send({
@@ -160,7 +169,7 @@ const MatchesTool = () => {
         void start();
         return () => {
             active = false;
-            listener?.unsubscribe?.();
+            api.connection?.removeEventListener('message', onSocketMessage);
             if (subscriptionId && api.connection?.readyState === 1) void api.send({ forget: subscriptionId });
         };
     }, [symbol, socketReady, socketGeneration]);
