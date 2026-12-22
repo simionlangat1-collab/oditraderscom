@@ -247,7 +247,8 @@ const SuperAnalysisTool = () => {
         let lastLiveTickAt = Date.now();
         const pending = new Map<number, { resolve: (value: any) => void; reject: (reason: Error) => void; timeout: number }>();
 
-        setTicks([]);
+        // Keep the rolling sample and Hot Digit lock alive while the panel is closed.
+        // Reopening only reconnects the feed; it must not reset the analysis state.
         setTickError('');
         setTickStatus('connecting');
 
@@ -412,7 +413,16 @@ const SuperAnalysisTool = () => {
                     epoch: Number(times[index] || 0),
                     digit: getLastDigit(price, precision),
                 })).filter(tick => Number.isFinite(tick.quote) && Number.isFinite(tick.epoch));
-                setTicks(historyTicks.slice(-MAX_TICKS));
+                // Merge refreshed history with the retained sample. Deriv history overlaps
+                // the last live ticks, so deduplicate by epoch instead of replacing the
+                // buffer (which would make the Hot Digit jump on every reopen).
+                setTicks(previous => {
+                    const byEpoch = new Map<number, AnalysisTick>();
+                    [...previous, ...historyTicks].forEach(tick => byEpoch.set(tick.epoch, tick));
+                    return Array.from(byEpoch.values())
+                        .sort((a, b) => a.epoch - b.epoch)
+                        .slice(-MAX_TICKS);
+                });
 
                 const subscriptionResponse = await sendRequest({ ticks: activeSymbol, subscribe: 1 });
                 if (!active) return;
