@@ -61,19 +61,12 @@ const MatchesTool = () => {
             if (!active || !socketReady || !currentApi || currentApi.connection?.readyState !== 1 || loadingMarketsRef.current) return;
             loadingMarketsRef.current = true;
             try {
-                // APIBase may already be fetching active symbols during socket initialization.
-                let available = api_base.active_symbols || [];
-                if (!(api_base.has_active_symbols && available.length)) {
-                    // Wait for APIBase's in-flight request if present, but fall back
-                    // to a fresh request if that initialization request failed.
-                    if (api_base.active_symbols_promise) {
-                        try { await api_base.active_symbols_promise; } catch { /* retry below */ }
-                    }
-                    if (!active) return;
-                    available = api_base.active_symbols?.length
-                        ? api_base.active_symbols
-                        : await api_base.getActiveSymbols();
-                }
+                // Match the proven Manual Trader flow: use the populated cache,
+                // otherwise call APIBase directly. Do not wait on an internal
+                // initialization promise, which can leave this loader locked.
+                const available = api_base.has_active_symbols && api_base.active_symbols.length
+                    ? api_base.active_symbols
+                    : await api_base.getActiveSymbols();
                 if (!active) return;
                 const list = (available || [])
                     .filter((item: any) => /^Volatility\b/i.test(String(item.display_name || '')) &&
