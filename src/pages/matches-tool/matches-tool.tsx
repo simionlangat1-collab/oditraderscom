@@ -261,9 +261,10 @@ const MatchesTool = () => {
                             const probability = probabilities[digit];
                             const hot = bestDigit !== null && digit === bestDigit;
                             return (
-                                <div className={`matches-tool__digit-card matches-tool__digit-card--tone-${digit % 4}${hot ? ' is-hot' : ''}`} key={digit}>
+                                <div className={`matches-tool__digit-card matches-tool__digit-card--tone-${digit % 4}${hot ? ' is-hot' : ''}${latestTick?.digit === digit ? ' is-current' : ''}`} key={digit}>
                                     {hot && <span className='matches-tool__hot'>🔥 TOP</span>}
                                     <strong>{digit}</strong>
+                                    {latestTick?.digit === digit && <span className='matches-tool__tick-cursor' aria-label='Latest live tick' />}
                                     <b>{probability === null ? '—' : `${probability.toFixed(1)}%`}</b>
                                     <span className='matches-tool__probability-track'><i style={{ width: `${probability === null ? 0 : probability}%` }} /></span>
                                 </div>
