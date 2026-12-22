@@ -232,6 +232,14 @@ const MatchesTool = () => {
     };
 
 
+    const withTradeRequestTimeout = <T,>(request: Promise<T>, label: string): Promise<T> => {
+        let timeoutId: number;
+        const timeout = new Promise<T>((_, reject) => {
+            timeoutId = window.setTimeout(() => reject(new Error(label)), 20000);
+        });
+        return Promise.race([request, timeout]).finally(() => window.clearTimeout(timeoutId));
+    };
+
     // Wait for the purchased DIGITMATCH contract to reach a terminal Deriv status.
     // observeContract() resolves with its cleanup function when subscription setup
     // completes, so settlement is deliberately awaited through this Promise.
@@ -315,21 +323,24 @@ const MatchesTool = () => {
                     throw new Error('The active Deriv account changed. Continuous execution stopped safely.');
                 }
 
-                const quote = await manualTradeService.getProposal({
+                const quote = await withTradeRequestTimeout(manualTradeService.getProposal({
                     symbol: run.symbol,
                     contractType: 'DIGITMATCH',
                     amount: run.amount,
                     currency: run.currency,
                     duration: run.duration,
                     prediction: run.digit,
-                });
+                }), 'Deriv proposal request timed out. Continuous execution stopped without placing another trade.');
                 // STOP pressed while the quote was loading: do not send a BUY.
                 if (run.stopRequested) break;
                 if (api_base.api !== activeApi || !api_base.is_authorized || activeApi.connection?.readyState !== 1) {
                     throw new Error('Deriv connection changed before purchase. No further trade was sent.');
                 }
 
-                const purchase = await manualTradeService.buy(quote.id, quote.ask_price);
+                const purchase = await withTradeRequestTimeout(
+                    manualTradeService.buy(quote.id, quote.ask_price),
+                    'Deriv did not confirm the BUY request within 20 seconds. Execution stopped; check Open Contracts before restarting because the purchase may still have reached Deriv.'
+                );
                 const contractId = Number(purchase.contract_id);
                 if (!Number.isFinite(contractId) || contractId <= 0) {
                     throw new Error('Deriv did not return a valid contract ID. Continuous execution stopped.');
