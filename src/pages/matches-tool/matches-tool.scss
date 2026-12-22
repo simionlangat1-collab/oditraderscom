@@ -138,3 +138,37 @@
     background: linear-gradient(105deg, #8b0000, #c80000 55%, #e60000);
     box-shadow: 0 .45rem 1rem rgb(200 0 0 / 24%);
 }
+
+
+/* Continuous Matches execution controls */
+.matches-tool__continuous-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, .7fr);
+    gap: .7rem;
+    margin-top: .9rem;
+}
+.matches-tool__run,
+.matches-tool__stop {
+    min-height: 3.35rem;
+    border: 0;
+    border-radius: .85rem;
+    color: #fff;
+    font-size: .95rem;
+    font-weight: 800;
+    letter-spacing: .025em;
+}
+.matches-tool__run {
+    background: linear-gradient(105deg, #16a56b, #087d50);
+    box-shadow: 0 .3rem .8rem rgb(16 145 91 / 20%);
+}
+.matches-tool__stop {
+    background: linear-gradient(105deg, #c93b42, #991f2c);
+}
+.matches-tool__run:disabled,
+.matches-tool__stop:disabled,
+.matches-tool__tick-options button:disabled,
+.matches-tool__prediction-options button:disabled,
+.matches-tool__stake-control button:disabled {
+    opacity: .48;
+    cursor: not-allowed;
+}
