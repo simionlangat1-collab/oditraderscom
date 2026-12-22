@@ -19,8 +19,8 @@ const MatchesTool = () => {
         <main className='matches-tool'>
             <div className='matches-tool__shell'>
                 <header className='matches-tool__brand-row' aria-label='ODI Traders'>
-                    <img src='/assets/odi-traders-logo.svg' alt='ODI Traders logo' />
-                    <img src='/assets/odi-traders-logo.svg' alt='ODI Traders logo' />
+                    <img src='/logo.svg' alt='ODI Traders logo' />
+                    <img src='/logo.svg' alt='ODI Traders logo' />
                 </header>
 
                 <nav className='matches-tool__quick-nav' aria-label='Trading sections'>
