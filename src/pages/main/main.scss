@@ -898,6 +898,7 @@
                 &#id-bot-builder,
                 &#id-free-bots,
                 &#id-trading-center,
+                &#id-matches-tool,
                 &#id-manual-trader,
                 &#id-bulk-trader,
                 &#id-charts,
@@ -925,3 +926,23 @@
     }
 }
 
+
+/* Matches Tool owns a compact mobile-first scroll surface, like Trade Center. */
+.main:has(.matches-tool) {
+    display: block !important;
+    height: calc(100dvh - 6rem) !important;
+    min-height: 0 !important;
+    max-height: calc(100dvh - 6rem);
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    touch-action: pan-y;
+}
+.main:has(.matches-tool) .main__container,
+.main:has(.matches-tool) .dc-tabs__content,
+.main:has(.matches-tool) .dc-tabs__content--main__tabs {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+}
