@@ -131,3 +131,10 @@
     50% { transform: scale(1.12); }
     100% { transform: scale(1); }
 }
+
+
+/* Make the active continuous-run control unmistakably a stop action. */
+.matches-tool__buy.is-running {
+    background: linear-gradient(105deg, #8b0000, #c80000 55%, #e60000);
+    box-shadow: 0 .45rem 1rem rgb(200 0 0 / 24%);
+}
