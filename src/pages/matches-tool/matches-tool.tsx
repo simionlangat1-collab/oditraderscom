@@ -18,17 +18,11 @@ const MatchesTool = () => {
     return (
         <main className='matches-tool'>
             <div className='matches-tool__shell'>
-                <header className='matches-tool__brand-row' aria-label='ODI Traders'>
+                <header className='matches-tool__brand-row' aria-label='ODI Traders Matches Tool'>
                     <img src='/logo.svg' alt='ODI Traders logo' />
+                    <div className='matches-tool__brand-title' aria-current='page'>⊕&nbsp; Matches Tool</div>
                     <img src='/logo.svg' alt='ODI Traders logo' />
                 </header>
-
-                <nav className='matches-tool__quick-nav' aria-label='Trading sections'>
-                    <span className='matches-tool__nav-item'><span aria-hidden='true'>♟</span> Free Bots</span>
-                    <span className='matches-tool__nav-divider' />
-                    <span className='matches-tool__nav-item'><span aria-hidden='true'>▥</span> Trade Center</span>
-                    <span className='matches-tool__nav-item matches-tool__nav-item--active'><span aria-hidden='true'>⊕</span> Matches Tool</span>
-                </nav>
 
                 <section className='matches-tool__panel matches-tool__market'>
                     <div className='matches-tool__section-heading'>
