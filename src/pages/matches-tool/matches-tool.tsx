@@ -62,13 +62,19 @@ const MatchesTool = () => {
             loadingMarketsRef.current = true;
             try {
                 // APIBase may already be fetching active symbols during socket initialization.
-                let available = api_base.has_active_symbols && api_base.active_symbols.length
-                    ? api_base.active_symbols
-                    : api_base.active_symbols_promise
-                        ? await api_base.active_symbols_promise
+                let available = api_base.active_symbols || [];
+                if (!(api_base.has_active_symbols && available.length)) {
+                    // Wait for APIBase's in-flight request if present, but fall back
+                    // to a fresh request if that initialization request failed.
+                    if (api_base.active_symbols_promise) {
+                        try { await api_base.active_symbols_promise; } catch { /* retry below */ }
+                    }
+                    if (!active) return;
+                    available = api_base.active_symbols?.length
+                        ? api_base.active_symbols
                         : await api_base.getActiveSymbols();
+                }
                 if (!active) return;
-                if (api_base.active_symbols?.length) available = api_base.active_symbols;
                 const list = (available || [])
                     .filter((item: any) => /^Volatility\b/i.test(String(item.display_name || '')) &&
                         item.exchange_is_open !== false && item.is_trading_suspended !== true)
