@@ -33,6 +33,7 @@ const MatchesTool = () => {
     const [lastResult, setLastResult] = useState('');
     const latestTickRef = useRef<LiveTick | null>(null);
     const socketRef = useRef<{ api: any; ready: boolean }>({ api: null, ready: false });
+    const loadingMarketsRef = useRef(false);
     const buyLock = useRef(false);
     const currency = String((api_base.account_info as any)?.currency || 'USD');
     const accountId = String((api_base.account_info as any)?.loginid || '');
@@ -56,27 +57,40 @@ const MatchesTool = () => {
     useEffect(() => {
         let active = true;
         const load = async () => {
-            if (!socketReady || !api_base.api) return;
+            const currentApi = api_base.api;
+            if (!active || !socketReady || !currentApi || currentApi.connection?.readyState !== 1 || loadingMarketsRef.current) return;
+            loadingMarketsRef.current = true;
             try {
-                const available = api_base.has_active_symbols && api_base.active_symbols.length
+                // APIBase may already be fetching active symbols during socket initialization.
+                let available = api_base.has_active_symbols && api_base.active_symbols.length
                     ? api_base.active_symbols
-                    : await api_base.getActiveSymbols();
+                    : api_base.active_symbols_promise
+                        ? await api_base.active_symbols_promise
+                        : await api_base.getActiveSymbols();
                 if (!active) return;
+                if (api_base.active_symbols?.length) available = api_base.active_symbols;
                 const list = (available || [])
                     .filter((item: any) => /^Volatility\b/i.test(String(item.display_name || '')) &&
                         item.exchange_is_open !== false && item.is_trading_suspended !== true)
                     .map((item: any) => ({ symbol: String(item.symbol), display_name: String(item.display_name || item.symbol) }))
-                    .sort((a: Market, b: Market) => a.display_name.localeCompare(b.display_name, undefined, { numeric: true }));
+                    .sort((a: Market, b: Market) => a.display_name.localeCompare(b.display_name, undefined, { numeric: true, sensitivity: 'base' }));
+                if (!list.length) {
+                    throw new Error(`Deriv returned ${available?.length || 0} active symbols, but none matched the tradable Volatility market list.`);
+                }
                 setMarkets(list);
-                setSymbol(current => list.some((item: Market) => item.symbol === current) ? current : (list[0]?.symbol || ''));
-                if (!list.length) setMessage('Deriv did not return any tradable Volatility markets.');
+                setSymbol(current => list.some((item: Market) => item.symbol === current) ? current : list[0].symbol);
+                setMessage('');
             } catch (error: any) {
                 if (active) setMessage(error?.message || 'Unable to load markets from Deriv.');
+            } finally {
+                loadingMarketsRef.current = false;
             }
         };
         void load();
-        return () => { active = false; };
-    }, [socketReady, socketGeneration]);
+        // Retry like Manual Trader: the socket can open before the symbol cache is ready.
+        const retry = window.setInterval(() => { void load(); }, 1500);
+        return () => { active = false; window.clearInterval(retry); };
+    }, [socketReady, socketGeneration, markets.length]);
 
     useEffect(() => {
         const api = api_base.api as any;
