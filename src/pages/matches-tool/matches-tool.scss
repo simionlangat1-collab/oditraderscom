@@ -101,3 +101,33 @@
 }
 
 .matches-tool select.matches-tool__market-card{appearance:none;color:#14213a;font:inherit;font-size:clamp(1.05rem,3.5vw,1.45rem);font-weight:750;cursor:pointer}.matches-tool select.matches-tool__market-card:disabled{opacity:.75;cursor:wait}.matches-tool__market-price{margin-top:.65rem;padding-right:.35rem}
+
+
+/* Live tick cursor — follows the digit of each incoming Deriv tick. */
+.matches-tool__digit-card.is-current {
+    border-color: #22d3ee;
+    box-shadow: 0 0 0 2px rgba(34, 211, 238, .2), 0 .3rem .9rem rgba(34, 211, 238, .16);
+}
+.matches-tool__digit-card.is-current > strong {
+    color: #0891b2;
+    animation: matches-live-tick-pulse 850ms ease-out infinite;
+    text-shadow: 0 0 .65rem rgba(34, 211, 238, .4);
+}
+.matches-tool__tick-cursor {
+    position: absolute;
+    left: 50%;
+    top: 2.55rem;
+    width: 0;
+    height: 0;
+    border-left: .42rem solid transparent;
+    border-right: .42rem solid transparent;
+    border-bottom: .72rem solid #22d3ee;
+    transform: translateX(-50%);
+    filter: drop-shadow(0 0 .35rem #22d3ee);
+    pointer-events: none;
+}
+@keyframes matches-live-tick-pulse {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.12); }
+    100% { transform: scale(1); }
+}
