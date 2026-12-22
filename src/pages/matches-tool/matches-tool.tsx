@@ -233,7 +233,7 @@ const MatchesTool = () => {
 
 
     const withTradeRequestTimeout = <T,>(request: Promise<T>, label: string): Promise<T> => {
-        let timeoutId: number;
+        let timeoutId = 0;
         const timeout = new Promise<T>((_, reject) => {
             timeoutId = window.setTimeout(() => reject(new Error(label)), 20000);
         });
