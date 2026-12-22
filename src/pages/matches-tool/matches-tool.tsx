@@ -29,12 +29,18 @@ const MatchesTool = () => {
     const [proposal, setProposal] = useState<Proposal | null>(null);
     const [quoteLoading, setQuoteLoading] = useState(false);
     const [buying, setBuying] = useState(false);
+    const [running, setRunning] = useState(false);
+    const [runDigit, setRunDigit] = useState<number | null>(null);
     const [message, setMessage] = useState('');
     const [lastResult, setLastResult] = useState('');
     const latestTickRef = useRef<LiveTick | null>(null);
     const socketRef = useRef<{ api: any; ready: boolean }>({ api: null, ready: false });
     const loadingMarketsRef = useRef(false);
     const buyLock = useRef(false);
+    const runningRef = useRef(false);
+    const stopRequestedRef = useRef(false);
+    const runDigitRef = useRef<number | null>(null);
+    const runStartEpochRef = useRef(0);
     const currency = String((api_base.account_info as any)?.currency || 'USD');
     const accountId = String((api_base.account_info as any)?.loginid || '');
 
@@ -111,6 +117,10 @@ const MatchesTool = () => {
             if (!Number.isFinite(quote) || !Number.isFinite(epoch)) return;
             const next = { quote, epoch, digit: getLastDigit(tick.quote, precision) };
             latestTickRef.current = next;
+            if (runningRef.current && next.epoch > runStartEpochRef.current && next.digit === runDigitRef.current) {
+                stopRequestedRef.current = true;
+                setMessage(`Match digit ${next.digit} detected on the live tick. No further purchases will be made; waiting for the open contract to settle.`);
+            }
             setTicks(previous => {
                 const last = previous[previous.length - 1];
                 if (last?.epoch === epoch && last?.quote === quote) return previous;
@@ -187,45 +197,94 @@ const MatchesTool = () => {
         return () => { active = false; };
     }, [socketReady, symbol, selectedTicks, selectedDigit, stake, currency, accountId]);
 
-    const executeMatch = async () => {
-        if (buyLock.current || buying) return;
-        buyLock.current = true;
-        setBuying(true);
-        setMessage('');
+    const stopContinuousRun = () => {
+        stopRequestedRef.current = true;
+        runningRef.current = false;
+        setRunning(false);
+        setMessage('STOP requested. Any already-purchased contract will settle; no further purchases will be made.');
+    };
+
+    const startContinuousRun = async () => {
+        if (buyLock.current || runningRef.current) return;
+        if (!api_base.api || !api_base.is_authorized) { setMessage('Connect and authorize your Deriv account first.'); return; }
+        if (!symbol) { setMessage('Select a Volatility market.'); return; }
+        if (bestDigit === null || !latestTickRef.current) { setMessage('Waiting for live ticks before choosing the Best Match digit.'); return; }
+        const amount = Number(stake);
+        if (!Number.isFinite(amount) || amount <= 0) { setMessage('Enter a valid stake.'); return; }
+
+        // Freeze the Best Match and the starting tick. Only a later live tick
+        // matching this digit ends the run; historical ticks do not.
+        const lockedDigit = bestDigit;
+        runDigitRef.current = lockedDigit;
+        runStartEpochRef.current = latestTickRef.current.epoch;
+        stopRequestedRef.current = false;
+        runningRef.current = true;
+        setRunDigit(lockedDigit);
+        setSelectedDigit(lockedDigit);
+        setRunning(true);
         setLastResult('');
+        setMessage(`Continuous run started · Digit ${lockedDigit} locked. Waiting for its next live appearance.`);
+
         try {
-            if (!api_base.api || !api_base.is_authorized) throw new Error('Connect and authorize your Deriv account first.');
-            if (!symbol) throw new Error('Select a Volatility market.');
-            const amount = Number(stake);
-            if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter a valid stake.');
-            // Request a fresh one-time quote immediately before buying.
-            const freshQuote = await manualTradeService.getProposal({
-                symbol, contractType: 'DIGITMATCH', amount, currency,
-                duration: selectedTicks, prediction: selectedDigit,
-            });
-            const purchase = await manualTradeService.buy(freshQuote.id, freshQuote.ask_price);
-            const contractId = Number(purchase.contract_id);
-            if (!Number.isFinite(contractId) || contractId <= 0) throw new Error('Deriv did not return a valid contract ID.');
-            setLastResult(`DIGITMATCH opened · Contract #${contractId} · Stake ${Number(purchase.buy_price ?? freshQuote.ask_price).toFixed(2)} ${currency}`);
-            setMessage('Contract purchased. Waiting for Deriv settlement…');
-            void manualTradeService.observeContract(contractId, contract => {
-                const status = String(contract.status || 'open');
-                if (['won', 'lost', 'sold'].includes(status)) {
-                    const profit = Number(contract.profit);
-                    setMessage(`Contract ${status.toUpperCase()} · ${Number.isFinite(profit) ? `${profit >= 0 ? '+' : ''}${profit.toFixed(2)} ${currency}` : 'settled by Deriv'}`);
+            while (runningRef.current && !stopRequestedRef.current) {
+                buyLock.current = true;
+                setBuying(true);
+                try {
+                    const quote = await manualTradeService.getProposal({
+                        symbol, contractType: 'DIGITMATCH', amount, currency,
+                        duration: selectedTicks, prediction: lockedDigit,
+                    });
+                    // A matching tick may arrive while the quote is in flight.
+                    if (!runningRef.current || stopRequestedRef.current) break;
+                    const purchase = await manualTradeService.buy(quote.id, quote.ask_price);
+                    const contractId = Number(purchase.contract_id);
+                    if (!Number.isFinite(contractId) || contractId <= 0) throw new Error('Deriv did not return a valid contract ID.');
+                    setLastResult(`DIGITMATCH · Contract #${contractId} · Stake ${Number(purchase.buy_price ?? quote.ask_price).toFixed(2)} ${currency} · Digit ${lockedDigit}`);
+                    setMessage(`Contract #${contractId} purchased. Waiting for settlement before the next purchase…`);
+
+                    // Sequential execution: do not request another proposal or
+                    // BUY until Deriv reports this contract as settled.
+                    await new Promise<void>((resolve, reject) => {
+                        let finished = false;
+                        const timeout = window.setTimeout(() => {
+                            if (finished) return;
+                            finished = true;
+                            reject(new Error('Timed out waiting for Deriv settlement. Continuous run stopped safely.'));
+                        }, 180000);
+                        void manualTradeService.observeContract(contractId, contract => {
+                            const status = String(contract.status || 'open');
+                            if (!['won', 'lost', 'sold'].includes(status) || finished) return;
+                            finished = true;
+                            window.clearTimeout(timeout);
+                            const profit = Number(contract.profit);
+                            setMessage(`Contract ${status.toUpperCase()} · ${Number.isFinite(profit) ? `${profit >= 0 ? '+' : ''}${profit.toFixed(2)} ${currency}` : 'settled by Deriv'}${stopRequestedRef.current ? ` · Digit ${lockedDigit} was hit; run stopped.` : ' · Preparing next trade…'}`);
+                            resolve();
+                        }).catch(error => {
+                            if (finished) return;
+                            finished = true;
+                            window.clearTimeout(timeout);
+                            reject(error);
+                        });
+                    });
+                } finally {
+                    buyLock.current = false;
+                    setBuying(false);
                 }
-            }).catch(error => {
-                setMessage(error instanceof Error ? `Contract purchased; monitoring error: ${error.message}` : 'Contract purchased; live monitoring failed.');
-            });
+            }
         } catch (error: any) {
-            setMessage(error?.message || 'Deriv rejected the trade.');
+            stopRequestedRef.current = true;
+            setMessage(error?.message || 'Continuous execution stopped because the Deriv request failed.');
         } finally {
+            runningRef.current = false;
+            stopRequestedRef.current = false;
+            runDigitRef.current = null;
             buyLock.current = false;
             setBuying(false);
+            setRunning(false);
+            setRunDigit(null);
         }
     };
 
-    const connected = socketReady && api_base.is_authorized;
     return (
         <main className='matches-tool'>
             <div className='matches-tool__shell'>
@@ -241,7 +300,7 @@ const MatchesTool = () => {
                         <h2>Market</h2>
                         <span className='matches-tool__live'><i /> {connected ? 'LIVE' : 'OFFLINE'}</span>
                     </div>
-                    <select className='matches-tool__market-card' aria-label='Select Volatility market' value={symbol} onChange={event => setSymbol(event.target.value)} disabled={!markets.length}>
+                    <select className='matches-tool__market-card' aria-label='Select Volatility market' value={symbol} onChange={event => setSymbol(event.target.value)} disabled={!markets.length || running}>
                         {markets.length ? markets.map(market => <option key={market.symbol} value={market.symbol}>{market.display_name}</option>) : <option value=''>{socketReady ? 'Loading Deriv markets…' : 'Waiting for Deriv connection…'}</option>}
                     </select>
                     <div className='matches-tool__market-price'>
@@ -286,22 +345,22 @@ const MatchesTool = () => {
                     <div className='matches-tool__field'>
                         <label>Ticks</label>
                         <div className='matches-tool__tick-options'>
-                            {TICK_OPTIONS.map(tick => <button type='button' className={selectedTicks === tick ? 'is-selected' : ''} onClick={() => setSelectedTicks(tick)} key={tick}>{tick}</button>)}
+                            {TICK_OPTIONS.map(tick => <button type='button' disabled={running} className={selectedTicks === tick ? 'is-selected' : ''} onClick={() => setSelectedTicks(tick)} key={tick}>{tick}</button>)}
                         </div>
                     </div>
                     <div className='matches-tool__field'>
                         <label>Prediction Digit</label>
                         <div className='matches-tool__prediction-options'>
-                            {DIGITS.map(digit => <button type='button' className={selectedDigit === digit ? 'is-selected' : ''} onClick={() => setSelectedDigit(digit)} key={digit}>{digit}</button>)}
+                            {DIGITS.map(digit => <button type='button' disabled={running} className={selectedDigit === digit ? 'is-selected' : ''} onClick={() => setSelectedDigit(digit)} key={digit}>{digit}</button>)}
                         </div>
                     </div>
                     <div className='matches-tool__money-row'>
                         <div className='matches-tool__field matches-tool__stake'>
                             <label>Stake ({currency})</label>
                             <div className='matches-tool__stake-control'>
-                                <button type='button' aria-label='Decrease stake' onClick={() => setStake(value => Math.max(0.35, Number((value - 0.5).toFixed(2))))}>−</button>
+                                <button type='button' aria-label='Decrease stake' disabled={running} onClick={() => setStake(value => Math.max(0.35, Number((value - 0.5).toFixed(2))))}>−</button>
                                 <strong>{currency} {stake.toFixed(2)}</strong>
-                                <button type='button' aria-label='Increase stake' onClick={() => setStake(value => Number((value + 0.5).toFixed(2)))}>＋</button>
+                                <button type='button' aria-label='Increase stake' disabled={running} onClick={() => setStake(value => Number((value + 0.5).toFixed(2)))}>＋</button>
                             </div>
                         </div>
                         <div className='matches-tool__field matches-tool__payout'>
@@ -309,16 +368,16 @@ const MatchesTool = () => {
                             <div className='matches-tool__payout-value'><strong>{proposal ? `${currency} ${proposal.payout.toFixed(2)}` : quoteLoading ? 'Loading…' : '—'}</strong><b>↑</b></div>
                         </div>
                     </div>
-                    <button className='matches-tool__buy' type='button' disabled={!connected || !proposal || buying || quoteLoading || !symbol} onClick={() => void executeMatch()}>
-                        <span>{buying ? 'PROCESSING…' : '◎ MATCHES'}</span>
-                        <strong>{proposal ? `${(proposal.payout / proposal.ask_price).toFixed(2)}x` : '—'}</strong>
+                    <button className='matches-tool__buy' type='button' disabled={running ? false : (!connected || bestDigit === null || buying || !symbol)} onClick={() => running ? stopContinuousRun() : void startContinuousRun()}>
+                        <span>{running ? '■ STOP' : '◎ RUN MATCHES'}</span>
+                        <strong>{running ? `LOCKED DIGIT ${runDigit}` : bestDigit === null ? 'WAITING FOR TICKS' : `BEST MATCH ${bestDigit}`}</strong>
                     </button>
                     <div className='matches-tool__summary'>
                         <div><span>◎</span><small>Prediction Digit<strong>{selectedDigit}</strong></small></div>
                         <div><span>◷</span><small>Contract Duration<strong>{selectedTicks} Ticks</strong></small></div>
                         <div><span>%</span><small>Observed Frequency<strong>{probabilities[selectedDigit] === null ? '—' : `${(probabilities[selectedDigit] as number).toFixed(1)}%`}</strong></small></div>
                     </div>
-                    <p className='matches-tool__stage-note'>{message || (connected ? 'Live Deriv data · DIGITMATCH · Manual purchase only' : 'Connect and authorize Deriv to load real market data and trading quotes.')}</p>
+                    <p className='matches-tool__stage-note'>{message || (connected ? 'Live Deriv data · DIGITMATCH · Press RUN to trade the current Best Match until its next live appearance.' : 'Connect and authorize Deriv to load real market data and trading quotes.')}</p>
                     {lastResult && <p className='matches-tool__stage-note' role='status'>{lastResult}</p>}
                 </section>
             </div>
