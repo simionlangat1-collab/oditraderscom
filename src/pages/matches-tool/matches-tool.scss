@@ -52,3 +52,50 @@
         min-height: 5rem;
     }
 }
+
+/* Single centered Matches Tool title between the two ODI emblems. */
+.matches-tool__brand-row {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    justify-items: center;
+    gap: .65rem;
+    padding: 0 .65rem 1.2rem;
+}
+.matches-tool__brand-row img {
+    width: 4.5rem;
+    height: 4.5rem;
+}
+.matches-tool__brand-row img:first-child { justify-self: start; }
+.matches-tool__brand-row img:last-child { justify-self: end; }
+.matches-tool__brand-title {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 3.6rem;
+    padding: .65rem 1.25rem;
+    border: 1px solid rgb(255 255 255 / 45%);
+    border-radius: 1.05rem;
+    color: #fff;
+    background: linear-gradient(105deg,#ff9d25 0%,#f044a2 55%,#7900dc 100%);
+    box-shadow: 0 .4rem 1rem rgb(180 47 207 / 28%);
+    font-size: clamp(.95rem,3.4vw,1.2rem);
+    font-weight: 750;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+@media (max-width: 420px) {
+    .matches-tool__brand-row {
+        gap: .35rem;
+        padding: 0 .35rem 1rem;
+    }
+    .matches-tool__brand-row img {
+        width: 3.8rem;
+        height: 3.8rem;
+    }
+    .matches-tool__brand-title {
+        min-height: 3.2rem;
+        padding: .55rem .8rem;
+        font-size: .92rem;
+    }
+}
