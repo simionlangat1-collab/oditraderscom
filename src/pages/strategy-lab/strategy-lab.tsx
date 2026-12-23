@@ -113,6 +113,63 @@ const StrategyLab = () => {
             leader,
         };
     }, [visibleTrades]);
+    // Entry Point ranks digits using the complete loaded history, independently of replay progress.
+    // For each candidate anchor digit, measure the next five ticks' share on each contract's winning side.
+    const entryPoint = useMemo(() => {
+        const horizon = 5;
+        const minimumSamples = 5;
+        if (ticks.length <= horizon) return null;
+
+        const rankDirection = (contract: 'OVER 2' | 'UNDER 7') => {
+            const samples = Array.from({ length: 10 }, () => ({ samples: 0, dominance: 0 }));
+            for (let index = 0; index < ticks.length - horizon; index += 1) {
+                const anchorDigit = ticks[index].digit;
+                if (!Number.isInteger(anchorDigit) || anchorDigit < 0 || anchorDigit > 9) continue;
+                let winningSideTicks = 0;
+                for (let offset = 1; offset <= horizon; offset += 1) {
+                    const nextDigit = ticks[index + offset].digit;
+                    if (contract === 'OVER 2' ? nextDigit > 2 : nextDigit < 7) winningSideTicks += 1;
+                }
+                samples[anchorDigit].samples += 1;
+                samples[anchorDigit].dominance += winningSideTicks / horizon;
+            }
+            return samples
+                .map((item, digit) => ({
+                    digit,
+                    samples: item.samples,
+                    dominance: item.samples ? (item.dominance / item.samples) * 100 : 0,
+                    contract,
+                }))
+                .filter(item => item.samples >= minimumSamples)
+                .sort((a, b) => b.dominance - a.dominance || b.samples - a.samples)[0] ?? null;
+        };
+
+        const over = rankDirection('OVER 2');
+        const under = rankDirection('UNDER 7');
+        if (!over && !under) return null;
+
+        const allOver = trades.filter(trade => trade.contract === 'OVER 2');
+        const allUnder = trades.filter(trade => trade.contract === 'UNDER 7');
+        const overRate = allOver.length ? allOver.filter(trade => trade.won).length / allOver.length : null;
+        const underRate = allUnder.length ? allUnder.filter(trade => trade.won).length / allUnder.length : null;
+
+        let preferred: 'OVER 2' | 'UNDER 7';
+        if (overRate !== null && underRate !== null && overRate !== underRate) {
+            preferred = overRate > underRate ? 'OVER 2' : 'UNDER 7';
+        } else if (overRate !== null && underRate === null) {
+            preferred = 'OVER 2';
+        } else if (underRate !== null && overRate === null) {
+            preferred = 'UNDER 7';
+        } else {
+            preferred = (over?.dominance ?? -1) >= (under?.dominance ?? -1) ? 'OVER 2' : 'UNDER 7';
+        }
+
+        const selected = preferred === 'OVER 2' ? over : under;
+        const fallback = preferred === 'OVER 2' ? under : over;
+        const best = selected ?? fallback;
+        return best ? { ...best, contract: best.contract, horizon } : null;
+    }, [ticks, trades]);
+
     const balanceInput = Number(startingBalance);
     const stakeInput = Number(stake);
     const profitRateInput = Number(winProfitPercent);
@@ -388,6 +445,11 @@ const StrategyLab = () => {
             <section className='strategy-lab__panel strategy-lab__direction-performance'>
                 <div className='strategy-lab__section-heading'>
                     <div><span className='strategy-lab__step'>02A</span><h2>Strategy #6 · Direction Performance</h2></div>
+                    <div className='strategy-lab__entry-point' aria-live='polite'>
+                        <span>ENTRY POINT</span>
+                        <strong>{entryPoint ? entryPoint.digit : '—'}</strong>
+                        <small>{entryPoint ? entryPoint.contract + ' · ' + entryPoint.dominance.toFixed(1) + '% dominance' : 'Load history'}</small>
+                    </div>
                     <span className='strategy-lab__mode'>CONTRACT BREAKDOWN</span>
                 </div>
                 <div className='strategy-lab__direction-grid'>
