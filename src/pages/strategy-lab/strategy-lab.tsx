@@ -331,6 +331,17 @@ const StrategyLab = () => {
         setVisibleTrades([]);
     };
 
+    const handleMarketChange = (nextMarket: string) => {
+        stopReplay();
+        setMarket(nextMarket);
+        setTicks([]);
+        setTrades([]);
+        setVisibleTrades([]);
+        setCursor(-1);
+        cursorRef.current = -1;
+        setError('');
+    };
+
     const replayStatus = useMemo(() => {
         if (loading) return 'LOADING HISTORICAL TICKS';
         if (playing) return replaySpeed === 'MAX' ? 'REPLAYING AT MAX SPEED' : `REPLAYING AT ${replaySpeed}× SPEED`;
@@ -380,7 +391,7 @@ const StrategyLab = () => {
                 </div>
                 <label className='strategy-lab__field'>
                     <span>Volatility market</span>
-                    <select value={market} onChange={event => setMarket(event.target.value)} disabled={loading || playing || demoActive}>
+                    <select value={market} onChange={event => handleMarketChange(event.target.value)} disabled={loading || playing || demoActive}>
                         {marketOptions.map(item => <option value={item.value} key={item.value}>{item.label}</option>)}
                     </select>
                 </label>
