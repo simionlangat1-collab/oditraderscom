@@ -1544,7 +1544,8 @@ g.editing .blocklyEditableText {
  * not alter block definitions, dimensions, connections, inputs or execution.
  */
 .bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-parameters > .blocklyPath,
-.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-restart > .blocklyPath {
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-restart > .blocklyPath,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-bronze-block > .blocklyPath {
     fill: #DDF7F4 !important;
     stroke: #20AFA5 !important;
     stroke-width: 2.5px !important;
