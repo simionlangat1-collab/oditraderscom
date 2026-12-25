@@ -75,7 +75,7 @@ const renderIconicTradingPanels = rootBlock => {
     // Blockly's getParent() does not classify those as parent descendants.
     // Include the actual statement stacks so Market, Trade Type, Contract Type,
     // Target Profit, Stop Loss and Martingale receive their styling classes.
-    const statementBlocks = ['TRADE_OPTIONS', 'RISK_PARAMETERS', 'SUBMARKET'].flatMap(inputName =>
+    const statementBlocks = ['TRADE_OPTIONS', 'INITIALIZATION', 'RISK_PARAMETERS', 'SUBMARKET'].flatMap(inputName =>
         rootBlock.getBlocksInStatement?.(inputName) || []
     );
     const descendants = [...new Set([
@@ -89,7 +89,20 @@ const renderIconicTradingPanels = rootBlock => {
             TRADING_PANEL_GROUPS.forEach(panel => svg.classList.remove(panel.className));
             svg.classList.remove(NUMERIC_INPUT_CLASS);
             svg.classList.remove(GOLD_TEXT_CLASS);
+            svg.classList.remove('odt-trading-panel-bronze-block');
         }
+    });
+
+    // Give the Trade Parameters and Run once at start statement-stack blocks
+    // a presentation-only hook for the bronze-gold block-body skin.
+    const bronzeStackTypes = ['TRADE_OPTIONS', 'INITIALIZATION', 'RISK_PARAMETERS'];
+    bronzeStackTypes.forEach(inputName => {
+        (rootBlock.getBlocksInStatement?.(inputName) || []).forEach(block => {
+            const svg = block.getSvgRoot?.();
+            if (svg && !/^math_number(_positive)?$/.test(block.type)) {
+                svg.classList.add('odt-trading-panel-bronze-block');
+            }
+        });
     });
 
     // Give only the six requested Iconic Bot labels a dedicated gold text hook.
