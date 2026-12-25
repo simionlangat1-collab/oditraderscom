@@ -10,6 +10,7 @@ import './strategy-lab.scss';
 type TickPoint = { epoch: number; quote: number; digit: number };
 type BacktestTrade = { id: number; resultIndex: number; entryDigit: number; contract: 'OVER 2' | 'UNDER 7'; won: boolean };
 type ReplaySpeed = '1' | '5' | '10' | '25' | '50' | '100' | 'MAX';
+type AnalysisTickCount = 30 | 60 | 120 | 1000;
 
 const MARKETS = [
     { label: 'Volatility 10 Index', value: 'R_10' },
@@ -29,7 +30,7 @@ const MARKETS = [
     { label: 'Volatility 100 (1s) Index', value: '1HZ100V' },
 ];
 
-const HISTORY_COUNT = 1000;
+const ANALYSIS_TICK_OPTIONS: AnalysisTickCount[] = [30, 60, 120, 1000];
 
 const buildStrategySixTrades = (ticks: TickPoint[]): BacktestTrade[] => {
     const trades: BacktestTrade[] = [];
@@ -64,6 +65,7 @@ const StrategyLab = () => {
     const [loading, setLoading] = useState(false);
     const [playing, setPlaying] = useState(false);
     const [replaySpeed, setReplaySpeed] = useState<ReplaySpeed>('10');
+    const [analysisTickCount, setAnalysisTickCount] = useState<AnalysisTickCount>(1000);
     const [startingBalance, setStartingBalance] = useState('100');
     const [stake, setStake] = useState('1');
     const [winProfitPercent, setWinProfitPercent] = useState('80');
@@ -248,7 +250,7 @@ const StrategyLab = () => {
                 () => api_base.api.send({
                     ticks_history: market,
                     end: 'latest',
-                    count: HISTORY_COUNT,
+                    count: analysisTickCount,
                     style: 'ticks',
                 }),
                 [],
@@ -329,6 +331,17 @@ const StrategyLab = () => {
         cursorRef.current = -1;
         setCursor(-1);
         setVisibleTrades([]);
+    };
+
+    const handleAnalysisTickCountChange = (nextCount: AnalysisTickCount) => {
+        stopReplay();
+        setAnalysisTickCount(nextCount);
+        setTicks([]);
+        setTrades([]);
+        setVisibleTrades([]);
+        setCursor(-1);
+        cursorRef.current = -1;
+        setError('');
     };
 
     const handleMarketChange = (nextMarket: string) => {
@@ -423,6 +436,18 @@ const StrategyLab = () => {
                 </div>
                 <div className='strategy-lab__progress'><span style={{ width: progress + '%' }} /></div>
                 <div className='strategy-lab__replay-controls'>
+                    <label className='strategy-lab__speed-field'>
+                        <span>Analysis tick count</span>
+                        <select
+                            value={analysisTickCount}
+                            onChange={event => handleAnalysisTickCountChange(Number(event.target.value) as AnalysisTickCount)}
+                            disabled={playing || loading}
+                        >
+                            {ANALYSIS_TICK_OPTIONS.map(count => (
+                                <option value={count} key={count}>{count}/{count} · {count === 30 ? 'Quick' : count === 60 ? 'Short' : count === 120 ? 'Medium' : 'Full'}</option>
+                            ))}
+                        </select>
+                    </label>
                     <label className='strategy-lab__speed-field'>
                         <span>Replay speed</span>
                         <select value={replaySpeed} onChange={event => setReplaySpeed(event.target.value as ReplaySpeed)} disabled={playing || loading}>
