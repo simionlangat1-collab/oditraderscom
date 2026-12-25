@@ -1654,6 +1654,18 @@ g.editing .blocklyEditableText {
     color: #D4AF37 !important;
 }
 
+/* ODI TRADERS — final override for the explicitly tagged Trade Parameters
+ * and Run once at start stack blocks. These blocks may also carry root-header
+ * descendants, so they must be targeted by their dedicated class rather than
+ * the generic :not(:has(header)) selector above.
+ */
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-bronze-block > .blocklyPath {
+    fill: #B88632 !important;
+    stroke: #8C641F !important;
+    stroke-width: 1.25px !important;
+    filter: drop-shadow(0 1px 1px rgb(77 48 8 / 28%)) !important;
+}
+
 /* ODI TRADERS — bronze-gold finish for the previously black Blockly block bodies only.
  * Excludes the three pale Iconic Bot panels, their numeric shadow blocks, and
  * section-header panels. Field pills, labels, workspace, geometry and behavior
