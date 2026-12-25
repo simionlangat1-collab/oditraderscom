@@ -138,8 +138,8 @@ const SuperAnalysisTool = () => {
         const minimumSamples = 30;
         const minimumEdge = 4;
         const candidates = DIGITS.map(digit => {
-            const following = analysisTicks.slice(0, -1)
-                .map((tick, index) => ({ trigger: tick.digit, next: analysisTicks[index + 1].digit }))
+            const following = ticks.slice(0, -1)
+                .map((tick, index) => ({ trigger: tick.digit, next: ticks[index + 1].digit }))
                 .filter(pair => pair.trigger === digit);
             const overWins = following.filter(pair => pair.next > 2).length;
             const underWins = following.filter(pair => pair.next < 7).length;
@@ -161,15 +161,21 @@ const SuperAnalysisTool = () => {
         return {
             over: choose('over'),
             under: choose('under'),
-            ready: analysisTicks.length >= minimumSamples + 1,
+            ready: ticks.length >= minimumSamples + 1,
             baseline,
         };
-    }, [analysisTicks]);
+    }, [ticks]);
     const [hotDigit, setHotDigit] = React.useState<(typeof hotDigitCandidates)[number] | null>(null);
     const hotDigitRef = React.useRef<(typeof hotDigitCandidates)[number] | null>(null);
     const hotDigitChallengeRef = React.useRef<{ digit: number; confirmations: number } | null>(null);
     const hotDigitHoldTicksRef = React.useRef(0);
     const hotDigitEvaluationCounterRef = React.useRef(0);
+
+    // Never mix the previous market's history into a new market's entry analysis.
+    React.useEffect(() => {
+        setTicks([]);
+        setBotLiveTick(null);
+    }, [market]);
 
     // Reset the confirmation engine when the market or analysis window changes.
     React.useEffect(() => {
