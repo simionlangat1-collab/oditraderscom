@@ -147,24 +147,133 @@ const SuperAnalysisTool = () => {
             const underRate = following.length ? underWins / following.length * 100 : 0;
             return { digit, samples: following.length, overRate, underRate };
         });
-        const choose = (contract: 'over' | 'under') => {
-            const ranked = candidates
-                .map(item => ({
-                    ...item,
-                    rate: contract === 'over' ? item.overRate : item.underRate,
-                }))
-                .sort((left, right) => right.rate - left.rate || right.samples - left.samples || left.digit - right.digit);
-            const best = ranked[0];
-            if (!best || best.samples < minimumSamples || best.rate < baseline + minimumEdge) return null;
-            return best;
-        };
+        const rank = (contract: 'over' | 'under') => candidates
+            .map(item => ({
+                ...item,
+                rate: contract === 'over' ? item.overRate : item.underRate,
+            }))
+            .sort((left, right) => right.rate - left.rate || right.samples - left.samples || left.digit - right.digit);
+        const overCandidates = rank('over');
+        const underCandidates = rank('under');
+        const qualifies = (item: (typeof overCandidates)[number]) =>
+            item.samples >= minimumSamples && item.rate >= baseline + minimumEdge;
         return {
-            over: choose('over'),
-            under: choose('under'),
+            over: overCandidates.find(qualifies) || null,
+            under: underCandidates.find(qualifies) || null,
+            overCandidates,
+            underCandidates,
             ready: ticks.length >= minimumSamples + 1,
             baseline,
         };
     }, [ticks]);
+
+    type StableEntrySignal = { digit: number; samples: number; rate: number };
+    const [stableSmartEntry, setStableSmartEntry] = React.useState<{
+        over: StableEntrySignal | null;
+        under: StableEntrySignal | null;
+    }>({ over: null, under: null });
+    const stableEntryRefs = React.useRef<{
+        over: StableEntrySignal | null;
+        under: StableEntrySignal | null;
+    }>({ over: null, under: null });
+    const entryChallenges = React.useRef<{
+        over: { digit: number; confirmations: number } | null;
+        under: { digit: number; confirmations: number } | null;
+    }>({ over: null, under: null });
+    const entryMarketRef = React.useRef(market);
+
+    // Reset both recommendation locks when the selected market changes. The
+    // first calculation for the new market is intentionally skipped so stale
+    // history from the previous render cannot seed a recommendation.
+    React.useEffect(() => {
+        if (entryMarketRef.current === market) return;
+        entryMarketRef.current = market;
+        stableEntryRefs.current = { over: null, under: null };
+        entryChallenges.current = { over: null, under: null };
+        setStableSmartEntry({ over: null, under: null });
+    }, [market]);
+
+    // Re-evaluate on every tick, but require a challenger to remain the best
+    // qualified digit for five consecutive ticks and beat the incumbent by at
+    // least three percentage points before switching. This adds hysteresis
+    // without freezing the recommendation; OVER and UNDER have separate locks.
+    React.useEffect(() => {
+        if (entryMarketRef.current !== market) return;
+        const minimumSamples = 30;
+        const minimumRate = smartEntry.baseline + 4;
+        const switchMargin = 3;
+        const confirmationsRequired = 5;
+
+        (['over', 'under'] as const).forEach(contract => {
+            const ranked = contract === 'over' ? smartEntry.overCandidates : smartEntry.underCandidates;
+            const qualifies = (item: (typeof ranked)[number]) =>
+                item.samples >= minimumSamples && item.rate >= minimumRate;
+            const challenger = ranked.find(qualifies) || null;
+            let incumbent = stableEntryRefs.current[contract];
+            const incumbentCurrent = incumbent
+                ? ranked.find(item => item.digit === incumbent!.digit) || null
+                : null;
+
+            if (incumbentCurrent) {
+                incumbent = {
+                    digit: incumbentCurrent.digit,
+                    samples: incumbentCurrent.samples,
+                    rate: incumbentCurrent.rate,
+                };
+                stableEntryRefs.current[contract] = incumbent;
+            }
+
+            if (!challenger) {
+                entryChallenges.current[contract] = null;
+                setStableSmartEntry(previous => ({ ...previous, [contract]: null }));
+                return;
+            }
+
+            const nextSignal = {
+                digit: challenger.digit,
+                samples: challenger.samples,
+                rate: challenger.rate,
+            };
+
+            if (!incumbent || challenger.digit === incumbent.digit) {
+                stableEntryRefs.current[contract] = nextSignal;
+                entryChallenges.current[contract] = null;
+                setStableSmartEntry(previous => ({ ...previous, [contract]: nextSignal }));
+                return;
+            }
+
+            const incumbentStillQualifies = incumbentCurrent !== null && qualifies(incumbentCurrent);
+            const hasRequiredImprovement = !incumbentStillQualifies ||
+                challenger.rate >= incumbent.rate + switchMargin;
+
+            if (!hasRequiredImprovement) {
+                entryChallenges.current[contract] = null;
+                setStableSmartEntry(previous => ({
+                    ...previous,
+                    [contract]: incumbentStillQualifies ? incumbent : null,
+                }));
+                return;
+            }
+
+            const challenge = entryChallenges.current[contract];
+            if (challenge?.digit === challenger.digit) {
+                challenge.confirmations += 1;
+            } else {
+                entryChallenges.current[contract] = { digit: challenger.digit, confirmations: 1 };
+            }
+
+            if (entryChallenges.current[contract]!.confirmations >= confirmationsRequired) {
+                stableEntryRefs.current[contract] = nextSignal;
+                entryChallenges.current[contract] = null;
+                setStableSmartEntry(previous => ({ ...previous, [contract]: nextSignal }));
+            } else {
+                setStableSmartEntry(previous => ({
+                    ...previous,
+                    [contract]: incumbentStillQualifies ? incumbent : null,
+                }));
+            }
+        });
+    }, [smartEntry, market]);
     const [hotDigit, setHotDigit] = React.useState<(typeof hotDigitCandidates)[number] | null>(null);
     const hotDigitRef = React.useRef<(typeof hotDigitCandidates)[number] | null>(null);
     const hotDigitChallengeRef = React.useRef<{ digit: number; confirmations: number } | null>(null);
@@ -644,13 +753,13 @@ const SuperAnalysisTool = () => {
                                         <span className='super-analysis-tool__hot-wait'>NEED {hotDigitSliceSize * 3} TICKS</span>
                                     )}
                                 </div>
-                                <div className={`super-analysis-tool__entry-digit ${smartEntry.over ? 'is-qualified' : ''}`} role='status' aria-label={smartEntry.over ? `OVER 2 suggested entry digit ${smartEntry.over.digit}, observed next tick win rate ${smartEntry.over.rate.toFixed(1)} percent over ${smartEntry.over.samples} samples` : 'OVER 2 entry digit collecting evidence'}>
+                                <div className={`super-analysis-tool__entry-digit ${stableSmartEntry.over ? 'is-qualified' : ''}`} role='status' aria-label={stableSmartEntry.over ? `OVER 2 suggested entry digit ${stableSmartEntry.over.digit}, observed next tick win rate ${stableSmartEntry.over.rate.toFixed(1)} percent over ${stableSmartEntry.over.samples} samples` : 'OVER 2 entry digit collecting evidence'}>
                                     <span className='super-analysis-tool__entry-label'>OVER 2 ENTRY</span>
-                                    {smartEntry.over ? <><strong>{smartEntry.over.digit}</strong><small>{smartEntry.over.rate.toFixed(0)}% · n={smartEntry.over.samples}</small></> : <small>{smartEntry.ready ? 'NO EDGE' : 'COLLECTING'}</small>}
+                                    {stableSmartEntry.over ? <><strong>{stableSmartEntry.over.digit}</strong><small>{stableSmartEntry.over.rate.toFixed(0)}% · n={stableSmartEntry.over.samples}</small></> : <small>{smartEntry.ready ? 'NO EDGE' : 'COLLECTING'}</small>}
                                 </div>
-                                <div className={`super-analysis-tool__entry-digit ${smartEntry.under ? 'is-qualified' : ''}`} role='status' aria-label={smartEntry.under ? `UNDER 7 suggested entry digit ${smartEntry.under.digit}, observed next tick win rate ${smartEntry.under.rate.toFixed(1)} percent over ${smartEntry.under.samples} samples` : 'UNDER 7 entry digit collecting evidence'}>
+                                <div className={`super-analysis-tool__entry-digit ${stableSmartEntry.under ? 'is-qualified' : ''}`} role='status' aria-label={stableSmartEntry.under ? `UNDER 7 suggested entry digit ${stableSmartEntry.under.digit}, observed next tick win rate ${stableSmartEntry.under.rate.toFixed(1)} percent over ${stableSmartEntry.under.samples} samples` : 'UNDER 7 entry digit collecting evidence'}>
                                     <span className='super-analysis-tool__entry-label'>UNDER 7 ENTRY</span>
-                                    {smartEntry.under ? <><strong>{smartEntry.under.digit}</strong><small>{smartEntry.under.rate.toFixed(0)}% · n={smartEntry.under.samples}</small></> : <small>{smartEntry.ready ? 'NO EDGE' : 'COLLECTING'}</small>}
+                                    {stableSmartEntry.under ? <><strong>{stableSmartEntry.under.digit}</strong><small>{stableSmartEntry.under.rate.toFixed(0)}% · n={stableSmartEntry.under.samples}</small></> : <small>{smartEntry.ready ? 'NO EDGE' : 'COLLECTING'}</small>}
                                 </div>
                             </div>
 
