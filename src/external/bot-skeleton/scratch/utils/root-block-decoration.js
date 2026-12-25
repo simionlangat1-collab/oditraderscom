@@ -97,10 +97,19 @@ const renderIconicTradingPanels = rootBlock => {
     // a presentation-only hook for the bronze-gold block-body skin.
     const bronzeStackTypes = ['TRADE_OPTIONS', 'INITIALIZATION', 'RISK_PARAMETERS'];
     bronzeStackTypes.forEach(inputName => {
-        (rootBlock.getBlocksInStatement?.(inputName) || []).forEach(block => {
-            const svg = block.getSvgRoot?.();
-            if (svg && !/^math_number(_positive)?$/.test(block.type)) {
-                svg.classList.add('odt-trading-panel-bronze-block');
+        // getBlocksInStatement returns only the first block in a statement
+        // stack. Walk each next-connection so every block in Trade Parameters
+        // and Run once at start receives the same visual-only class.
+        (rootBlock.getBlocksInStatement?.(inputName) || []).forEach(firstBlock => {
+            let block = firstBlock;
+            const visited = new Set();
+            while (block && !visited.has(block)) {
+                visited.add(block);
+                const svg = block.getSvgRoot?.();
+                if (svg && !/^math_number(_positive)?$/.test(block.type)) {
+                    svg.classList.add('odt-trading-panel-bronze-block');
+                }
+                block = block.getNextBlock?.() || block.nextConnection?.targetBlock?.() || null;
             }
         });
     });
