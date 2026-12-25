@@ -1652,3 +1652,15 @@ g.editing .blocklyEditableText {
     fill: #D4AF37 !important;
     color: #D4AF37 !important;
 }
+
+/* ODI TRADERS — bronze-gold finish for the previously black Blockly block bodies only.
+ * Excludes the three pale Iconic Bot panels, their numeric shadow blocks, and
+ * section-header panels. Field pills, labels, workspace, geometry and behavior
+ * retain their existing styles; this changes only the SVG block-body surfaces.
+ */
+.bot-builder .blocklySvg .blocklyDraggable:not(.odt-trading-panel-parameters):not(.odt-trading-panel-restart):not(.odt-trading-panel-trade-options):not(.odt-trading-panel-numeric-input):not(:has(.blocklyTextRootBlockHeader)) > .blocklyPath {
+    fill: #B88632 !important;
+    stroke: #8C641F !important;
+    stroke-width: 1.25px !important;
+    filter: drop-shadow(0 1px 1px rgb(77 48 8 / 28%)) !important;
+}
