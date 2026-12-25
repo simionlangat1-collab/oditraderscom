@@ -129,6 +129,42 @@ const SuperAnalysisTool = () => {
             b.score - a.score || b.consistency - a.consistency || b.growth - a.growth || a.digit - b.digit
         );
     }, [analysisTicks, hotDigitSliceSize]);
+    // Recommend a manual Entry Point independently for OVER 2 and UNDER 7.
+    // For each possible trigger digit, measure the next observed tick's contract
+    // outcome. A recommendation is withheld until the sample is meaningful and
+    // its observed rate clears the contract's theoretical baseline by a margin.
+    const smartEntry = React.useMemo(() => {
+        const baseline = 70;
+        const minimumSamples = 30;
+        const minimumEdge = 4;
+        const candidates = DIGITS.map(digit => {
+            const following = analysisTicks.slice(0, -1)
+                .map((tick, index) => ({ trigger: tick.digit, next: analysisTicks[index + 1].digit }))
+                .filter(pair => pair.trigger === digit);
+            const overWins = following.filter(pair => pair.next > 2).length;
+            const underWins = following.filter(pair => pair.next < 7).length;
+            const overRate = following.length ? overWins / following.length * 100 : 0;
+            const underRate = following.length ? underWins / following.length * 100 : 0;
+            return { digit, samples: following.length, overRate, underRate };
+        });
+        const choose = (contract: 'over' | 'under') => {
+            const ranked = candidates
+                .map(item => ({
+                    ...item,
+                    rate: contract === 'over' ? item.overRate : item.underRate,
+                }))
+                .sort((left, right) => right.rate - left.rate || right.samples - left.samples || left.digit - right.digit);
+            const best = ranked[0];
+            if (!best || best.samples < minimumSamples || best.rate < baseline + minimumEdge) return null;
+            return best;
+        };
+        return {
+            over: choose('over'),
+            under: choose('under'),
+            ready: analysisTicks.length >= minimumSamples + 1,
+            baseline,
+        };
+    }, [analysisTicks]);
     const [hotDigit, setHotDigit] = React.useState<(typeof hotDigitCandidates)[number] | null>(null);
     const hotDigitRef = React.useRef<(typeof hotDigitCandidates)[number] | null>(null);
     const hotDigitChallengeRef = React.useRef<{ digit: number; confirmations: number } | null>(null);
@@ -601,6 +637,14 @@ const SuperAnalysisTool = () => {
                                     ) : (
                                         <span className='super-analysis-tool__hot-wait'>NEED {hotDigitSliceSize * 3} TICKS</span>
                                     )}
+                                </div>
+                                <div className={`super-analysis-tool__entry-digit ${smartEntry.over ? 'is-qualified' : ''}`} role='status' aria-label={smartEntry.over ? `OVER 2 suggested entry digit ${smartEntry.over.digit}, observed next tick win rate ${smartEntry.over.rate.toFixed(1)} percent over ${smartEntry.over.samples} samples` : 'OVER 2 entry digit collecting evidence'}>
+                                    <span className='super-analysis-tool__entry-label'>OVER 2 ENTRY</span>
+                                    {smartEntry.over ? <><strong>{smartEntry.over.digit}</strong><small>{smartEntry.over.rate.toFixed(0)}% · n={smartEntry.over.samples}</small></> : <small>{smartEntry.ready ? 'NO EDGE' : 'COLLECTING'}</small>}
+                                </div>
+                                <div className={`super-analysis-tool__entry-digit ${smartEntry.under ? 'is-qualified' : ''}`} role='status' aria-label={smartEntry.under ? `UNDER 7 suggested entry digit ${smartEntry.under.digit}, observed next tick win rate ${smartEntry.under.rate.toFixed(1)} percent over ${smartEntry.under.samples} samples` : 'UNDER 7 entry digit collecting evidence'}>
+                                    <span className='super-analysis-tool__entry-label'>UNDER 7 ENTRY</span>
+                                    {smartEntry.under ? <><strong>{smartEntry.under.digit}</strong><small>{smartEntry.under.rate.toFixed(0)}% · n={smartEntry.under.samples}</small></> : <small>{smartEntry.ready ? 'NO EDGE' : 'COLLECTING'}</small>}
                                 </div>
                             </div>
 
