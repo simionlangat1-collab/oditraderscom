@@ -14,7 +14,7 @@ import BotBuilderTourHandler from '../tutorials/dbot-tours/bot-builder-tour';
 import QuickStrategy1 from './quick-strategy';
 import WorkspaceWrapper from './workspace-wrapper';
 import SuperAnalysisTool from './super-analysis-tool';
-import matches_bot_xml from '@/external/bot-skeleton/scratch/xml/main.xml?raw';
+import matches_bot_xml from '@/xml/odi-matches.xml?raw';
 
 const BotBuilder = observer(() => {
     const { dashboard, app, run_panel, toolbar, quick_strategy, blockly_store } = useStore();
@@ -33,6 +33,7 @@ const BotBuilder = observer(() => {
 
         try {
             workspace.clear();
+            workspace.odt_is_matches_bot = false;
             window.Blockly.Xml.domToWorkspace(window.Blockly.utils.xml.textToDom(xml), workspace);
             workspace.strategy_to_load = xml;
             window.Blockly.getMainWorkspace().strategy_to_load = xml;
@@ -88,6 +89,7 @@ const BotBuilder = observer(() => {
 
             try {
                 workspace.clear();
+                workspace.odt_is_matches_bot = true;
                 window.Blockly.Xml.domToWorkspace(
                     window.Blockly.utils.xml.textToDom(matches_bot_xml),
                     workspace
