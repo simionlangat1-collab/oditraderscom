@@ -29,7 +29,7 @@ describe('Matches scanner digit analysis', () => {
     it('selects from training data and validates against a separate holdout segment', () => {
         const ticks: MatchesTick[] = [];
         for (let index = 0; index < 700; index += 1) {
-            ticks.push({ quote: index, epoch: index, digit: index % 5 === 0 ? 7 : index % 10 });
+            ticks.push({ quote: index, epoch: index, digit: index % 10 === 0 ? 7 : index % 10 });
         }
         for (let index = 700; index < 1000; index += 1) {
             ticks.push({ quote: index, epoch: index, digit: index % 5 === 0 ? 7 : index % 10 });
