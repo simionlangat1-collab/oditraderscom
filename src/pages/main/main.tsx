@@ -440,6 +440,7 @@ const AppWrapper = observer(() => {
                                         );
                                         handleTabChange(BOT_BUILDER);
                                     }}
+                                    onOpenMatchesBot={() => handleTabChange(BOT_BUILDER)}
                                 />
                             </div>
                             <div
