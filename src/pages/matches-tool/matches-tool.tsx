@@ -1,75 +1,245 @@
-import React from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { api_base } from '@/external/bot-skeleton';
+import {
+    analyzeMarketTicks,
+    getLastDigit,
+    rankMarketAnalyses,
+    sortVolatilityMarkets,
+    type MarketAnalysis,
+    type MatchesTick,
+    type VolatilityMarket,
+} from './matches-scanner-engine';
 import './matches-tool.scss';
 
-const MatchesTool = () => (
-    <main className='matches-tool'>
-        <div className='matches-tool__shell'>
-            <div className='matches-tool__logos' aria-label='ODI Traders'>
-                <div className='matches-tool__logo'><small>♛</small><span>B</span></div>
-                <div className='matches-tool__logo'><small>♛</small><span>B</span></div>
-            </div>
+type ScanState = 'idle' | 'connecting' | 'scanning' | 'complete' | 'error';
 
-            <nav className='matches-tool__tabs' aria-label='Trading sections'>
-                <span className='matches-tool__tab'>🤖 Free Bots</span>
-                <span className='matches-tool__tab'>📊 Trade Center</span>
-                <span className='matches-tool__tab matches-tool__tab--active' aria-current='page'>🎯 Matches Tool</span>
-            </nav>
+const HISTORY_TICKS = 1000;
 
-            <header className='matches-tool__heading'>
-                <h1>Market <span>Scanner</span></h1>
-                <div className='matches-tool__status'>
-                    <i aria-hidden='true' />
-                    B AI ENGINE V2.0 <b>•</b> UI PREVIEW
+const MatchesTool = () => {
+    const [markets, setMarkets] = useState<VolatilityMarket[]>([]);
+    const [results, setResults] = useState<MarketAnalysis[]>([]);
+    const [scanState, setScanState] = useState<ScanState>('idle');
+    const [progress, setProgress] = useState(0);
+    const [currentMarket, setCurrentMarket] = useState('');
+    const [scanMessage, setScanMessage] = useState('Connect your Deriv account to scan Volatility markets.');
+    const [connectionReady, setConnectionReady] = useState(false);
+    const scanLock = useRef(false);
+    const mounted = useRef(true);
+
+    useEffect(() => {
+        mounted.current = true;
+        const syncConnection = () => {
+            const ready = Boolean(api_base.api && api_base.api.connection?.readyState === 1);
+            setConnectionReady(ready);
+            if (ready) {
+                const cached = api_base.has_active_symbols && api_base.active_symbols.length
+                    ? api_base.active_symbols
+                    : [];
+                if (cached.length && !markets.length) {
+                    setMarkets(sortVolatilityMarkets(cached));
+                }
+            }
+        };
+        syncConnection();
+        const interval = window.setInterval(syncConnection, 750);
+        return () => {
+            mounted.current = false;
+            window.clearInterval(interval);
+        };
+    }, [markets.length]);
+
+    const scanMarkets = useCallback(async () => {
+        if (scanLock.current) return;
+        const sharedApi = api_base.api as any;
+        if (!sharedApi || sharedApi.connection?.readyState !== 1) {
+            setScanState('error');
+            setScanMessage('Deriv connection is not ready. Please reconnect your account and try again.');
+            return;
+        }
+
+        scanLock.current = true;
+        setScanState('connecting');
+        setProgress(0);
+        setCurrentMarket('');
+        setResults([]);
+        setScanMessage('Discovering tradable Volatility markets…');
+
+        try {
+            const activeSymbols = api_base.has_active_symbols && api_base.active_symbols.length
+                ? api_base.active_symbols
+                : await api_base.getActiveSymbols();
+            const eligibleMarkets = sortVolatilityMarkets(activeSymbols || []);
+            if (!eligibleMarkets.length) {
+                throw new Error('No tradable Volatility markets were returned by Deriv.');
+            }
+            if (!mounted.current) return;
+            setMarkets(eligibleMarkets);
+            setScanState('scanning');
+            setScanMessage(`Collecting up to ${HISTORY_TICKS.toLocaleString()} historical ticks from each of ${eligibleMarkets.length} Volatility markets.`);
+
+            const analyses: MarketAnalysis[] = [];
+            const precisionMap = (api_base.pip_sizes || {}) as Record<string, number>;
+            for (let index = 0; index < eligibleMarkets.length; index += 1) {
+                if (!mounted.current) return;
+                const market = eligibleMarkets[index];
+                setCurrentMarket(market.display_name);
+                try {
+                    const response = await sharedApi.send({
+                        ticks_history: market.symbol,
+                        adjust_start_time: 1,
+                        count: HISTORY_TICKS,
+                        end: 'latest',
+                        style: 'ticks',
+                    });
+                    if (response?.error) {
+                        throw new Error(response.error.message || response.error.code || 'Historical tick request failed.');
+                    }
+                    const prices: (number | string)[] = response?.history?.prices || [];
+                    const times: number[] = response?.history?.times || [];
+                    const precision = precisionMap[market.symbol];
+                    const ticks: MatchesTick[] = prices.map((price, tickIndex) => ({
+                        quote: Number(price),
+                        epoch: Number(times[tickIndex] || 0),
+                        digit: getLastDigit(price, precision),
+                    })).filter(tick =>
+                        Number.isFinite(tick.quote) &&
+                        Number.isFinite(tick.epoch) &&
+                        tick.digit >= 0 &&
+                        tick.digit <= 9
+                    );
+
+                    const analysis = analyzeMarketTicks(market, ticks, eligibleMarkets.length * 10);
+                    if (analysis) analyses.push(analysis);
+                } catch (marketError: any) {
+                    // A single unavailable symbol must not stop the remaining Volatility markets.
+                    console.warn(`Matches scanner skipped ${market.symbol}:`, marketError?.message || marketError);
+                }
+                setProgress(Math.round(((index + 1) / eligibleMarkets.length) * 100));
+            }
+
+            const ranked = rankMarketAnalyses(analyses);
+            if (!mounted.current) return;
+            setResults(ranked);
+            setCurrentMarket('');
+            setScanState('complete');
+            const qualifiedCount = ranked.filter(item => item.qualified).length;
+            setScanMessage(
+                ranked.length
+                    ? qualifiedCount
+                        ? `Completed ${eligibleMarkets.length} market checks. ${qualifiedCount} candidate(s) passed the statistical quality gate.`
+                        : `Completed ${eligibleMarkets.length} market checks. No candidate passed the statistical quality gate — NO TRADE.`
+                    : 'The scan completed, but none of the markets returned enough usable history for validation.'
+            );
+        } catch (error: any) {
+            if (!mounted.current) return;
+            setScanState('error');
+            setScanMessage(error?.message || 'The Volatility market scan could not be completed.');
+        } finally {
+            scanLock.current = false;
+        }
+    }, []);
+
+    const bestQualified = results.find(result => result.qualified);
+    const isBusy = scanState === 'connecting' || scanState === 'scanning';
+
+    return (
+        <main className='matches-tool'>
+            <div className='matches-tool__shell'>
+                <div className='matches-tool__logos' aria-label='ODI Traders'>
+                    <div className='matches-tool__logo'><small>♛</small><span>B</span></div>
+                    <div className='matches-tool__logo'><small>♛</small><span>B</span></div>
                 </div>
-            </header>
 
-            <section className='matches-tool__scanner' aria-label='Market scanner preview'>
-                <div className='matches-tool__radar-wrap'>
-                    <div className='matches-tool__wave matches-tool__wave--one' />
-                    <div className='matches-tool__wave matches-tool__wave--two' />
-                    <div className='matches-tool__wave matches-tool__wave--three' />
-                    <div className='matches-tool__radar'>
-                        <div className='matches-tool__radar-glow' />
-                        <b>ASK AI</b>
-                        <p>TAP TO SCAN</p>
-                        <small>✦ &nbsp; ✦ &nbsp; ✦</small>
+                <nav className='matches-tool__tabs' aria-label='Trading sections'>
+                    <span className='matches-tool__tab'>🤖 Free Bots</span>
+                    <span className='matches-tool__tab'>📊 Trade Center</span>
+                    <span className='matches-tool__tab matches-tool__tab--active' aria-current='page'>🎯 Matches Tool</span>
+                </nav>
+
+                <header className='matches-tool__heading'>
+                    <h1>Market <span>Scanner</span></h1>
+                    <div className='matches-tool__status'>
+                        <i aria-hidden='true' />
+                        {connectionReady ? 'DERIV CONNECTED' : 'WAITING FOR DERIV'}
+                        <b>•</b> MATCHES ONLY
                     </div>
-                </div>
-                <div className='matches-tool__scan-row'>
-                    <span>📶 NEURAL SCAN</span>
-                    <span>READY</span>
-                </div>
-                <div className='matches-tool__progress'><i /></div>
-                <button className='matches-tool__scan-button' type='button' disabled>
-                    🎯 SCAN MATCHES
-                </button>
-                <p className='matches-tool__preview-note'>Scanner engine connection is coming next.</p>
-            </section>
+                </header>
 
-            <section className='matches-tool__info-card'>
-                <h2>📊 Market <span>Scanner</span></h2>
-                <div className='matches-tool__feature'>
-                    <div className='matches-tool__feature-icon'>📄</div>
-                    <div><b>Real historical ticks</b><span>Accurate tick data</span></div>
-                </div>
-                <div className='matches-tool__feature'>
-                    <div className='matches-tool__feature-icon'>📈</div>
-                    <div><b>Live frequency analysis</b><span>Real-time signal detection</span></div>
-                </div>
-                <div className='matches-tool__feature'>
-                    <div className='matches-tool__feature-icon'>📊</div>
-                    <div><b>Best Market: Volatility 10 Index</b><span>Top performing market</span></div>
-                </div>
-            </section>
+                <section className='matches-tool__scanner' aria-label='Volatility Matches market scanner'>
+                    <div className='matches-tool__radar-wrap'>
+                        <div className='matches-tool__wave matches-tool__wave--one' />
+                        <div className='matches-tool__wave matches-tool__wave--two' />
+                        <div className='matches-tool__wave matches-tool__wave--three' />
+                        <div className='matches-tool__radar'>
+                            <div className='matches-tool__radar-glow' />
+                            <b>{isBusy ? 'SCANNING' : 'MATCHES AI'}</b>
+                            <p>{isBusy ? `${progress}% COMPLETE` : 'VOLATILITY RADAR'}</p>
+                            <small>✦ &nbsp; ✦ &nbsp; ✦</small>
+                        </div>
+                    </div>
+                    <div className='matches-tool__scan-row'>
+                        <span>📶 VOLATILITY MARKETS</span>
+                        <span>{markets.length ? `${markets.length} FOUND` : connectionReady ? 'DISCOVERING' : 'OFFLINE'}</span>
+                    </div>
+                    <div className='matches-tool__progress'><i style={{ width: `${progress}%` }} /></div>
+                    <button className='matches-tool__scan-button' type='button' onClick={scanMarkets} disabled={!connectionReady || isBusy}>
+                        {isBusy ? '⏳ SCANNING VOLATILITY MARKETS…' : '🎯 SCAN ALL MATCHES MARKETS'}
+                    </button>
+                    <p className='matches-tool__preview-note' role='status'>{scanMessage}</p>
+                    {currentMarket && <p className='matches-tool__preview-note'>Currently checking: <strong>{currentMarket}</strong></p>}
+                </section>
 
-            <section className='matches-tool__matrix'>
-                <small>▦ CONTRACT STRATEGY MATRIX</small>
-                <h2>Big Box</h2>
-                <p>RISE / FALL <b>•</b> MATCHES / DIFFERS <b>•</b> OVER / UNDER <b>•</b> EVEN / ODD</p>
-                <div className='matches-tool__cube' aria-hidden='true'>🧊</div>
-            </section>
-        </div>
-    </main>
-);
+                <section className='matches-tool__info-card'>
+                    <h2>📊 Matches <span>Intelligence</span></h2>
+                    <div className='matches-tool__feature'>
+                        <div className='matches-tool__feature-icon'>📄</div>
+                        <div><b>Historical tick validation</b><span>Up to 1,000 real ticks per market</span></div>
+                    </div>
+                    <div className='matches-tool__feature'>
+                        <div className='matches-tool__feature-icon'>🔟</div>
+                        <div><b>All ten Match digits</b><span>Digits 0–9 evaluated independently</span></div>
+                    </div>
+                    <div className='matches-tool__feature'>
+                        <div className='matches-tool__feature-icon'>🛡️</div>
+                        <div><b>Out-of-sample quality gate</b><span>Validation against the 10% random baseline</span></div>
+                    </div>
+                </section>
+
+                <section className='matches-tool__matrix'>
+                    <small>▦ MATCHES CONTRACT INTELLIGENCE</small>
+                    <h2>{bestQualified ? 'Best Validated Match' : scanState === 'complete' ? 'NO TRADE' : 'Awaiting Scan'}</h2>
+                    {bestQualified ? (
+                        <>
+                            <p><strong>{bestQualified.displayName}</strong> · Prediction digit <strong>{bestQualified.candidate.digit}</strong></p>
+                            <p>Validation rate: {(bestQualified.candidate.validationRate * 100).toFixed(2)}% · Adjusted p-value: {bestQualified.candidate.adjustedPValue.toFixed(4)}</p>
+                        </>
+                    ) : (
+                        <p>Only a candidate that passes independent statistical validation can be recommended. No guaranteed wins.</p>
+                    )}
+                    <div className='matches-tool__cube' aria-hidden='true'>🎯</div>
+                </section>
+
+                {results.length > 0 && (
+                    <section className='matches-tool__info-card matches-tool__results'>
+                        <h2>🏆 Market <span>Rankings</span></h2>
+                        {results.map((result, index) => (
+                            <div className='matches-tool__feature' key={result.symbol}>
+                                <div className='matches-tool__feature-icon'>{result.qualified ? '🏆' : `#${index + 1}`}</div>
+                                <div>
+                                    <b>{result.displayName} · Digit {result.candidate.digit}</b>
+                                    <span>
+                                        Validation {(result.candidate.validationRate * 100).toFixed(1)}% ·
+                                        Training {(result.candidate.trainingRate * 100).toFixed(1)}% ·
+                                        {result.qualified ? ' PASSED' : ' NOT VALIDATED'}
+                                    </span>
+                                </div>
+                            </div>
+                        ))}
+                    </section>
+                )}
+            </div>
+        </main>
+    );
+};
 
 export default MatchesTool;
