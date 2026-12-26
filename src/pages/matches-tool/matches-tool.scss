@@ -1,59 +1,15 @@
-.matches-tool{box-sizing:border-box;width:100%;min-height:var(--tab-content-height-mobile,calc(100dvh - 12rem));padding:1.2rem 1rem 2.4rem;overflow-x:hidden;color:#15213a;background:#f7f9fc;font-family:inherit}.matches-tool *{box-sizing:border-box}.matches-tool button{font:inherit}.matches-tool__shell{width:100%;max-width:68rem;margin:0 auto}.matches-tool__brand-row{display:flex;align-items:center;justify-content:space-between;padding:0 1.1rem 1.2rem}.matches-tool__brand-row img{width:4.5rem;height:4.5rem;object-fit:contain;filter:drop-shadow(0 0 7px rgb(212 175 55 / 38%))}.matches-tool__quick-nav{display:grid;grid-template-columns:1fr 1px 1.15fr 1.25fr;align-items:center;gap:.35rem;min-height:5.2rem;margin-bottom:1.2rem;padding:.35rem;border:1px solid #e7eaf0;border-radius:1.4rem;background:#fff;box-shadow:0 .35rem 1.2rem rgb(23 39 67 / 7%)}.matches-tool__nav-item{display:flex;align-items:center;justify-content:center;gap:.55rem;min-width:0;padding:.9rem .35rem;color:#25314a;font-size:clamp(1rem,3.1vw,1.35rem);font-weight:700;white-space:nowrap}.matches-tool__nav-item>span{font-size:1.6rem}.matches-tool__nav-divider{width:1px;height:2.8rem;background:#e7eaf0}.matches-tool__nav-item--active{border-radius:1.1rem;color:#fff;background:linear-gradient(105deg,#ff9d25,#f044a2 55%,#7900dc);box-shadow:0 .4rem 1rem rgb(180 47 207 / 28%)}.matches-tool__panel{margin-bottom:1.15rem;padding:1.15rem;border:1px solid #e7eaf0;border-radius:1.5rem;background:#fff;box-shadow:0 .35rem 1.1rem rgb(23 39 67 / 6%)}.matches-tool__section-heading{display:flex;align-items:center;gap:.8rem;min-height:2.8rem;margin-bottom:.85rem}.matches-tool__section-heading h2{margin:0;color:#14213a;font-size:1.45rem;font-weight:750}.matches-tool__section-icon{display:inline-flex;align-items:center;justify-content:center;width:3rem;height:3rem;flex:0 0 3rem;border-radius:1rem;font-size:1.7rem}.matches-tool__section-icon--market{color:#a75bd8;background:#f1e9ff}.matches-tool__section-icon--probability{color:#d64fae;background:#ffe8f3}.matches-tool__section-icon--setup{color:#df873e;background:#fff0df}.matches-tool__live{display:inline-flex;align-items:center;gap:.45rem;margin-left:auto;padding:.55rem .85rem;border-radius:2rem;color:#169c70;background:#e6f8f1;font-size:1.05rem;font-weight:700}.matches-tool__live i{width:.65rem;height:.65rem;border-radius:50%;background:#19b981}.matches-tool__market-card{display:flex;align-items:center;width:100%;min-height:8.2rem;padding:.9rem 1rem;border:1px solid #e5e8ef;border-radius:1.3rem;background:linear-gradient(110deg,#fff,#fbfcff);box-shadow:0 .25rem .75rem rgb(28 43 69 / 6%);text-align:left}.matches-tool__market-symbol{display:flex;align-items:center;justify-content:center;width:5.4rem;height:5.4rem;flex:0 0 5.4rem;margin-right:1rem;border-radius:50%;color:white;background:linear-gradient(145deg,#ffb32f,#f52c7c 58%,#7900d9);box-shadow:0 0 0 .35rem #fff,0 0 1rem rgb(233 62 153 / 35%);font-size:2.4rem}.matches-tool__market-name{display:flex;flex:1;flex-direction:column;gap:.45rem;min-width:0}.matches-tool__market-name strong{overflow:hidden;color:#14213a;font-size:clamp(1.15rem,3.6vw,1.6rem);text-overflow:ellipsis;white-space:nowrap}.matches-tool__market-name small{color:#8390a6;font-size:1.1rem}.matches-tool__market-price{display:flex;flex-direction:column;align-items:flex-end;gap:.45rem;color:#159c70}.matches-tool__market-price strong{font-size:1.45rem}.matches-tool__market-price small{color:#26b88a;font-size:1.3rem}.matches-tool__market-price small span{margin-left:.4rem;padding:.25rem .55rem;border-radius:.5rem;color:#526078;background:#edf0f5}.matches-tool__updated{display:inline-flex;align-items:center;gap:.5rem;margin-left:auto;padding:.55rem .8rem;border-radius:2rem;color:#4b5870;background:#f0f2f6;font-size:.95rem;white-space:nowrap}.matches-tool__digit-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.65rem}.matches-tool__digit-card{position:relative;display:flex;flex-direction:column;min-width:0;min-height:8.2rem;padding:.8rem .85rem .7rem;border:1px solid #e1e5ed;border-radius:1.1rem;background:linear-gradient(145deg,#fff,#fbfcff);box-shadow:0 .25rem .55rem rgb(26 41 66 / 7%)}.matches-tool__digit-card>strong{color:#17233c;font-size:2rem;line-height:1.15}.matches-tool__digit-card>b{margin-top:.25rem;font-size:1.45rem;line-height:1.2}.matches-tool__digit-card--tone-0>b{color:#a13cc8}.matches-tool__digit-card--tone-1>b{color:#2878c7}.matches-tool__digit-card--tone-2>b{color:#d77b2c}.matches-tool__digit-card--tone-3>b{color:#1aa884}.matches-tool__probability-track{height:.55rem;margin-top:auto;overflow:hidden;border-radius:1rem;background:#e8ebf1}.matches-tool__probability-track i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#a83fd0,#e44caa)}.matches-tool__digit-card--tone-1 .matches-tool__probability-track i{background:#3687d4}.matches-tool__digit-card--tone-2 .matches-tool__probability-track i{background:#ee8d2b}.matches-tool__digit-card--tone-3 .matches-tool__probability-track i{background:#20b68b}.matches-tool__digit-card.is-hot{border-color:#ed9b9e;background:linear-gradient(145deg,#fff,#fff0ed);box-shadow:0 0 0 1px rgb(242 100 100 / 12%),0 .3rem .9rem rgb(223 81 93 / 12%)}.matches-tool__hot{position:absolute;top:-.55rem;right:-.2rem;padding:.35rem .55rem;border-radius:1rem;color:#fff;background:linear-gradient(90deg,#ff9634,#ed466d);font-size:.78rem;font-weight:800}.matches-tool__best-match{display:flex;align-items:center;gap:.8rem;margin-top:1rem;padding:.9rem;border:1px solid #f1d6ef;border-radius:1.1rem;background:linear-gradient(100deg,#fff2dc,#ffe8ef 48%,#f5e4ff)}.matches-tool__trophy{display:flex;align-items:center;justify-content:center;width:4rem;height:4rem;flex:0 0 4rem;border-radius:50%;background:rgb(255 255 255 / 55%);font-size:2rem}.matches-tool__best-copy{display:flex;flex:1;flex-direction:column;gap:.25rem;min-width:0}.matches-tool__best-copy small{color:#8490a5;font-size:1rem}.matches-tool__best-copy strong{color:#17233c;font-size:1.45rem;white-space:nowrap}.matches-tool__best-copy b{color:#d86b31}.matches-tool__highest{display:flex;align-items:center;gap:.35rem;color:#48546b;font-size:.95rem;white-space:nowrap}.matches-tool__highest i{font-size:1.8rem;font-style:normal}.matches-tool__field{display:flex;flex-direction:column;gap:.65rem;margin-top:.95rem}.matches-tool__field label{color:#66748b;font-size:1.05rem}.matches-tool__tick-options,.matches-tool__prediction-options{display:grid;gap:.55rem}.matches-tool__tick-options{grid-template-columns:repeat(5,minmax(0,1fr))}.matches-tool__prediction-options{grid-template-columns:repeat(10,minmax(0,1fr))}.matches-tool__tick-options button,.matches-tool__prediction-options button{min-width:0;min-height:3.8rem;padding:.4rem .1rem;border:1px solid #e0e4eb;border-radius:.85rem;color:#1b2943;background:#fff;box-shadow:0 .2rem .45rem rgb(22 38 63 / 6%);font-size:1.15rem}.matches-tool__tick-options button.is-selected,.matches-tool__prediction-options button.is-selected{border-color:transparent;color:#fff;background:linear-gradient(110deg,#ff9d2e,#ef3b9a 60%,#9400df);box-shadow:0 0 0 .2rem rgb(236 66 161 / 18%),0 .3rem .8rem rgb(225 66 158 / 25%)}.matches-tool__money-row{display:grid;grid-template-columns:1.05fr .95fr;gap:.8rem;margin-top:.1rem}.matches-tool__stake-control,.matches-tool__payout-value{display:flex;align-items:center;justify-content:space-between;min-height:5rem;border:1px solid #e0e4eb;border-radius:1rem;background:#fff}.matches-tool__stake-control{padding:.35rem}.matches-tool__stake-control button{width:3.8rem;height:3.8rem;border:0;border-radius:.8rem;color:#526078;background:#edf0f5;font-size:1.7rem}.matches-tool__stake-control button:last-child{color:#fff;background:linear-gradient(145deg,#ff9d2e,#ec329b)}.matches-tool__stake-control strong{color:#17233c;font-size:1.55rem;white-space:nowrap}.matches-tool__payout-value{padding:.7rem 1rem}.matches-tool__payout-value strong,.matches-tool__payout-value b{color:#20ad79;font-size:1.55rem}.matches-tool__buy{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;min-height:7.2rem;margin-top:1.1rem;border:0;border-radius:1.15rem;color:#fff;background:linear-gradient(105deg,#22c77b,#10b96f);box-shadow:0 .45rem 1rem rgb(16 185 111 / 24%)}.matches-tool__buy span{font-size:1.35rem;font-weight:800}.matches-tool__buy strong{font-size:1.65rem}.matches-tool__buy:disabled{opacity:1;cursor:not-allowed}.matches-tool__summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:1rem;border:1px solid #e6e9ef;border-radius:1rem;background:#fff;box-shadow:0 .2rem .7rem rgb(25 41 65 / 5%)}.matches-tool__summary>div{display:flex;align-items:center;justify-content:center;gap:.5rem;min-width:0;padding:.9rem .35rem}.matches-tool__summary>div+div{border-left:1px solid #e9ecf1}.matches-tool__summary>div>span{color:#78869b;font-size:1.5rem}.matches-tool__summary small{display:flex;flex-direction:column;gap:.25rem;color:#78869b;font-size:.85rem;white-space:nowrap}.matches-tool__summary strong{color:#26334b;font-size:1.05rem}.matches-tool__summary>div:last-child strong{color:#20ad79}.matches-tool__stage-note{margin:.8rem 0 0;color:#8a94a6;font-size:.85rem;text-align:center}@media(max-width:420px){.matches-tool{padding:.8rem .65rem 2rem}.matches-tool__brand-row img{width:4rem;height:4rem}.matches-tool__quick-nav{min-height:4.7rem;gap:.15rem;padding:.25rem}.matches-tool__nav-item{gap:.3rem;padding:.75rem .15rem;font-size:.92rem}.matches-tool__nav-item>span{font-size:1.35rem}.matches-tool__panel{padding:.85rem;border-radius:1.25rem}.matches-tool__section-heading h2{font-size:1.25rem}.matches-tool__updated{padding:.45rem .55rem;font-size:.78rem}.matches-tool__digit-grid{gap:.5rem}.matches-tool__digit-card{min-height:7.4rem;padding:.65rem .65rem .6rem}.matches-tool__digit-card>strong{font-size:1.75rem}.matches-tool__digit-card>b{font-size:1.25rem}.matches-tool__hot{font-size:.68rem}.matches-tool__highest{font-size:.78rem}.matches-tool__prediction-options{gap:.35rem}.matches-tool__tick-options button,.matches-tool__prediction-options button{min-height:3.5rem;font-size:1rem}.matches-tool__stake-control strong,.matches-tool__payout-value strong,.matches-tool__payout-value b{font-size:1.25rem}}
-/* Compact vertical sizing: keep the reference styling while freeing screen space. */
-.matches-tool__market {
-    padding: .75rem .9rem;
+.matches-tool {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: var(--tab-content-height-mobile, calc(100dvh - 12rem));
+    padding: 1.2rem 1rem 2.4rem;
+    overflow-x: hidden;
+    color: #15213a;
+    background: #f7f9fc;
+    font-family: inherit;
 }
-.matches-tool__market .matches-tool__section-heading {
-    min-height: 2.35rem;
-    margin-bottom: .45rem;
-}
-.matches-tool__market .matches-tool__section-icon {
-    width: 2.5rem;
-    height: 2.5rem;
-    flex-basis: 2.5rem;
-    font-size: 1.4rem;
-    border-radius: .8rem;
-}
-.matches-tool__market-card {
-    min-height: 6.1rem;
-    padding: .55rem .8rem;
-}
-.matches-tool__market-symbol {
-    width: 4.2rem;
-    height: 4.2rem;
-    flex-basis: 4.2rem;
-    margin-right: .8rem;
-    font-size: 2rem;
-}
-.matches-tool__buy {
-    min-height: 5.4rem;
-    margin-top: .75rem;
-}
-.matches-tool__buy span {
-    font-size: 1.2rem;
-}
-.matches-tool__buy strong {
-    font-size: 1.45rem;
-}
-@media (max-width: 420px) {
-    .matches-tool__market {
-        padding: .65rem .75rem;
-    }
-    .matches-tool__market-card {
-        min-height: 5.6rem;
-        padding: .45rem .65rem;
-    }
-    .matches-tool__market-symbol {
-        width: 3.8rem;
-        height: 3.8rem;
-        flex-basis: 3.8rem;
-    }
-    .matches-tool__buy {
-        min-height: 5rem;
-    }
-}
-
-/* Single centered Matches Tool title between the two ODI emblems. */
+.matches-tool * { box-sizing: border-box; }
+.matches-tool__shell { width: 100%; max-width: 68rem; margin: 0 auto; }
 .matches-tool__brand-row {
     display: grid;
     grid-template-columns: 1fr auto 1fr;
@@ -65,6 +21,8 @@
 .matches-tool__brand-row img {
     width: 4.5rem;
     height: 4.5rem;
+    object-fit: contain;
+    filter: drop-shadow(0 0 7px rgb(212 175 55 / 38%));
 }
 .matches-tool__brand-row img:first-child { justify-self: start; }
 .matches-tool__brand-row img:last-child { justify-self: end; }
@@ -77,98 +35,24 @@
     border: 1px solid rgb(255 255 255 / 45%);
     border-radius: 1.05rem;
     color: #fff;
-    background: linear-gradient(105deg,#ff9d25 0%,#f044a2 55%,#7900dc 100%);
+    background: linear-gradient(105deg, #ff9d25 0%, #f044a2 55%, #7900dc 100%);
     box-shadow: 0 .4rem 1rem rgb(180 47 207 / 28%);
-    font-size: clamp(.95rem,3.4vw,1.2rem);
+    font-size: clamp(.95rem, 3.4vw, 1.2rem);
     font-weight: 750;
     line-height: 1.2;
     white-space: nowrap;
 }
+.matches-tool__workspace {
+    width: 100%;
+    min-height: 24rem;
+}
 @media (max-width: 420px) {
-    .matches-tool__brand-row {
-        gap: .35rem;
-        padding: 0 .35rem 1rem;
-    }
-    .matches-tool__brand-row img {
-        width: 3.8rem;
-        height: 3.8rem;
-    }
+    .matches-tool { padding: .8rem .65rem 2rem; }
+    .matches-tool__brand-row { gap: .35rem; padding: 0 .35rem 1rem; }
+    .matches-tool__brand-row img { width: 3.8rem; height: 3.8rem; }
     .matches-tool__brand-title {
         min-height: 3.2rem;
         padding: .55rem .8rem;
         font-size: .92rem;
     }
-}
-
-.matches-tool select.matches-tool__market-card{appearance:none;color:#14213a;font:inherit;font-size:clamp(1.05rem,3.5vw,1.45rem);font-weight:750;cursor:pointer}.matches-tool select.matches-tool__market-card:disabled{opacity:.75;cursor:wait}.matches-tool__market-price{margin-top:.65rem;padding-right:.35rem}
-
-
-/* Live tick cursor — follows the digit of each incoming Deriv tick. */
-.matches-tool__digit-card.is-current {
-    border-color: #22d3ee;
-    box-shadow: 0 0 0 2px rgba(34, 211, 238, .2), 0 .3rem .9rem rgba(34, 211, 238, .16);
-}
-.matches-tool__digit-card.is-current > strong {
-    color: #0891b2;
-    animation: matches-live-tick-pulse 850ms ease-out infinite;
-    text-shadow: 0 0 .65rem rgba(34, 211, 238, .4);
-}
-.matches-tool__tick-cursor {
-    position: absolute;
-    left: 50%;
-    top: 2.55rem;
-    width: 0;
-    height: 0;
-    border-left: .42rem solid transparent;
-    border-right: .42rem solid transparent;
-    border-bottom: .72rem solid #22d3ee;
-    transform: translateX(-50%);
-    filter: drop-shadow(0 0 .35rem #22d3ee);
-    pointer-events: none;
-}
-@keyframes matches-live-tick-pulse {
-    0% { transform: scale(1); }
-    50% { transform: scale(1.12); }
-    100% { transform: scale(1); }
-}
-
-
-/* Make the active continuous-run control unmistakably a stop action. */
-.matches-tool__buy.is-running {
-    background: linear-gradient(105deg, #8b0000, #c80000 55%, #e60000);
-    box-shadow: 0 .45rem 1rem rgb(200 0 0 / 24%);
-}
-
-
-/* Continuous Matches execution controls */
-.matches-tool__continuous-controls {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, .7fr);
-    gap: .7rem;
-    margin-top: .9rem;
-}
-.matches-tool__run,
-.matches-tool__stop {
-    min-height: 3.35rem;
-    border: 0;
-    border-radius: .85rem;
-    color: #fff;
-    font-size: .95rem;
-    font-weight: 800;
-    letter-spacing: .025em;
-}
-.matches-tool__run {
-    background: linear-gradient(105deg, #16a56b, #087d50);
-    box-shadow: 0 .3rem .8rem rgb(16 145 91 / 20%);
-}
-.matches-tool__stop {
-    background: linear-gradient(105deg, #c93b42, #991f2c);
-}
-.matches-tool__run:disabled,
-.matches-tool__stop:disabled,
-.matches-tool__tick-options button:disabled,
-.matches-tool__prediction-options button:disabled,
-.matches-tool__stake-control button:disabled {
-    opacity: .48;
-    cursor: not-allowed;
 }
