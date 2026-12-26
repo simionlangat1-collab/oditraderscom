@@ -32,7 +32,7 @@ describe('Matches scanner digit analysis', () => {
             ticks.push({ quote: index, epoch: index, digit: index % 10 === 0 ? 7 : index % 10 });
         }
         for (let index = 700; index < 1000; index += 1) {
-            ticks.push({ quote: index, epoch: index, digit: index % 5 === 0 ? 7 : index % 10 });
+            ticks.push({ quote: index, epoch: index, digit: index % 10 === 0 ? 7 : index % 10 });
         }
 
         const result = analyzeMarketTicks(
