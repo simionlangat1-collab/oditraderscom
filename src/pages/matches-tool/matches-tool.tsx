@@ -26,6 +26,7 @@ const MatchesTool = () => {
     const scanLock = useRef(false);
     const mounted = useRef(true);
     const marketsLoaded = useRef(false);
+    const cancelScan = useRef(false);
 
     useEffect(() => {
         mounted.current = true;
@@ -65,6 +66,7 @@ const MatchesTool = () => {
         }
 
         scanLock.current = true;
+        cancelScan.current = false;
         setScanState('connecting');
         setProgress(0);
         setCurrentMarket('');
@@ -85,10 +87,16 @@ const MatchesTool = () => {
             setScanState('scanning');
             setScanMessage(`Collecting up to ${HISTORY_TICKS.toLocaleString()} historical ticks from each of ${eligibleMarkets.length} Volatility markets.`);
 
-            const analyses: MarketAnalysis[] = [];
             const precisionMap = (api_base.pip_sizes || {}) as Record<string, number>;
-            for (let index = 0; index < eligibleMarkets.length; index += 1) {
-                if (!mounted.current) return;
+            let ranked: MarketAnalysis[] = [];
+            let scanRound = 0;
+            do {
+                scanRound += 1;
+                const analyses: MarketAnalysis[] = [];
+                setProgress(0);
+                setScanMessage(`Scan cycle ${scanRound}: checking all ${eligibleMarkets.length} Volatility markets for a validated match…`);
+                for (let index = 0; index < eligibleMarkets.length; index += 1) {
+                if (!mounted.current || cancelScan.current) break;
                 const market = eligibleMarkets[index];
                 setCurrentMarket(market.display_name);
                 try {
@@ -167,21 +175,27 @@ const MatchesTool = () => {
                     console.warn(`Matches scanner skipped ${market.symbol}:`, marketError?.message || marketError);
                 }
                 setProgress(Math.round(((index + 1) / eligibleMarkets.length) * 100));
-            }
+                }
+                if (!mounted.current || cancelScan.current) break;
+                ranked = rankMarketAnalyses(analyses);
+                setResults(ranked);
+                const qualifiedCount = ranked.filter(item => item.qualified).length;
+                if (qualifiedCount > 0) break;
+                setCurrentMarket('');
+                setScanMessage(`Cycle ${scanRound} complete: no validated match yet. Automatically rescanning all Volatility markets…`);
+                await new Promise(resolve => window.setTimeout(resolve, 2000));
+            } while (mounted.current && !cancelScan.current);
 
-            const ranked = rankMarketAnalyses(analyses);
             if (!mounted.current) return;
-            setResults(ranked);
             setCurrentMarket('');
-            setScanState('complete');
-            const qualifiedCount = ranked.filter(item => item.qualified).length;
-            setScanMessage(
-                ranked.length
-                    ? qualifiedCount
-                        ? `Completed ${eligibleMarkets.length} market checks. ${qualifiedCount} candidate(s) passed the statistical quality gate.`
-                        : `Completed ${eligibleMarkets.length} market checks. No candidate passed the statistical quality gate — NO TRADE.`
-                    : 'The scan completed, but none of the markets returned enough usable history for validation.'
-            );
+            if (cancelScan.current) {
+                setScanState('idle');
+                setScanMessage('Continuous scan stopped. Tap Scan when you are ready to resume.');
+            } else {
+                setScanState('complete');
+                const qualifiedCount = ranked.filter(item => item.qualified).length;
+                setScanMessage(`Found ${qualifiedCount} validated match candidate(s) after ${scanRound} scan cycle(s). Scanner stopped.`);
+            }
         } catch (error: any) {
             if (!mounted.current) return;
             setScanState('error');
@@ -260,8 +274,14 @@ const MatchesTool = () => {
                         <span>{markets.length ? `${markets.length} FOUND` : connectionReady ? 'DISCOVERING' : 'OFFLINE'}</span>
                     </div>
                     <div className='matches-tool__progress'><i style={{ width: `${progress}%` }} /></div>
-                    <button className='matches-tool__scan-button' type='button' onClick={scanMarkets} disabled={!connectionReady || isBusy}>
-                        {isBusy ? '⏳ SCANNING VOLATILITY MARKETS…' : '🎯 SCAN ALL MATCHES MARKETS'}
+                    <button className='matches-tool__scan-button' type='button' onClick={() => {
+                        if (isBusy) {
+                            cancelScan.current = true;
+                            return;
+                        }
+                        void scanMarkets();
+                    }} disabled={!connectionReady && !isBusy}>
+                        {isBusy ? '✋ STOP CONTINUOUS SCAN' : '🎯 SCAN ALL MATCHES MARKETS'}
                     </button>
                     <p className='matches-tool__preview-note' role='status'>{scanMessage}</p>
                     {currentMarket && <p className='matches-tool__preview-note'>Currently checking: <strong>{currentMarket}</strong></p>}
