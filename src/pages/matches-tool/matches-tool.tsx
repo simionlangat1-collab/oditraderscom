@@ -129,13 +129,14 @@ const MatchesTool = () => {
                                 underlying_symbol: market.symbol,
                                 barrier: preliminary.candidate.digit,
                             });
-                            if (quoteResponse?.error) {
-                                throw new Error(quoteResponse.error.message || 'Matches quote unavailable.');
+                            const quoteMessage = quoteResponse?.data ?? quoteResponse;
+                            if (quoteMessage?.error) {
+                                throw new Error(quoteMessage.error.message || 'Matches quote unavailable.');
                             }
-                            const quote = quoteResponse?.proposal;
+                            const quote = quoteMessage?.proposal;
                             const quotedAsk = Number(quote?.ask_price);
                             const quotedPayout = Number(quote?.payout);
-                            if (quoteResponse?.msg_type !== 'proposal' || !quote?.id ||
+                            if (quoteMessage?.msg_type !== 'proposal' || !quote?.id ||
                                 !Number.isFinite(quotedAsk) || quotedAsk <= 0 ||
                                 !Number.isFinite(quotedPayout) || quotedPayout <= quotedAsk) {
                                 throw new Error('Deriv returned an invalid DIGITMATCH quote.');
