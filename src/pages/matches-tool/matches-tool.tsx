@@ -110,8 +110,51 @@ const MatchesTool = () => {
                         tick.digit <= 9
                     );
 
-                    const analysis = analyzeMarketTicks(market, ticks, eligibleMarkets.length * 10);
-                    if (analysis) analyses.push(analysis);
+                    const preliminary = analyzeMarketTicks(market, ticks, eligibleMarkets.length * 10);
+                    if (preliminary) {
+                        let askPrice: number | null = null;
+                        let payout: number | null = null;
+                        let breakEvenProbability: number | null = null;
+                        try {
+                            // Quote only: this request never buys or subscribes to a contract.
+                            const quoteResponse = await sharedApi.send({
+                                proposal: 1,
+                                amount: 1,
+                                basis: 'stake',
+                                contract_type: 'DIGITMATCH',
+                                currency: String((api_base.account_info as any)?.currency || 'USD'),
+                                duration: 1,
+                                duration_unit: 't',
+                                underlying_symbol: market.symbol,
+                                barrier: preliminary.candidate.digit,
+                            });
+                            if (quoteResponse?.error) {
+                                throw new Error(quoteResponse.error.message || 'Matches quote unavailable.');
+                            }
+                            const quote = quoteResponse?.proposal;
+                            const quotedAsk = Number(quote?.ask_price);
+                            const quotedPayout = Number(quote?.payout);
+                            if (quoteResponse?.msg_type !== 'proposal' || !quote?.id ||
+                                !Number.isFinite(quotedAsk) || quotedAsk <= 0 ||
+                                !Number.isFinite(quotedPayout) || quotedPayout <= quotedAsk) {
+                                throw new Error('Deriv returned an invalid DIGITMATCH quote.');
+                            }
+                            askPrice = quotedAsk;
+                            payout = quotedPayout;
+                            breakEvenProbability = quotedAsk / quotedPayout;
+                        } catch (quoteError: any) {
+                            console.warn(`Matches quote unavailable for ${market.symbol}:`, quoteError?.message || quoteError);
+                        }
+                        const validated = analyzeMarketTicks(
+                            market,
+                            ticks,
+                            eligibleMarkets.length * 10,
+                            breakEvenProbability,
+                            askPrice,
+                            payout
+                        );
+                        analyses.push(validated || preliminary);
+                    }
                 } catch (marketError: any) {
                     // A single unavailable symbol must not stop the remaining Volatility markets.
                     console.warn(`Matches scanner skipped ${market.symbol}:`, marketError?.message || marketError);
@@ -213,7 +256,7 @@ const MatchesTool = () => {
                     {bestQualified ? (
                         <>
                             <p><strong>{bestQualified.displayName}</strong> · Prediction digit <strong>{bestQualified.candidate.digit}</strong></p>
-                            <p>Validation rate: {(bestQualified.candidate.validationRate * 100).toFixed(2)}% · Adjusted p-value: {bestQualified.candidate.adjustedPValue.toFixed(4)}</p>
+                            <p>Validation: {(bestQualified.candidate.validationRate * 100).toFixed(2)}% · Break-even: {((bestQualified.candidate.breakEvenProbability || 0) * 100).toFixed(2)}%</p>
                         </>
                     ) : (
                         <p>Only a candidate that passes independent statistical validation can be recommended. No guaranteed wins.</p>
@@ -231,7 +274,7 @@ const MatchesTool = () => {
                                     <b>{result.displayName} · Digit {result.candidate.digit}</b>
                                     <span>
                                         Validation {(result.candidate.validationRate * 100).toFixed(1)}% ·
-                                        Training {(result.candidate.trainingRate * 100).toFixed(1)}% ·
+                                        Break-even {result.candidate.breakEvenProbability !== null ? (result.candidate.breakEvenProbability * 100).toFixed(1) + '%' : 'N/A'} ·
                                         {result.qualified ? ' PASSED' : ' NOT VALIDATED'}
                                     </span>
                                 </div>
