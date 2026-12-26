@@ -11,6 +11,9 @@ export type DigitAnalysis = {
     validationRate: number;
     validationLowerBound: number;
     adjustedPValue: number;
+    breakEvenProbability: number | null;
+    askPrice: number | null;
+    payout: number | null;
 };
 export type MarketAnalysis = {
     symbol: string;
@@ -90,7 +93,10 @@ const binomialUpperTail = (successes: number, total: number, probability = BASEL
 export const analyzeMarketTicks = (
     market: VolatilityMarket,
     ticks: MatchesTick[],
-    totalComparisons: number
+    totalComparisons: number,
+    breakEvenProbability: number | null = null,
+    askPrice: number | null = null,
+    payout: number | null = null
 ): MarketAnalysis | null => {
     const validTicks = ticks.filter(tick => Number.isInteger(tick.digit) && tick.digit >= 0 && tick.digit <= 9);
     if (validTicks.length < MIN_TICKS) return null;
@@ -121,18 +127,25 @@ export const analyzeMarketTicks = (
     const validationCount = validationCounts[selected.digit];
     const validationRate = validationCount / validation.length;
     const validationLowerBound = wilsonLowerBound(validationCount, validation.length);
-    const rawPValue = binomialUpperTail(validationCount, validation.length);
+    const benchmark = breakEvenProbability && breakEvenProbability > 0 && breakEvenProbability < 1
+        ? breakEvenProbability
+        : BASELINE;
+    const rawPValue = binomialUpperTail(validationCount, validation.length, benchmark);
     const adjustedPValue = Math.min(1, rawPValue * Math.max(1, totalComparisons));
-    const qualified = validationCount >= MIN_VALIDATION_MATCHES &&
-        validationRate > BASELINE &&
-        validationLowerBound > BASELINE &&
+    const quoteVerified = askPrice !== null && payout !== null && askPrice > 0 && payout > askPrice;
+    const qualified = quoteVerified &&
+        validationCount >= MIN_VALIDATION_MATCHES &&
+        validationRate > benchmark &&
+        validationLowerBound > benchmark &&
         adjustedPValue < 0.05;
 
-    const score = Math.max(0, (validationLowerBound - BASELINE) * 1000) +
+    const score = Math.max(0, (validationLowerBound - benchmark) * 1000) +
         Math.max(0, selected.momentum * 100) * 0.15;
     const reason = qualified
-        ? 'Out-of-sample match rate cleared the baseline and multiple-comparison quality gate.'
-        : 'Insufficient independent evidence to establish an advantage over the 10% baseline.';
+        ? 'Out-of-sample match rate cleared the live contract break-even and multiple-comparison quality gates.'
+        : !quoteVerified
+            ? 'A live DIGITMATCH price quote was unavailable; economic edge cannot be verified.'
+            : 'Insufficient independent evidence to beat the live contract break-even after statistical correction.';
 
     return {
         symbol: market.symbol,
@@ -149,6 +162,9 @@ export const analyzeMarketTicks = (
             validationRate,
             validationLowerBound,
             adjustedPValue,
+            breakEvenProbability: quoteVerified ? askPrice / payout : null,
+            askPrice: quoteVerified ? askPrice : null,
+            payout: quoteVerified ? payout : null,
         },
         qualified,
         score,
