@@ -25,6 +25,7 @@ const MatchesTool = () => {
     const [connectionReady, setConnectionReady] = useState(false);
     const scanLock = useRef(false);
     const mounted = useRef(true);
+    const marketsLoaded = useRef(false);
 
     useEffect(() => {
         mounted.current = true;
