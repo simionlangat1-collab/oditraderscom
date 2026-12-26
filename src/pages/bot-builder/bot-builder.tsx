@@ -14,6 +14,7 @@ import BotBuilderTourHandler from '../tutorials/dbot-tours/bot-builder-tour';
 import QuickStrategy1 from './quick-strategy';
 import WorkspaceWrapper from './workspace-wrapper';
 import SuperAnalysisTool from './super-analysis-tool';
+import matches_bot_xml from '@/external/bot-skeleton/scratch/xml/main.xml?raw';
 
 const BotBuilder = observer(() => {
     const { dashboard, app, run_panel, toolbar, quick_strategy, blockly_store } = useStore();
@@ -75,6 +76,50 @@ const BotBuilder = observer(() => {
             window.removeEventListener('odt-open-iconic-bot', handleIconicBotRequest);
         };
     }, [loadIconicBot]);
+
+    // Load Deriv's native, clean Matches workspace independently of Iconic Bot.
+    React.useEffect(() => {
+        let retry_timer: ReturnType<typeof setTimeout> | null = null;
+        let cancelled = false;
+
+        const loadMatchesBot = () => {
+            const workspace = window.Blockly?.derivWorkspace;
+            if (!workspace) return false;
+
+            try {
+                workspace.clear();
+                window.Blockly.Xml.domToWorkspace(
+                    window.Blockly.utils.xml.textToDom(matches_bot_xml),
+                    workspace
+                );
+                workspace.strategy_to_load = matches_bot_xml;
+                window.Blockly.getMainWorkspace().strategy_to_load = matches_bot_xml;
+                workspace.clearUndo();
+                workspace.cleanUp(0, 56);
+                window.dispatchEvent(new Event('resize'));
+                return true;
+            } catch (error) {
+                console.error('Failed to load ODI Matches workspace:', error);
+                return false;
+            }
+        };
+
+        const handleMatchesBotRequest = () => {
+            const tryLoad = () => {
+                if (cancelled) return;
+                if (loadMatchesBot()) return;
+                retry_timer = setTimeout(tryLoad, 300);
+            };
+            tryLoad();
+        };
+
+        window.addEventListener('odt-open-matches-bot', handleMatchesBotRequest);
+        return () => {
+            cancelled = true;
+            if (retry_timer) clearTimeout(retry_timer);
+            window.removeEventListener('odt-open-matches-bot', handleMatchesBotRequest);
+        };
+    }, []);
 
     React.useEffect(() => {
         const workspace = window.Blockly?.derivWorkspace;
