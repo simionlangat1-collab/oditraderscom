@@ -31,12 +31,13 @@ const MatchesTool = () => {
         const syncConnection = () => {
             const ready = Boolean(api_base.api && api_base.api.connection?.readyState === 1);
             setConnectionReady(ready);
-            if (ready) {
+            if (ready && !marketsLoaded.current) {
                 const cached = api_base.has_active_symbols && api_base.active_symbols.length
                     ? api_base.active_symbols
                     : [];
-                if (cached.length && !markets.length) {
+                if (cached.length) {
                     setMarkets(sortVolatilityMarkets(cached));
+                    marketsLoaded.current = true;
                 }
             }
         };
@@ -46,7 +47,7 @@ const MatchesTool = () => {
             mounted.current = false;
             window.clearInterval(interval);
         };
-    }, [markets.length]);
+    }, []);
 
     const scanMarkets = useCallback(async () => {
         if (scanLock.current) return;
@@ -74,6 +75,7 @@ const MatchesTool = () => {
             }
             if (!mounted.current) return;
             setMarkets(eligibleMarkets);
+            marketsLoaded.current = true;
             setScanState('scanning');
             setScanMessage(`Collecting up to ${HISTORY_TICKS.toLocaleString()} historical ticks from each of ${eligibleMarkets.length} Volatility markets.`);
 
