@@ -46,6 +46,18 @@ describe('Matches scanner digit analysis', () => {
         expect(result?.tickCount).toBe(1000);
         expect(result?.candidate.validationCount).toBe(60);
         expect(result?.candidate.validationRate).toBe(0.2);
+        expect(result?.qualified).toBe(false);
+
+        const quotedResult = analyzeMarketTicks(
+            { symbol: 'R_10', display_name: 'Volatility 10 Index' },
+            ticks,
+            10,
+            1 / 8,
+            1,
+            8
+        );
+        expect(quotedResult?.candidate.breakEvenProbability).toBe(0.125);
+        expect(quotedResult?.qualified).toBe(true);
     });
 
     it('refuses to score a market with insufficient history', () => {
