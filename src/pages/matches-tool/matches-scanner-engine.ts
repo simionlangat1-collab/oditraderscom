@@ -35,7 +35,7 @@ export const isVolatilityMarket = (item: any): boolean => {
     const name = String(item?.display_name || '');
     const symbol = String(item?.symbol || '');
     const market = String(item?.market || '').toLowerCase();
-    return /^Volatility\\b/i.test(name) &&
+    return /^Volatility\b/i.test(name) &&
         (!market || market.includes('synthetic')) &&
         Boolean(symbol);
 };
@@ -50,7 +50,7 @@ export const getLastDigit = (quote: number | string, precision?: number): number
     const numericQuote = Number(quote);
     if (!Number.isFinite(numericQuote)) return -1;
     const quoteText = Number.isFinite(precision) ? numericQuote.toFixed(Number(precision)) : String(quote);
-    const digits = quoteText.replace(/\\D/g, '');
+    const digits = quoteText.replace(/\D/g, '');
     return digits.length ? Number(digits[digits.length - 1]) : -1;
 };
 
