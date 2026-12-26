@@ -927,6 +927,34 @@
 }
 
 
+/* Free Bots needs its own vertical scroll surface so every bot card and
+   Open button remains reachable on short mobile screens. Keep this scoped to
+   the Free Bots tab; other trading and Blockly layouts are unchanged. */
+.main:has(.free-bots) {
+    display: block !important;
+    height: calc(100dvh - 6rem) !important;
+    min-height: 0 !important;
+    max-height: calc(100dvh - 6rem);
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    touch-action: pan-y;
+}
+
+.main:has(.free-bots) .main__container,
+.main:has(.free-bots) .dc-tabs__content,
+.main:has(.free-bots) .dc-tabs__content--main__tabs {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+}
+
+.main:has(.free-bots) .free-bots {
+    min-height: var(--tab-content-height-mobile);
+    overflow: visible;
+}
+ 
 /* Matches Tool owns a compact mobile-first scroll surface, like Trade Center. */
 .main:has(.matches-tool) {
     display: block !important;
