@@ -224,9 +224,35 @@ const MatchesTool = () => {
                         <div className='matches-tool__wave matches-tool__wave--three' />
                         <div className='matches-tool__radar'>
                             <div className='matches-tool__radar-glow' />
-                            <b>{isBusy ? 'SCANNING' : 'MATCHES AI'}</b>
-                            <p>{isBusy ? `${progress}% COMPLETE` : 'VOLATILITY RADAR'}</p>
-                            <small>✦ &nbsp; ✦ &nbsp; ✦</small>
+                            {isBusy ? (
+                                <>
+                                    <b>SCANNING</b>
+                                    <p>{progress}% COMPLETE</p>
+                                    <small>✦ &nbsp; ✦ &nbsp; ✦</small>
+                                </>
+                            ) : bestQualified ? (
+                                <>
+                                    <b style={{ fontSize: 'clamp(.72rem, 3.2vw, 1rem)', letterSpacing: '.035em', lineHeight: 1.25, maxWidth: '90%', overflowWrap: 'anywhere', textAlign: 'center' }}>
+                                        {bestQualified.displayName}
+                                    </b>
+                                    <p style={{ margin: '.5rem 0 .15rem', fontSize: '.62rem' }}>MATCH DIGIT</p>
+                                    <strong style={{ position: 'relative', zIndex: 1, fontSize: '3.1rem', lineHeight: 1, fontWeight: 900, color: '#fff0a6', textShadow: '0 0 18px rgb(245 197 66 / 75%)' }}>
+                                        {bestQualified.candidate.digit}
+                                    </strong>
+                                </>
+                            ) : scanState === 'complete' ? (
+                                <>
+                                    <b style={{ fontSize: '1.35rem' }}>NO TRADE</b>
+                                    <p>NO VALIDATED MATCH</p>
+                                    <small>✦ &nbsp; ✦ &nbsp; ✦</small>
+                                </>
+                            ) : (
+                                <>
+                                    <b>MATCHES AI</b>
+                                    <p>VOLATILITY RADAR</p>
+                                    <small>✦ &nbsp; ✦ &nbsp; ✦</small>
+                                </>
+                            )}
                         </div>
                     </div>
                     <div className='matches-tool__scan-row'>
