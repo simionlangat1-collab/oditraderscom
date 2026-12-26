@@ -151,14 +151,16 @@ window.Blockly.Blocks.trade_definition = {
             const blocks_in_risk_parameters = this.getBlocksInStatement('RISK_PARAMETERS');
 
             blocks_in_risk_parameters.forEach(block => {
-                if (
-                    ![
-                        'trade_definition_targetprofit',
-                        'trade_definition_stoploss',
-                        'trade_definition_martingale',
-                        'trade_definition_entrypoint',
-                    ].includes(block.type)
-                ) {
+                const is_matches_bot = this.workspace.odt_is_matches_bot === true;
+                const is_allowed_iconic_risk_block = [
+                    'trade_definition_targetprofit',
+                    'trade_definition_stoploss',
+                    'trade_definition_martingale',
+                    'trade_definition_entrypoint',
+                ].includes(block.type);
+
+                // ODI Matches is a clean Deriv workspace: reject every Iconic-only risk block.
+                if (is_matches_bot || !is_allowed_iconic_risk_block) {
                     runIrreversibleEvents(() => {
                         block.unplug(true);
                     });
@@ -230,12 +232,15 @@ window.Blockly.JavaScript.javascriptGenerator.forBlock.trade_definition = block 
         const value = Number(risk_block?.getFieldValue(field_name));
         return Number.isFinite(value) && value > 0 ? value : 0;
     };
+    const is_matches_bot = block.workspace?.odt_is_matches_bot === true;
     const target_profit = getRiskValue('trade_definition_targetprofit');
     const stop_loss_count = Math.max(1, Math.floor(getRiskValue('trade_definition_stoploss') || 2));
     const martingale = getRiskValue('trade_definition_martingale');
+    const risk_management_setup = is_matches_bot
+        ? ''
+        : `Bot.setRiskManagement({\n            targetProfit: ${target_profit},\n            stopLossCount: ${stop_loss_count},\n            martingale: ${martingale},\n        });`;
 
-    const code = `  
-    BinaryBotPrivateInit = function BinaryBotPrivateInit() {
+    const code = `  \n    BinaryBotPrivateInit = function BinaryBotPrivateInit() {
         Bot.init('${account}', {
           symbol              : '${symbol}',
           contractTypes       : ${JSON.stringify(contract_type_list)},
@@ -243,11 +248,7 @@ window.Blockly.JavaScript.javascriptGenerator.forBlock.trade_definition = block 
           shouldRestartOnError: ${should_restart_on_error},
           timeMachineEnabled  : ${should_restart_on_buy_sell},
         });
-        Bot.setRiskManagement({
-            targetProfit: ${target_profit},
-            stopLossCount: ${stop_loss_count},
-            martingale: ${martingale},
-        });
+        ${risk_management_setup}
         ${initialization.trim()}
     };
       BinaryBotPrivateStart = function BinaryBotPrivateStart() {
