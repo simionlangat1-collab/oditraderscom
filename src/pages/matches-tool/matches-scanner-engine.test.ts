@@ -1,0 +1,63 @@
+import {
+    analyzeMarketTicks,
+    getLastDigit,
+    sortVolatilityMarkets,
+    type MatchesTick,
+} from './matches-scanner-engine';
+
+describe('Matches scanner market filtering', () => {
+    it('keeps only Volatility markets, including standard and one-second variants', () => {
+        const markets = sortVolatilityMarkets([
+            { symbol: 'R_10', display_name: 'Volatility 10 Index', market: 'synthetic_index' },
+            { symbol: '1HZ10V', display_name: 'Volatility 10 (1s) Index', market: 'synthetic_index' },
+            { symbol: 'JD10', display_name: 'Jump 10 Index', market: 'synthetic_index' },
+            { symbol: 'CRASH500', display_name: 'Crash 500 Index', market: 'synthetic_index' },
+            { symbol: 'frxEURUSD', display_name: 'EUR/USD', market: 'forex' },
+        ]);
+
+        expect(markets.map(item => item.symbol)).toEqual(['1HZ10V', 'R_10']);
+    });
+});
+
+describe('Matches scanner digit analysis', () => {
+    it('extracts the final quoted decimal digit using market precision', () => {
+        expect(getLastDigit(123.4, 2)).toBe(0);
+        expect(getLastDigit(123.47, 2)).toBe(7);
+        expect(getLastDigit('123.456', 3)).toBe(6);
+    });
+
+    it('selects from training data and validates against a separate holdout segment', () => {
+        const ticks: MatchesTick[] = [];
+        for (let index = 0; index < 700; index += 1) {
+            ticks.push({ quote: index, epoch: index, digit: index % 5 === 0 ? 7 : index % 10 });
+        }
+        for (let index = 700; index < 1000; index += 1) {
+            ticks.push({ quote: index, epoch: index, digit: index % 5 === 0 ? 7 : index % 10 });
+        }
+
+        const result = analyzeMarketTicks(
+            { symbol: 'R_10', display_name: 'Volatility 10 Index' },
+            ticks,
+            10
+        );
+
+        expect(result).not.toBeNull();
+        expect(result?.candidate.digit).toBe(7);
+        expect(result?.tickCount).toBe(1000);
+        expect(result?.candidate.validationCount).toBe(60);
+        expect(result?.candidate.validationRate).toBe(0.2);
+    });
+
+    it('refuses to score a market with insufficient history', () => {
+        const ticks = Array.from({ length: 200 }, (_, index) => ({
+            quote: index,
+            epoch: index,
+            digit: index % 10,
+        }));
+        expect(analyzeMarketTicks(
+            { symbol: 'R_10', display_name: 'Volatility 10 Index' },
+            ticks,
+            10
+        )).toBeNull();
+    });
+});
