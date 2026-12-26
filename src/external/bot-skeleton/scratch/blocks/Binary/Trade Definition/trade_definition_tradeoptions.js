@@ -227,7 +227,7 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
             }
 
             // Keep Recovery Digit directly after Prediction in the same Trade Options row.
-            if (!this.getInput('RECOVERY_DIGIT')) {
+            if (!this.workspace?.odt_is_matches_bot && !this.getInput('RECOVERY_DIGIT')) {
                 this.appendDummyInput('RECOVERY_DIGIT_LABEL').appendField(localize('Recovery Digit:'));
 
                 const recovery_digit_input = this.appendValueInput('RECOVERY_DIGIT');
