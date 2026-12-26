@@ -58,6 +58,11 @@ const MatchesTool = () => {
             setScanMessage('Deriv connection is not ready. Please reconnect your account and try again.');
             return;
         }
+        if (!api_base.is_authorized) {
+            setScanState('error');
+            setScanMessage('Please authorize your Deriv account first. The scanner needs live DIGITMATCH quotes to calculate each contract break-even.');
+            return;
+        }
 
         scanLock.current = true;
         setScanState('connecting');
@@ -277,7 +282,7 @@ const MatchesTool = () => {
                                     <span>
                                         Validation {(result.candidate.validationRate * 100).toFixed(1)}% ·
                                         Break-even {result.candidate.breakEvenProbability !== null ? (result.candidate.breakEvenProbability * 100).toFixed(1) + '%' : 'N/A'} ·
-                                        {result.qualified ? ' PASSED' : ' NOT VALIDATED'}
+                                        {result.qualified ? ' PASSED' : result.candidate.breakEvenProbability === null ? ' QUOTE UNAVAILABLE' : ' NOT VALIDATED'}
                                     </span>
                                 </div>
                             </div>
