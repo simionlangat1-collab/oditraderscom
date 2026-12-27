@@ -129,12 +129,17 @@ const MatchesTool = () => {
                 }>();
                 let completedMarkets = 0;
                 let receivedTicks = 0;
+                setCurrentMarket(`All ${eligibleMarkets.length} markets running concurrently`);
                 setProgress(0);
                 setScanMessage(`Cycle ${scanRound}: selecting candidates from ${TRAINING_TICKS.toLocaleString()} historical ticks, then validating with ${LIVE_VALIDATION_TICKS.toLocaleString()} fresh live ticks per market…`);
 
                 const liveObserver = sharedApi.onMessage().subscribe(({ data }: any) => {
-                    if (data?.msg_type !== 'tick' || !data.tick?.id) return;
-                    const record = subscriptions.get(String(data.tick.id));
+                    // Deriv places the stream identifier on the subscription object,
+                    // not on the tick payload itself.
+                    if (data?.msg_type !== 'tick' || !data.tick) return;
+                    const subscriptionId = data.subscription?.id;
+                    if (subscriptionId === undefined || subscriptionId === null) return;
+                    const record = subscriptions.get(String(subscriptionId));
                     if (!record || record.settled) return;
                     const tick = data.tick;
                     const quote = Number(tick.quote);
@@ -178,7 +183,6 @@ const MatchesTool = () => {
                     } | null = null;
                     try {
                         if (!mounted.current || cancelScan.current) return null;
-                        setCurrentMarket(market.display_name);
                         const historyResponse = unwrapApiResponse(await sendWithTimeout(sharedApi, {
                             ticks_history: market.symbol,
                             adjust_start_time: 1,
@@ -270,6 +274,7 @@ const MatchesTool = () => {
                         completedMarkets += 1;
                         if (mounted.current && !cancelScan.current) {
                             setProgress(Math.min(99, Math.round(completedMarkets / eligibleMarkets.length * 100)));
+                            setCurrentMarket(`Validated ${completedMarkets}/${eligibleMarkets.length} markets`);
                         }
                     }
                 };
