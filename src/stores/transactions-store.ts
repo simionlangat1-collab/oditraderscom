@@ -1,6 +1,6 @@
 // @ts-nocheck — vendored bot code with known upstream type gaps; see AGENTS.md
 import { action, computed, makeObservable, observable, reaction } from 'mobx';
-import { formatDate, isEnded } from '@/components/shared';
+import { formatDate, getRoundedNumber, isEnded } from '@/components/shared';
 import { LogTypes } from '@/external/bot-skeleton';
 import { ProposalOpenContract } from '@deriv/api-types';
 import { TPortfolioPosition, TStores } from '@deriv/stores/types';
@@ -115,6 +115,20 @@ export default class TransactionsStore {
         const { run_id } = this.root_store.run_panel;
         const current_account = this.core?.client?.loginid as string;
 
+        // Keep transaction history aligned with the trade engine's settlement calculation.
+        // The Run panel uses sell_price - buy_price; the raw API `profit` field can
+        // differ on an update, so prefer the same final-price calculation when present.
+        const hasFinalSettlementPrices =
+            data.sell_price !== undefined &&
+            data.sell_price !== null &&
+            data.buy_price !== undefined &&
+            data.buy_price !== null &&
+            Number.isFinite(Number(data.sell_price)) &&
+            Number.isFinite(Number(data.buy_price));
+        const finalProfit = hasFinalSettlementPrices
+            ? getRoundedNumber(Number(data.sell_price) - Number(data.buy_price), data.currency)
+            : Number(data.profit) || 0;
+
         const contract: TContractInfo = {
             ...data,
             is_completed,
@@ -124,7 +138,7 @@ export default class TransactionsStore {
             entry_tick_time: data.entry_tick_time && formatDate(data.entry_tick_time, 'YYYY-M-D HH:mm:ss [GMT]'),
             exit_tick: (data as any).exit_spot || data.exit_tick,
             exit_tick_time: data.exit_tick_time && formatDate(data.exit_tick_time, 'YYYY-M-D HH:mm:ss [GMT]'),
-            profit: is_completed ? data.profit : 0,
+            profit: is_completed ? finalProfit : 0,
         };
 
         if (!this.elements[current_account]) {
