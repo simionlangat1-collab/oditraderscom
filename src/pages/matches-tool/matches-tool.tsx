@@ -15,6 +15,25 @@ type ScanState = 'idle' | 'connecting' | 'scanning' | 'complete' | 'error';
 
 const HISTORY_TICKS = 1000;
 
+const REQUEST_TIMEOUT_MS = 15000;
+const SCAN_BATCH_SIZE = 4;
+
+const sendWithTimeout = async (api: any, payload: Record<string, unknown>) => {
+    let timeoutId: number | undefined;
+    try {
+        return await Promise.race([
+            Promise.resolve(api.send(payload)),
+            new Promise<never>((_, reject) => {
+                timeoutId = window.setTimeout(() => reject(new Error('Market request timed out.')), REQUEST_TIMEOUT_MS);
+            }),
+        ]);
+    } finally {
+        if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+    }
+};
+
+const unwrapApiResponse = (response: any) => response?.data ?? response?.message ?? response;
+
 const MatchesTool = () => {
     const [markets, setMarkets] = useState<VolatilityMarket[]>([]);
     const [results, setResults] = useState<MarketAnalysis[]>([]);
@@ -88,102 +107,108 @@ const MatchesTool = () => {
             setScanMessage(`Collecting up to ${HISTORY_TICKS.toLocaleString()} historical ticks from each of ${eligibleMarkets.length} Volatility markets.`);
 
             const precisionMap = (api_base.pip_sizes || {}) as Record<string, number>;
+            const symbolMetadata = new Map<string, any>((activeSymbols || []).map((item: any) => [String(item.symbol || item.underlying_symbol || ''), item]));
             let ranked: MarketAnalysis[] = [];
             let scanRound = 0;
             do {
                 scanRound += 1;
                 const analyses: MarketAnalysis[] = [];
                 setProgress(0);
-                setScanMessage(`Scan cycle ${scanRound}: checking all ${eligibleMarkets.length} Volatility markets for a validated match…`);
-                for (let index = 0; index < eligibleMarkets.length; index += 1) {
-                if (!mounted.current || cancelScan.current) break;
-                const market = eligibleMarkets[index];
-                setCurrentMarket(market.display_name);
-                try {
-                    const response = await sharedApi.send({
-                        ticks_history: market.symbol,
-                        adjust_start_time: 1,
-                        count: HISTORY_TICKS,
-                        end: 'latest',
-                        style: 'ticks',
-                    });
-                    if (response?.error) {
-                        throw new Error(response.error.message || response.error.code || 'Historical tick request failed.');
-                    }
-                    const prices: (number | string)[] = response?.history?.prices || [];
-                    const times: number[] = response?.history?.times || [];
-                    const precision = precisionMap[market.symbol];
-                    const ticks: MatchesTick[] = prices.map((price, tickIndex) => ({
-                        quote: Number(price),
-                        epoch: Number(times[tickIndex] || 0),
-                        digit: getLastDigit(price, precision),
-                    })).filter(tick =>
-                        Number.isFinite(tick.quote) &&
-                        Number.isFinite(tick.epoch) &&
-                        tick.digit >= 0 &&
-                        tick.digit <= 9
-                    );
+                setScanMessage(`Scan cycle ${scanRound}: continuously checking all ${eligibleMarkets.length} Volatility markets…`);
 
-                    const preliminary = analyzeMarketTicks(market, ticks, eligibleMarkets.length * 10);
-                    if (preliminary) {
-                        let askPrice: number | null = null;
-                        let payout: number | null = null;
-                        let breakEvenProbability: number | null = null;
+                for (let offset = 0; offset < eligibleMarkets.length; offset += SCAN_BATCH_SIZE) {
+                    if (!mounted.current || cancelScan.current) break;
+                    const batch = eligibleMarkets.slice(offset, offset + SCAN_BATCH_SIZE);
+                    setCurrentMarket(batch.map(item => item.display_name).join(' · '));
+
+                    const batchResults = await Promise.all(batch.map(async market => {
+                        if (!mounted.current || cancelScan.current) return null;
                         try {
-                            // Quote only: this request never buys or subscribes to a contract.
-                            const quoteResponse = await sharedApi.send({
-                                proposal: 1,
-                                amount: 1,
-                                basis: 'stake',
-                                contract_type: 'DIGITMATCH',
-                                currency: String((api_base.account_info as any)?.currency || 'USD'),
-                                duration: 1,
-                                duration_unit: 't',
-                                underlying_symbol: market.symbol,
-                                barrier: preliminary.candidate.digit,
-                            });
-                            const quoteMessage = quoteResponse?.data ?? quoteResponse;
-                            if (quoteMessage?.error) {
-                                throw new Error(quoteMessage.error.message || 'Matches quote unavailable.');
+                            const historyResponse = unwrapApiResponse(await sendWithTimeout(sharedApi, {
+                                ticks_history: market.symbol,
+                                adjust_start_time: 1,
+                                count: HISTORY_TICKS,
+                                end: 'latest',
+                                style: 'ticks',
+                            }));
+                            if (historyResponse?.error) throw new Error(historyResponse.error.message || 'Historical ticks unavailable.');
+
+                            const prices: (number | string)[] = historyResponse?.history?.prices || [];
+                            const times: number[] = historyResponse?.history?.times || [];
+                            const metadata = symbolMetadata.get(market.symbol);
+                            const pipSize = Number(metadata?.pip_size || metadata?.pip);
+                            const metadataPrecision = Number.isFinite(pipSize) && pipSize > 0
+                                ? Math.max(0, Math.round(-Math.log10(pipSize)))
+                                : undefined;
+                            const precision = precisionMap[market.symbol] ?? precisionMap[metadata?.underlying_symbol] ?? metadataPrecision;
+                            const ticks: MatchesTick[] = prices.map((price, tickIndex) => ({
+                                quote: Number(price),
+                                epoch: Number(times[tickIndex] || 0),
+                                digit: getLastDigit(price, precision),
+                            })).filter(tick => Number.isFinite(tick.quote) && Number.isFinite(tick.epoch) && tick.digit >= 0 && tick.digit <= 9);
+
+                            const preliminary = analyzeMarketTicks(market, ticks, eligibleMarkets.length * 10);
+                            if (!preliminary) return null;
+
+                            let askPrice: number | null = null;
+                            let payout: number | null = null;
+                            try {
+                                const quoteResponse = unwrapApiResponse(await sendWithTimeout(sharedApi, {
+                                    proposal: 1,
+                                    amount: 1,
+                                    basis: 'stake',
+                                    contract_type: 'DIGITMATCH',
+                                    currency: String((api_base.account_info as any)?.currency || 'USD'),
+                                    duration: 1,
+                                    duration_unit: 't',
+                                    underlying_symbol: market.symbol,
+                                    barrier: preliminary.candidate.digit,
+                                }));
+                                if (quoteResponse?.error) throw new Error(quoteResponse.error.message || 'Quote unavailable.');
+                                const quote = quoteResponse?.proposal;
+                                const quotedAsk = Number(quote?.ask_price);
+                                const quotedPayout = Number(quote?.payout);
+                                if (!quote?.id || !Number.isFinite(quotedAsk) || quotedAsk <= 0 ||
+                                    !Number.isFinite(quotedPayout) || quotedPayout <= quotedAsk) {
+                                    throw new Error('Invalid live quote.');
+                                }
+                                askPrice = quotedAsk;
+                                payout = quotedPayout;
+                            } catch (quoteError: any) {
+                                console.warn(`Matches quote unavailable for ${market.symbol}:`, quoteError?.message || quoteError);
                             }
-                            const quote = quoteMessage?.proposal;
-                            const quotedAsk = Number(quote?.ask_price);
-                            const quotedPayout = Number(quote?.payout);
-                            if (quoteMessage?.msg_type !== 'proposal' || !quote?.id ||
-                                !Number.isFinite(quotedAsk) || quotedAsk <= 0 ||
-                                !Number.isFinite(quotedPayout) || quotedPayout <= quotedAsk) {
-                                throw new Error('Deriv returned an invalid DIGITMATCH quote.');
-                            }
-                            askPrice = quotedAsk;
-                            payout = quotedPayout;
-                            breakEvenProbability = quotedAsk / quotedPayout;
-                        } catch (quoteError: any) {
-                            console.warn(`Matches quote unavailable for ${market.symbol}:`, quoteError?.message || quoteError);
+
+                            return analyzeMarketTicks(
+                                market,
+                                ticks,
+                                eligibleMarkets.length * 10,
+                                askPrice !== null && payout !== null ? askPrice / payout : null,
+                                askPrice,
+                                payout
+                            ) || preliminary;
+                        } catch (marketError: any) {
+                            // One slow or unavailable market must not block the rest of the scan.
+                            console.warn(`Matches scanner skipped ${market.symbol}:`, marketError?.message || marketError);
+                            return null;
                         }
-                        const validated = analyzeMarketTicks(
-                            market,
-                            ticks,
-                            eligibleMarkets.length * 10,
-                            breakEvenProbability,
-                            askPrice,
-                            payout
-                        );
-                        analyses.push(validated || preliminary);
-                    }
-                } catch (marketError: any) {
-                    // A single unavailable symbol must not stop the remaining Volatility markets.
-                    console.warn(`Matches scanner skipped ${market.symbol}:`, marketError?.message || marketError);
+                    }));
+
+                    if (!mounted.current || cancelScan.current) break;
+                    analyses.push(...batchResults.filter((item): item is MarketAnalysis => Boolean(item)));
+                    const checked = Math.min(offset + batch.length, eligibleMarkets.length);
+                    setProgress(Math.round((checked / eligibleMarkets.length) * 100));
+                    ranked = rankMarketAnalyses(analyses);
+                    setResults(ranked);
+                    if (ranked.some(item => item.qualified)) break;
                 }
-                setProgress(Math.round(((index + 1) / eligibleMarkets.length) * 100));
-                }
+
                 if (!mounted.current || cancelScan.current) break;
                 ranked = rankMarketAnalyses(analyses);
                 setResults(ranked);
-                const qualifiedCount = ranked.filter(item => item.qualified).length;
-                if (qualifiedCount > 0) break;
+                if (ranked.some(item => item.qualified)) break;
                 setCurrentMarket('');
-                setScanMessage(`Cycle ${scanRound} complete: no validated match yet. Automatically rescanning all Volatility markets…`);
-                await new Promise(resolve => window.setTimeout(resolve, 2000));
+                setScanMessage(`Cycle ${scanRound} complete. Continuing to scan for a statistically validated match…`);
+                await new Promise(resolve => window.setTimeout(resolve, 1200));
             } while (mounted.current && !cancelScan.current);
 
             if (!mounted.current) return;
