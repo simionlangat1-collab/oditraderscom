@@ -43,11 +43,18 @@ window.Blockly.Blocks.trade_definition_contracttype = {
 
                 const trade_types = getContractTypeOptions('both', trade_type);
 
-                if (trade_types.length > 1) {
-                    contract_type_options.push(['Both', 'both']);
+                if (workspace.odt_is_matches_bot) {
+                    // ODI Matches: keep Matches first so it is the default, with Both second.
+                    contract_type_options.push(...trade_types);
+                    if (trade_types.length > 1) {
+                        contract_type_options.push(['Both', 'both']);
+                    }
+                } else {
+                    if (trade_types.length > 1) {
+                        contract_type_options.push(['Both', 'both']);
+                    }
+                    contract_type_options.push(...trade_types);
                 }
-
-                contract_type_options.push(...trade_types);
 
                 if (contract_type_options.length === 0) {
                     contract_type_options.push(...config().NOT_AVAILABLE_DROPDOWN_OPTIONS);
