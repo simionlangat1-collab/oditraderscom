@@ -41,6 +41,10 @@ const getLastDigit = (quote: number, precision = 2) => {
 
 const TradingCenter = ({ onExit }: { onExit: () => void }) => {
     const { connectionStatus, authData, activeLoginid } = useApiBase();
+    // Trade only against the currently authorized account; support both virtual and real Deriv accounts.
+    const isAuthorizedActiveAccount = Boolean(
+        activeLoginid && authData?.loginid === activeLoginid && isDemoAccount(activeLoginid) === Boolean(authData?.is_virtual)
+    );
     const [accountBalance, setAccountBalance] = useState<number | null>(null);
     const [accountCurrency, setAccountCurrency] = useState('USD');
     const [isDemoAccountState, setIsDemoAccountState] = useState<boolean | null>(null);
@@ -63,7 +67,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
     const [tradeHistory, setTradeHistory] = useState<TradeRecord[]>([]);
     const [latestTradeResult, setLatestTradeResult] = useState<{ profit: number; status: 'WON' | 'LOST' } | null>(null);
     const [limitNotification, setLimitNotification] = useState<{ type: 'profit' | 'loss'; amount: number } | null>(null);
-    const [executionMessage, setExecutionMessage] = useState('Demo account required. Select EVEN or ODD to begin.');
+    const [executionMessage, setExecutionMessage] = useState('Connect a Demo or Real account. Select EVEN or ODD to begin.');
     const contractMap = useRef(new Map<number, number>());
     const contractSubscriptionMap = useRef(new Map<number, string>());
     const tradeSequence = useRef(0);
@@ -216,8 +220,8 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
     };
 
     const startTrading = () => {
-        if (!isDemoAccount(activeLoginid) || !authData?.is_virtual) {
-            setExecutionMessage('DEMO ONLY: switch to a Demo account before starting.');
+        if (!isAuthorizedActiveAccount) {
+            setExecutionMessage('Active Deriv account is not fully authorized. Reconnect or select an account before trading.');
             return;
         }
         if (contractMap.current.size > 0) {
@@ -254,7 +258,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
         setLimitNotification(null);
         tradingRef.current = true;
         setIsTrading(true);
-        setExecutionMessage(fastTrading ? 'Demo trading active · FAST mode · next trade starts after the current contract settles.' : 'Demo trading active · NORMAL mode · 1-second pause after each contract settles.');
+        setExecutionMessage(`${isDemoAccount(activeLoginid) ? 'Demo' : 'Real'} trading active · ${fastTrading ? 'FAST mode · next trade starts after the current contract settles.' : 'NORMAL mode · 1-second pause after each contract settles.'}`);
     };
 
     useEffect(() => {
@@ -304,10 +308,10 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
             }
 
             const api = api_base.api;
-            if (!isDemoAccount(activeLoginid) || !authData?.is_virtual) {
+            if (!isAuthorizedActiveAccount) {
                 tradingRef.current = false;
                 setIsTrading(false);
-                setExecutionMessage('Demo account changed or unavailable. Trading stopped.');
+                setExecutionMessage('Active Deriv account changed or authorization is unavailable. Trading stopped for safety.');
                 return;
             }
             if (!api || api.connection.readyState !== 1) {
@@ -655,7 +659,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
 
             <div className='tc-performance-grid'>
                 <article className='tc-panel tc-stat-panel'><small>{isDemoAccountState === null ? 'BALANCE' : isDemoAccountState ? 'D. Bal =' : 'R. Bal ='}</small><strong>{accountBalance === null || !Number.isFinite(accountBalance) ? '—' : accountBalance.toFixed(2)} {accountCurrency}</strong></article>
-                <button type='button' className='tc-panel tc-stat-panel tc-stat-panel--start tc-start-button' onClick={isTrading && limitNotification === null ? stopTrading : startTrading}>{isTrading && limitNotification === null ? 'STOP TRADES' : 'START TRADES'}<small>{isTrading && limitNotification === null ? 'RUNNING · 1s CYCLE' : 'DEMO ONLY'}</small></button>
+                <button type='button' className='tc-panel tc-stat-panel tc-stat-panel--start tc-start-button' onClick={isTrading && limitNotification === null ? stopTrading : startTrading}>{isTrading && limitNotification === null ? 'STOP TRADES' : 'START TRADES'}<small>{isTrading && limitNotification === null ? 'RUNNING · 1s CYCLE' : 'DEMO / REAL'}</small></button>
                 <article className='tc-panel tc-stat-panel tc-stat-panel--money'><small>PROFIT / LOSS</small><strong>{sessionProfit >= 0 ? '+' : ''}{sessionProfit.toFixed(2)} {accountCurrency}</strong></article>
             </div>
 
