@@ -237,7 +237,8 @@ const MatchesTool = () => {
                             cancellation.then(() => { throw new Error('Scan cancelled.'); }),
                         ]);
                         return analyzeMarketSamples(market, trainingTicks, validationTicks,
-                            Math.ceil(eligibleMarkets.length * (Math.PI * Math.PI / 6) * scanRound * scanRound),\n                            askPrice / payout, askPrice, payout);
+                            Math.ceil(eligibleMarkets.length * (Math.PI * Math.PI / 6) * scanRound * scanRound),
+                            askPrice / payout, askPrice, payout);
                     } catch (error: any) {
                         if (!cancelScan.current) {
                             console.warn(`Matches scanner skipped ${market.symbol}:`, error?.message || error);
