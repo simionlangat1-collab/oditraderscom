@@ -25,10 +25,10 @@ export type MarketAnalysis = {
     reason: string;
 };
 
-const TRAINING_RATIO = 0.7;
+const TRAINING_RATIO = 0.6;
 const BASELINE = 0.1;
-const MIN_TICKS = 500;
-const MIN_VALIDATION_MATCHES = 35;
+const MIN_TICKS = 2500;
+const MIN_VALIDATION_MATCHES = 80;
 const NORMAL_Z = 1.96;
 
 export const isVolatilityMarket = (item: any): boolean => {
