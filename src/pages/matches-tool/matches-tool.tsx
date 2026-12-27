@@ -15,7 +15,7 @@ import './matches-tool.scss';
 type ScanState = 'idle' | 'connecting' | 'scanning' | 'complete' | 'error';
 
 const TRAINING_TICKS = 3000;
-const LIVE_VALIDATION_TICKS = 2000;
+const LIVE_VALIDATION_TICKS = 500;
 const REQUEST_TIMEOUT_MS = 15000;
 const LIVE_TICK_TIMEOUT_MS = 60000;
 
@@ -237,7 +237,7 @@ const MatchesTool = () => {
                             cancellation.then(() => { throw new Error('Scan cancelled.'); }),
                         ]);
                         return analyzeMarketSamples(market, trainingTicks, validationTicks,
-                            eligibleMarkets.length, askPrice / payout, askPrice, payout);
+                            Math.ceil(eligibleMarkets.length * (Math.PI * Math.PI / 6) * scanRound * scanRound),\n                            askPrice / payout, askPrice, payout);
                     } catch (error: any) {
                         if (!cancelScan.current) {
                             console.warn(`Matches scanner skipped ${market.symbol}:`, error?.message || error);
@@ -394,7 +394,7 @@ const MatchesTool = () => {
                     <h2>📊 Matches <span>Intelligence</span></h2>
                     <div className='matches-tool__feature'>
                         <div className='matches-tool__feature-icon'>📄</div>
-                        <div><b>Historical tick validation</b><span>3,000 historical training ticks + 2,000 fresh live validation ticks</span></div>
+                        <div><b>Historical tick validation</b><span>3,000 historical training ticks + 500 fresh live validation ticks</span></div>
                     </div>
                     <div className='matches-tool__feature'>
                         <div className='matches-tool__feature-icon'>🔟</div>
