@@ -18,11 +18,12 @@ const HISTORY_TICKS = 1000;
 const REQUEST_TIMEOUT_MS = 15000;
 const SCAN_BATCH_SIZE = 4;
 
-const sendWithTimeout = async (api: any, payload: Record<string, unknown>) => {
+const sendWithTimeout = async (api: any, payload: Record<string, unknown>, cancellation: Promise<void>) => {
     let timeoutId: number | undefined;
     try {
         return await Promise.race([
             Promise.resolve(api.send(payload)),
+            cancellation.then(() => { throw new Error('Scan cancelled.'); }),
             new Promise<never>((_, reject) => {
                 timeoutId = window.setTimeout(() => reject(new Error('Market request timed out.')), REQUEST_TIMEOUT_MS);
             }),
@@ -46,6 +47,7 @@ const MatchesTool = () => {
     const mounted = useRef(true);
     const marketsLoaded = useRef(false);
     const cancelScan = useRef(false);
+    const cancelPendingRequests = useRef<(() => void) | null>(null);
 
     useEffect(() => {
         mounted.current = true;
@@ -86,6 +88,9 @@ const MatchesTool = () => {
 
         scanLock.current = true;
         cancelScan.current = false;
+        let resolveCancellation!: () => void;
+        const cancellation = new Promise<void>(resolve => { resolveCancellation = resolve; });
+        cancelPendingRequests.current = resolveCancellation;
         setScanState('connecting');
         setProgress(0);
         setCurrentMarket('');
@@ -130,7 +135,7 @@ const MatchesTool = () => {
                                 count: HISTORY_TICKS,
                                 end: 'latest',
                                 style: 'ticks',
-                            }));
+                            }, cancellation));
                             if (historyResponse?.error) throw new Error(historyResponse.error.message || 'Historical ticks unavailable.');
 
                             const prices: (number | string)[] = historyResponse?.history?.prices || [];
@@ -163,7 +168,7 @@ const MatchesTool = () => {
                                     duration_unit: 't',
                                     underlying_symbol: market.symbol,
                                     barrier: preliminary.candidate.digit,
-                                }));
+                                }, cancellation));
                                 if (quoteResponse?.error) throw new Error(quoteResponse.error.message || 'Quote unavailable.');
                                 const quote = quoteResponse?.proposal;
                                 const quotedAsk = Number(quote?.ask_price);
@@ -226,6 +231,7 @@ const MatchesTool = () => {
             setScanState('error');
             setScanMessage(error?.message || 'The Volatility market scan could not be completed.');
         } finally {
+            cancelPendingRequests.current = null;
             scanLock.current = false;
         }
     }, []);
@@ -302,6 +308,7 @@ const MatchesTool = () => {
                     <button className='matches-tool__scan-button' type='button' onClick={() => {
                         if (isBusy) {
                             cancelScan.current = true;
+                            cancelPendingRequests.current?.();
                             return;
                         }
                         void scanMarkets();
