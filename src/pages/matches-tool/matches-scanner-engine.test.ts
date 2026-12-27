@@ -1,4 +1,5 @@
 import {
+    analyzeMarketSamples,
     analyzeMarketTicks,
     getLastDigit,
     sortVolatilityMarkets,
@@ -58,6 +59,24 @@ describe('Matches scanner digit analysis', () => {
         );
         expect(quotedResult?.candidate.breakEvenProbability).toBe(0.125);
         expect(quotedResult?.qualified).toBe(true);
+    });
+
+    it('validates a fixed training candidate only against a separate fresh sample', () => {
+        const training: MatchesTick[] = Array.from({ length: 3000 }, (_, index) => ({
+            quote: index, epoch: index, digit: index % 10 === 0 ? 7 : index % 10,
+        }));
+        const freshValidation: MatchesTick[] = Array.from({ length: 500 }, (_, index) => ({
+            quote: 5000 + index, epoch: 5000 + index, digit: index % 5 === 0 ? 7 : index % 10,
+        }));
+        const result = analyzeMarketSamples(
+            { symbol: 'R_10', display_name: 'Volatility 10 Index' },
+            training, freshValidation, 13, 0.125, 1, 8
+        );
+        expect(result).not.toBeNull();
+        expect(result?.candidate.digit).toBe(7);
+        expect(result?.tickCount).toBe(3500);
+        expect(result?.candidate.validationCount).toBe(100);
+        expect(result?.candidate.validationRate).toBe(0.2);
     });
 
     it('refuses to score a market with insufficient history', () => {
