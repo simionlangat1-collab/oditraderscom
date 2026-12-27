@@ -13,7 +13,7 @@ import './matches-tool.scss';
 
 type ScanState = 'idle' | 'connecting' | 'scanning' | 'complete' | 'error';
 
-const HISTORY_TICKS = 1000;
+const HISTORY_TICKS = 5000;
 
 const REQUEST_TIMEOUT_MS = 15000;
 const SCAN_BATCH_SIZE = 4;
