@@ -152,7 +152,8 @@ const MatchesTool = () => {
                                 digit: getLastDigit(price, precision),
                             })).filter(tick => Number.isFinite(tick.quote) && Number.isFinite(tick.epoch) && tick.digit >= 0 && tick.digit <= 9);
 
-                            const preliminary = analyzeMarketTicks(market, ticks, eligibleMarkets.length * 10);
+                            // One digit is selected per market on training data, then independently validated; count one comparison per market, not ten.
+                            const preliminary = analyzeMarketTicks(market, ticks, eligibleMarkets.length);
                             if (!preliminary) return null;
 
                             let askPrice: number | null = null;
@@ -186,7 +187,7 @@ const MatchesTool = () => {
                             return analyzeMarketTicks(
                                 market,
                                 ticks,
-                                eligibleMarkets.length * 10,
+                                eligibleMarkets.length,
                                 askPrice !== null && payout !== null ? askPrice / payout : null,
                                 askPrice,
                                 payout
