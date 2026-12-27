@@ -204,7 +204,6 @@ const MatchesTool = () => {
                     setProgress(Math.round((checked / eligibleMarkets.length) * 100));
                     ranked = rankMarketAnalyses(analyses);
                     setResults(ranked);
-                    if (ranked.some(item => item.qualified)) break;
                 }
 
                 if (!mounted.current || cancelScan.current) break;
