@@ -17,7 +17,7 @@ type ScanState = 'idle' | 'connecting' | 'scanning' | 'complete' | 'error';
 const TRAINING_TICKS = 3000;
 const LIVE_VALIDATION_TICKS = 500;
 const REQUEST_TIMEOUT_MS = 15000;
-const LIVE_TICK_TIMEOUT_MS = 60000;
+const LIVE_TICK_TIMEOUT_MS = 15 * 60 * 1000;
 
 const sendWithTimeout = async (api: any, payload: Record<string, unknown>, cancellation: Promise<void>) => {
     let timeoutId: number | undefined;
