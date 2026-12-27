@@ -348,18 +348,18 @@ const MatchesTool = () => {
                     <div className='matches-tool__cube' aria-hidden='true'>🎯</div>
                 </section>
 
-                {results.length > 0 && (
+                {results.some(result => result.qualified) && (
                     <section className='matches-tool__info-card matches-tool__results'>
-                        <h2>🏆 Market <span>Rankings</span></h2>
-                        {results.map((result, index) => (
+                        <h2>🏆 Validated <span>Markets</span></h2>
+                        {results.filter(result => result.qualified).map((result, index) => (
                             <div className='matches-tool__feature' key={result.symbol}>
-                                <div className='matches-tool__feature-icon'>{result.qualified ? '🏆' : `#${index + 1}`}</div>
+                                <div className='matches-tool__feature-icon'>🏆</div>
                                 <div>
                                     <b>{result.displayName} · Digit {result.candidate.digit}</b>
                                     <span>
                                         Validation {(result.candidate.validationRate * 100).toFixed(1)}% ·
                                         Break-even {result.candidate.breakEvenProbability !== null ? (result.candidate.breakEvenProbability * 100).toFixed(1) + '%' : 'N/A'} ·
-                                        {result.qualified ? ' PASSED' : result.candidate.breakEvenProbability === null ? ' QUOTE UNAVAILABLE' : ' NOT VALIDATED'}
+                                        PASSED
                                     </span>
                                 </div>
                             </div>
