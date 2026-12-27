@@ -227,6 +227,13 @@ const MatchesTool = () => {
                         }, LIVE_TICK_INACTIVITY_TIMEOUT_MS);
                         subscriptions.set(subscriptionId, record);
 
+                        const validationTicks = await Promise.race([
+                            validationPromise,
+                            cancellation.then(() => { throw new Error('Scan cancelled.'); }),
+                        ]);
+
+                        // Request the proposal after collecting the holdout so the
+                        // break-even calculation uses a fresh, current contract quote.
                         const quoteResponse = unwrapApiResponse(await sendWithTimeout(sharedApi, {
                             proposal: 1, amount: 1, basis: 'stake', contract_type: 'DIGITMATCH',
                             currency: String((api_base.account_info as any)?.currency || 'USD'),
@@ -241,11 +248,6 @@ const MatchesTool = () => {
                             !Number.isFinite(payout) || payout <= askPrice) {
                             throw new Error('Deriv returned an invalid live DIGITMATCH quote.');
                         }
-
-                        const validationTicks = await Promise.race([
-                            validationPromise,
-                            cancellation.then(() => { throw new Error('Scan cancelled.'); }),
-                        ]);
                         return analyzeMarketSamples(market, trainingTicks, validationTicks,
                             Math.ceil(eligibleMarkets.length * (Math.PI * Math.PI / 6) * scanRound * scanRound),
                             askPrice / payout, askPrice, payout);
