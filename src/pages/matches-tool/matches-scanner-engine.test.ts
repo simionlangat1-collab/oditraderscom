@@ -66,7 +66,7 @@ describe('Matches scanner digit analysis', () => {
             quote: index, epoch: index, digit: index % 10 === 0 ? 7 : index % 10,
         }));
         const freshValidation: MatchesTick[] = Array.from({ length: 500 }, (_, index) => ({
-            quote: 5000 + index, epoch: 5000 + index, digit: index % 5 === 0 ? 7 : index % 10,
+            quote: 5000 + index, epoch: 5000 + index, digit: index % 5 === 0 ? 7 : (index % 10 === 7 ? 6 : index % 10),
         }));
         const result = analyzeMarketSamples(
             { symbol: 'R_10', display_name: 'Volatility 10 Index' },
