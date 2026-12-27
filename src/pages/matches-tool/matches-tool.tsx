@@ -17,7 +17,7 @@ type ScanState = 'idle' | 'connecting' | 'scanning' | 'complete' | 'error';
 const TRAINING_TICKS = 3000;
 const LIVE_VALIDATION_TICKS = 500;
 const REQUEST_TIMEOUT_MS = 15000;
-const LIVE_TICK_TIMEOUT_MS = 15 * 60 * 1000;
+const LIVE_TICK_INACTIVITY_TIMEOUT_MS = 60000;
 
 const sendWithTimeout = async (api: any, payload: Record<string, unknown>, cancellation: Promise<void>) => {
     let timeoutId: number | undefined;
@@ -148,6 +148,16 @@ const MatchesTool = () => {
                     const digit = getLastDigit(quote, precision);
                     if (!Number.isFinite(quote) || !Number.isFinite(epoch) || digit < 0 || digit > 9) return;
                     record.ticks.push({ quote, epoch, digit });
+                    // Reset the inactivity watchdog on every accepted live tick. A
+                    // one-second market can therefore take several minutes to fill
+                    // the sample without being mistaken for a stalled subscription.
+                    window.clearTimeout(record.timeout);
+                    record.timeout = window.setTimeout(() => {
+                        if (!record.settled) {
+                            record.settled = true;
+                            record.reject(new Error('Live tick stream became inactive before validation completed.'));
+                        }
+                    }, LIVE_TICK_INACTIVITY_TIMEOUT_MS);
                     receivedTicks += 1;
                     if (receivedTicks % 25 === 0 && mounted.current) {
                         setProgress(Math.min(99, Math.round(receivedTicks /
@@ -214,7 +224,7 @@ const MatchesTool = () => {
                                 record.settled = true;
                                 record.reject(new Error('Live validation timed out while waiting for fresh ticks.'));
                             }
-                        }, LIVE_TICK_TIMEOUT_MS);
+                        }, LIVE_TICK_INACTIVITY_TIMEOUT_MS);
                         subscriptions.set(subscriptionId, record);
 
                         const quoteResponse = unwrapApiResponse(await sendWithTimeout(sharedApi, {
