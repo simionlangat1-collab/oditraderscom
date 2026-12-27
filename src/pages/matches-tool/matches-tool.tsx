@@ -351,7 +351,7 @@ const MatchesTool = () => {
                 {results.some(result => result.qualified) && (
                     <section className='matches-tool__info-card matches-tool__results'>
                         <h2>🏆 Validated <span>Markets</span></h2>
-                        {results.filter(result => result.qualified).map((result, index) => (
+                        {results.filter(result => result.qualified).map(result => (
                             <div className='matches-tool__feature' key={result.symbol}>
                                 <div className='matches-tool__feature-icon'>🏆</div>
                                 <div>
