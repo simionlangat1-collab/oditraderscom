@@ -327,11 +327,11 @@ const MatchesTool = () => {
                     </div>
                     <div className='matches-tool__feature'>
                         <div className='matches-tool__feature-icon'>🔟</div>
-                        <div><b>All ten Match digits</b><span>Digits 0–9 evaluated independently</span></div>
+                        <div><b>All ten Match digits</b><span>Digits 0–9 ranked; strongest candidate independently validated</span></div>
                     </div>
                     <div className='matches-tool__feature'>
                         <div className='matches-tool__feature-icon'>🛡️</div>
-                        <div><b>Out-of-sample quality gate</b><span>Validation against the 10% random baseline</span></div>
+                        <div><b>Live break-even validation</b><span>Independent holdout tested against the live contract break-even</span></div>
                     </div>
                 </section>
 
