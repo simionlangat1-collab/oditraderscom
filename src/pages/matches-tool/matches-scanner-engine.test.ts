@@ -26,32 +26,32 @@ describe('Matches scanner digit analysis', () => {
         expect(getLastDigit('123.456', 3)).toBe(6);
     });
 
-    it('selects from training data and validates against a separate holdout segment', () => {
+    it('selects on a training sample and validates on a larger independent holdout', () => {
         const ticks: MatchesTick[] = [];
-        for (let index = 0; index < 700; index += 1) {
+        for (let index = 0; index < 3000; index += 1) {
             ticks.push({ quote: index, epoch: index, digit: index % 10 === 0 ? 7 : index % 10 });
         }
-        for (let index = 700; index < 1000; index += 1) {
+        for (let index = 3000; index < 5000; index += 1) {
             ticks.push({ quote: index, epoch: index, digit: index % 10 === 0 ? 7 : index % 10 });
         }
 
         const result = analyzeMarketTicks(
             { symbol: 'R_10', display_name: 'Volatility 10 Index' },
             ticks,
-            10
+            13
         );
 
         expect(result).not.toBeNull();
         expect(result?.candidate.digit).toBe(7);
-        expect(result?.tickCount).toBe(1000);
-        expect(result?.candidate.validationCount).toBe(60);
+        expect(result?.tickCount).toBe(5000);
+        expect(result?.candidate.validationCount).toBe(400);
         expect(result?.candidate.validationRate).toBe(0.2);
         expect(result?.qualified).toBe(false);
 
         const quotedResult = analyzeMarketTicks(
             { symbol: 'R_10', display_name: 'Volatility 10 Index' },
             ticks,
-            10,
+            13,
             1 / 8,
             1,
             8
@@ -61,7 +61,7 @@ describe('Matches scanner digit analysis', () => {
     });
 
     it('refuses to score a market with insufficient history', () => {
-        const ticks = Array.from({ length: 200 }, (_, index) => ({
+        const ticks = Array.from({ length: 2000 }, (_, index) => ({
             quote: index,
             epoch: index,
             digit: index % 10,
