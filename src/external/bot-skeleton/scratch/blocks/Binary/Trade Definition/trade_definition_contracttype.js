@@ -43,7 +43,7 @@ window.Blockly.Blocks.trade_definition_contracttype = {
 
                 const trade_types = getContractTypeOptions('both', trade_type);
 
-                if (workspace.odt_is_matches_bot) {
+                if (this.workspace.odt_is_matches_bot) {
                     // ODI Matches: keep Matches first so it is the default, with Both second.
                     contract_type_options.push(...trade_types);
                     if (trade_types.length > 1) {
