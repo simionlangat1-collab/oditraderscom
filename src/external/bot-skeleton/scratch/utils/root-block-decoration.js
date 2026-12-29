@@ -1,226 +1,201 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const FRAME_CLASS = 'odt-workspace-neon-frame';
-const FRAME_EXTENSION = 280;
-const FRAME_CLEARANCE = 28;
-const FRAME_GRADIENT_ID = 'odt-neon-gradient-stroke';
-const FRAME_STROKE_WIDTH = 16;
-const GRADIENT_BLOCK_TYPES = new Set([
-    'trade_definition',
-    'trade_definition_market',
-    'trade_definition_tradetype',
-    'trade_definition_contracttype',
-    'trade_definition_candleinterval',
-    'trade_definition_restartbuysell',
-    'trade_definition_restartonerror',
-    'trade_definition_targetprofit',
-    'trade_definition_stoploss',
-    'trade_definition_martingale',
-    'trade_definition_entrypoint',
-]);
-const GRADIENT_BLOCK_CLASS = 'odt-neon-gradient-frame';
+const PANEL_FRAME_CLASS = 'odt-trading-panel-frames';
+const NUMERIC_INPUT_CLASS = 'odt-trading-panel-numeric-input';
+const GOLD_TEXT_CLASS = 'odt-trading-panel-gold-text';
+const scheduledRoots = new WeakSet();
 
-const scheduledWorkspaces = new WeakSet();
-
-const ensureNeonGradient = workspace => {
-    const svg = workspace.getCanvas?.()?.ownerSVGElement;
-    if (!svg) return;
-
-    let defs = svg.querySelector('defs');
-    if (!defs) {
-        defs = document.createElementNS(SVG_NS, 'defs');
-        svg.insertBefore(defs, svg.firstChild);
-    }
-
-    if (defs.querySelector('#' + FRAME_GRADIENT_ID)) return;
-
-    const gradient = document.createElementNS(SVG_NS, 'linearGradient');
-    gradient.setAttribute('id', FRAME_GRADIENT_ID);
-    gradient.setAttribute('x1', '0%');
-    gradient.setAttribute('y1', '0%');
-    gradient.setAttribute('x2', '100%');
-    gradient.setAttribute('y2', '100%');
-
-    [['0%', '#245BFF'], ['32%', '#00DFFF'], ['68%', '#8B35FF'], ['88%', '#D94CFF'], ['100%', '#FFFFFF']].forEach(([offset, color]) => {
-        const stop = document.createElementNS(SVG_NS, 'stop');
-        stop.setAttribute('offset', offset);
-        stop.setAttribute('stop-color', color);
-        gradient.appendChild(stop);
-    });
-
-    defs.appendChild(gradient);
-};
-
-const decorateMarkedBlocks = workspace => {
-    workspace.getAllBlocks(false).forEach(block => {
-        if (!block.svgGroup_) return;
-        if (GRADIENT_BLOCK_TYPES.has(block.type)) {
-            block.svgGroup_.classList.add(GRADIENT_BLOCK_CLASS);
-        } else {
-            block.svgGroup_.classList.remove(GRADIENT_BLOCK_CLASS);
-        }
-    });
-};
-
-const makeLine = () => {
-    const line = document.createElementNS(SVG_NS, 'line');
-    line.setAttribute('stroke', 'url(#' + FRAME_GRADIENT_ID + ')');
-    line.setAttribute('stroke-width', String(FRAME_STROKE_WIDTH));
-    line.setAttribute('stroke-linecap', 'square');
-    line.setAttribute('fill', 'none');
-    return line;
-};
+const TRADING_PANEL_GROUPS = [
+    {
+        className: 'odt-trading-panel-parameters',
+        types: ['trade_definition_market', 'trade_definition_tradetype', 'trade_definition_contracttype', 'trade_definition_candleinterval'],
+        fill: '#DDF7F4',
+        stroke: '#20AFA5',
+        statement: 'TRADE_OPTIONS',
+    },
+    {
+        className: 'odt-trading-panel-restart',
+        types: ['trade_definition_restartbuysell', 'trade_definition_restartonerror'],
+        fill: '#DDF7F4',
+        stroke: '#20AFA5',
+        statement: 'TRADE_OPTIONS',
+    },
+    {
+        className: 'odt-trading-panel-trade-options',
+        types: ['trade_definition_tradeoptions'],
+        fill: '#DCEFFC',
+        stroke: '#3986BD',
+        statement: 'SUBMARKET',
+    },
+];
 
 const getBlockBounds = block => {
     if (!block?.workspace) return null;
-
-    const position = block.getRelativeToSurfaceXY();
-    const dimensions = block.getHeightWidth();
-    if (
-        !position ||
-        !dimensions ||
-        !Number.isFinite(position.x) ||
-        !Number.isFinite(position.y) ||
-        !Number.isFinite(dimensions.width) ||
-        !Number.isFinite(dimensions.height) ||
-        dimensions.width <= 0 ||
-        dimensions.height <= 0
-    ) {
-        return null;
-    }
+    const position = block.getRelativeToSurfaceXY?.();
+    const dimensions = block.getHeightWidth?.();
+    if (!position || !dimensions || !Number.isFinite(position.x) || !Number.isFinite(position.y) ||
+        !Number.isFinite(dimensions.width) || !Number.isFinite(dimensions.height) ||
+        dimensions.width <= 0 || dimensions.height <= 0) return null;
 
     const rtl = !!block.workspace.RTL;
-    const left = rtl ? position.x - dimensions.width : position.x;
-    const right = rtl ? position.x : position.x + dimensions.width;
-
     return {
-        left,
-        right,
+        left: rtl ? position.x - dimensions.width : position.x,
+        right: rtl ? position.x : position.x + dimensions.width,
         top: position.y,
         bottom: position.y + dimensions.height,
-        width: dimensions.width,
-        height: dimensions.height,
     };
 };
 
-const getInputOffsetY = (block, inputName) => {
-    const connection = block.getInput(inputName)?.connection;
-    if (!connection || typeof connection.getOffsetInBlock !== 'function') return null;
+// Iconic Bot's three colored groups live inside the trade_definition parent.
+// Draw the frames inside that parent's SVG, above its background path and below
+// its child blocks. Workspace-canvas backgrounds are hidden behind the parent.
+const getParentBlock = block => block?.getParent?.() || block?.parentBlock_ || null;
 
-    const offset = connection.getOffsetInBlock();
-    return Number.isFinite(offset?.y) ? offset.y : null;
+const isDescendantOf = (block, ancestor) => {
+    let current = getParentBlock(block);
+    while (current) {
+        if (current === ancestor) return true;
+        current = getParentBlock(current);
+    }
+    return false;
 };
 
-const getSafeRailX = (workspace, anchorX, top, bottom) => {
-    const direction = workspace.RTL ? -1 : 1;
-    let availableDistance = FRAME_EXTENSION;
+const renderIconicTradingPanels = rootBlock => {
+    if (!rootBlock?.workspace || rootBlock.type !== 'trade_definition') return;
+    const rootSvg = rootBlock.getSvgRoot?.();
+    if (!rootSvg) return;
 
-    workspace.getTopBlocks(false).forEach(otherBlock => {
-        if (otherBlock.type === 'trade_definition' || otherBlock.type === 'before_purchase') return;
+    rootSvg.querySelectorAll(`:scope > .${PANEL_FRAME_CLASS}`).forEach(node => node.remove());
 
-        const bounds = getBlockBounds(otherBlock);
-        if (!bounds || bounds.bottom <= top || bounds.top >= bottom) return;
+    // Read the live workspace block list instead of relying on getDescendants().
+    // Blockly can keep shadow number blocks outside the ordinary descendant list
+    // during replacement/re-render cycles; those are the visible Tick/Stake/
+    // Prediction/Recovery Digit value fields that need the light numeric skin.
+    const workspaceBlocks = rootBlock.workspace.getAllBlocks?.(false) || [];
+    // Statement-stack blocks are connected through previous/next connections;
+    // Blockly's getParent() does not classify those as parent descendants.
+    // Include the actual statement stacks so Market, Trade Type, Contract Type,
+    // Target Profit, Stop Loss and Martingale receive their styling classes.
+    const statementBlocks = ['TRADE_OPTIONS', 'INITIALIZATION', 'RISK_PARAMETERS', 'SUBMARKET'].flatMap(inputName =>
+        rootBlock.getBlocksInStatement?.(inputName) || []
+    );
+    const descendants = [...new Set([
+        ...workspaceBlocks.filter(block => isDescendantOf(block, rootBlock)),
+        ...statementBlocks,
+    ])];
 
-        const distance = direction === 1 ? bounds.left - anchorX : anchorX - bounds.right;
-        if (distance > 0) {
-            availableDistance = Math.min(availableDistance, distance - FRAME_CLEARANCE);
+    descendants.forEach(block => {
+        const svg = block.getSvgRoot?.();
+        if (svg) {
+            TRADING_PANEL_GROUPS.forEach(panel => svg.classList.remove(panel.className));
+            svg.classList.remove(NUMERIC_INPUT_CLASS);
+            svg.classList.remove(GOLD_TEXT_CLASS);
+            svg.classList.remove('odt-trading-panel-bronze-block');
         }
     });
 
-    // Never let the decorative rail touch or overlap the neighbouring root blocks.
-    return anchorX + direction * Math.max(0, availableDistance);
-};
-
-const removeOldBlockFrames = workspace => {
-    workspace.getAllBlocks(false).forEach(block => {
-        block.svgGroup_?.querySelectorAll(`.${FRAME_CLASS}, .odt-root-block-neon-frame`).forEach(node => node.remove());
-    });
-};
-
-const renderWorkspaceNeonFrame = workspace => {
-    if (!workspace || workspace.isFlyout || workspace.isDisposed?.()) return;
-
-    const tradeBlock = workspace.getTopBlocks(false).find(block => block.type === 'trade_definition');
-    const purchaseBlock = workspace.getTopBlocks(false).find(block => block.type === 'before_purchase');
-    const canvas = workspace.getCanvas?.();
-    if (!tradeBlock || !purchaseBlock || !canvas) return;
-
-    const trade = getBlockBounds(tradeBlock);
-    const purchase = getBlockBounds(purchaseBlock);
-    if (!trade || !purchase) return;
-
-    ensureNeonGradient(workspace);
-    decorateMarkedBlocks(workspace);
-    removeOldBlockFrames(workspace);
-
-    let frame = canvas.querySelector(`:scope > .${FRAME_CLASS}`);
-    if (!frame) {
-        frame = document.createElementNS(SVG_NS, 'g');
-        frame.setAttribute('class', FRAME_CLASS);
-        frame.setAttribute('pointer-events', 'none');
-        frame.setAttribute('aria-hidden', 'true');
-        // Keep the decoration behind Blockly blocks so the original yellow
-        // root-block edges remain visually intact and the rails meet them cleanly.
-        canvas.insertBefore(frame, canvas.firstChild);
-    }
-    while (frame.firstChild) frame.removeChild(frame.firstChild);
-
-    const direction = workspace.RTL ? -1 : 1;
-    const tradeAnchor = workspace.RTL ? trade.left : trade.right;
-    const purchaseAnchor = workspace.RTL ? purchase.left : purchase.right;
-    const anchorX = direction === 1
-        ? Math.max(tradeAnchor, purchaseAnchor)
-        : Math.min(tradeAnchor, purchaseAnchor);
-
-    const top = Math.min(trade.top, purchase.top);
-    const bottom = Math.max(trade.bottom, purchase.bottom);
-    const railX = getSafeRailX(workspace, anchorX, top, bottom);
-
-    const addRail = (x1, y1, x2, y2) => {
-        const line = makeLine();
-        line.setAttribute('x1', String(x1));
-        line.setAttribute('y1', String(y1));
-        line.setAttribute('x2', String(x2));
-        line.setAttribute('y2', String(y2));
-        frame.appendChild(line);
-    };
-
-    // Extend horizontal rails beneath the neon root-block edge by
-    // half their stroke width. Since the frame sits behind Blockly blocks,
-    // the block fill masks the overlap and the visible neon-green edges meet flush.
-    const jointOverlap = FRAME_STROKE_WIDTH / 2;
-    const tradeJointX = tradeAnchor - direction * jointOverlap;
-    const purchaseJointX = purchaseAnchor - direction * jointOverlap;
-
-    addRail(tradeJointX, trade.top, railX, trade.top);
-    addRail(tradeJointX, trade.bottom, railX, trade.bottom);
-    addRail(purchaseJointX, purchase.top, railX, purchase.top);
-    addRail(purchaseJointX, purchase.bottom, railX, purchase.bottom);
-    addRail(railX, top, railX, bottom);
-
-    if (!tradeBlock.isCollapsed?.()) {
-        ['RISK_PARAMETERS', 'SUBMARKET'].forEach(inputName => {
-            const y = trade.top + getInputOffsetY(tradeBlock, inputName);
-            if (Number.isFinite(y) && y > trade.top && y < trade.bottom) {
-                addRail(tradeAnchor, y, railX, y);
+    // Give the Trade Parameters and Run once at start statement-stack blocks
+    // a presentation-only hook for the bronze-gold block-body skin.
+    const bronzeStackTypes = ['TRADE_OPTIONS', 'INITIALIZATION', 'RISK_PARAMETERS'];
+    bronzeStackTypes.forEach(inputName => {
+        // getBlocksInStatement returns only the first block in a statement
+        // stack. Walk each next-connection so every block in Trade Parameters
+        // and Run once at start receives the same visual-only class.
+        (rootBlock.getBlocksInStatement?.(inputName) || []).forEach(firstBlock => {
+            let block = firstBlock;
+            const visited = new Set();
+            while (block && !visited.has(block)) {
+                visited.add(block);
+                const svg = block.getSvgRoot?.();
+                if (svg && !/^math_number(_positive)?$/.test(block.type)) {
+                    svg.classList.add('odt-trading-panel-bronze-block');
+                }
+                block = block.getNextBlock?.() || block.nextConnection?.targetBlock?.() || null;
             }
         });
+    });
+
+    // Give only the six requested Iconic Bot labels a dedicated gold text hook.
+    const goldTextTypes = [
+        'trade_definition_market',
+        'trade_definition_tradetype',
+        'trade_definition_contracttype',
+        'trade_definition_targetprofit',
+        'trade_definition_stoploss',
+        'trade_definition_martingale',
+    ];
+    descendants.forEach(block => {
+        if (!goldTextTypes.includes(block.type)) return;
+        const svg = block.getSvgRoot?.();
+        if (svg) svg.classList.add(GOLD_TEXT_CLASS);
+    });
+
+    // Target the four live value connections directly. Blockly shadow blocks
+    // are not consistently returned by workspace.getAllBlocks(), so scanning
+    // the workspace can miss the exact numeric blocks rendered in Trade Options.
+    const tradeOptionsBlock = rootBlock.getBlocksInStatement?.('TRADE_OPTIONS')?.find(block => block.type === 'trade_definition_tradeoptions') ||
+        descendants.find(block => block.type === 'trade_definition_tradeoptions');
+    if (tradeOptionsBlock) {
+        ['DURATION', 'AMOUNT', 'PREDICTION', 'RECOVERY_DIGIT'].forEach(inputName => {
+            const numericBlock = tradeOptionsBlock.getInputTargetBlock?.(inputName) ||
+                tradeOptionsBlock.getInput?.(inputName)?.connection?.targetBlock?.();
+            if (!numericBlock || !/^math_number(_positive)?$/.test(numericBlock.type)) return;
+            const svg = numericBlock.getSvgRoot?.();
+            if (svg) svg.classList.add(NUMERIC_INPUT_CLASS);
+        });
     }
+
+    const rootPosition = rootBlock.getRelativeToSurfaceXY?.() || { x: 0, y: 0 };
+    const frameGroup = document.createElementNS(SVG_NS, 'g');
+    frameGroup.setAttribute('class', PANEL_FRAME_CLASS);
+    frameGroup.setAttribute('pointer-events', 'none');
+    frameGroup.setAttribute('aria-hidden', 'true');
+
+    TRADING_PANEL_GROUPS.forEach(panel => {
+        const matchingBlocks = descendants.filter(block => panel.types.includes(block.type));
+        matchingBlocks.forEach(block => {
+            const svg = block.getSvgRoot?.();
+            if (svg) svg.classList.add(panel.className);
+        });
+
+        const bounds = matchingBlocks.map(getBlockBounds).filter(Boolean);
+        if (!bounds.length) return;
+
+        const padding = 9;
+        const left = Math.min(...bounds.map(item => item.left)) - padding - rootPosition.x;
+        const top = Math.min(...bounds.map(item => item.top)) - padding - rootPosition.y;
+        const right = Math.max(...bounds.map(item => item.right)) + padding - rootPosition.x;
+        const bottom = Math.max(...bounds.map(item => item.bottom)) + padding - rootPosition.y;
+
+        const rect = document.createElementNS(SVG_NS, 'rect');
+        rect.setAttribute('x', String(left));
+        rect.setAttribute('y', String(top));
+        rect.setAttribute('width', String(right - left));
+        rect.setAttribute('height', String(bottom - top));
+        rect.setAttribute('rx', '10');
+        rect.setAttribute('ry', '10');
+        rect.setAttribute('fill', panel.fill);
+        rect.setAttribute('fill-opacity', '0.42');
+        rect.setAttribute('stroke', panel.stroke);
+        rect.setAttribute('stroke-width', '2.5');
+        rect.setAttribute('pointer-events', 'none');
+        frameGroup.appendChild(rect);
+    });
+
+    const parentPath = rootSvg.querySelector(':scope > .blocklyPath');
+    if (parentPath?.nextSibling) rootSvg.insertBefore(frameGroup, parentPath.nextSibling);
+    else rootSvg.appendChild(frameGroup);
 };
 
-export const updateRootBlockGoldFrame = block => {
-    const workspace = block?.workspace;
-    if (!workspace || workspace.isFlyout || scheduledWorkspaces.has(workspace)) return;
+export const updateRootBlockGoldFrame = rootBlock => {
+    if (!rootBlock || rootBlock.type !== 'trade_definition' || !rootBlock.workspace ||
+        rootBlock.workspace.isFlyout || rootBlock.workspace.isDisposed?.() || scheduledRoots.has(rootBlock)) return;
 
-    scheduledWorkspaces.add(workspace);
+    scheduledRoots.add(rootBlock);
     const update = () => {
-        scheduledWorkspaces.delete(workspace);
-        renderWorkspaceNeonFrame(workspace);
+        scheduledRoots.delete(rootBlock);
+        if (rootBlock.workspace) renderIconicTradingPanels(rootBlock);
     };
 
-    // Render after Blockly finishes laying out the changed blocks.
-    if (typeof requestAnimationFrame === 'function') {
-        requestAnimationFrame(update);
-    } else {
-        Promise.resolve().then(update);
-    }
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(update);
+    else Promise.resolve().then(update);
 };

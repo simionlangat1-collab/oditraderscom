@@ -6,6 +6,8 @@ import { WS_SERVERS, isProduction } from '@/components/shared/utils/config';
 import './super-analysis-tool.scss';
 
 const VOLATILITY_MARKETS = [
+    'Volatility 15 (1s) Index',
+    'Volatility 30 (1s) Index',
     'Volatility 10 Index',
     'Volatility 10 (1s) Index',
     'Volatility 25 Index',
@@ -78,6 +80,289 @@ const SuperAnalysisTool = () => {
             return [item.digit, rankClass];
         }));
     }, [frequencies, analysisTicks.length]);
+    // Hot Digit measures sustained momentum, not just a short frequency spike.
+    // Use three equal rolling samples and score growth, acceleration, consistency,
+    // and lift over the selected-window baseline.
+    const hotDigitSliceSize = selectedWindow === 30 ? 10 : 20;
+    const hotDigitCandidates = React.useMemo(() => {
+        if (analysisTicks.length < hotDigitSliceSize * 3) return [];
+        const recentTicks = analysisTicks.slice(-hotDigitSliceSize);
+        const previousTicks = analysisTicks.slice(-hotDigitSliceSize * 2, -hotDigitSliceSize);
+        const earlierTicks = analysisTicks.slice(-hotDigitSliceSize * 3, -hotDigitSliceSize * 2);
+        const countIn = (sample: AnalysisTick[], digit: number) =>
+            sample.reduce((count, tick) => count + Number(tick.digit === digit), 0);
+        const baselineSample = analysisTicks.slice(0, -hotDigitSliceSize);
+        return DIGITS.map(digit => {
+            const recentPercentage = countIn(recentTicks, digit) / hotDigitSliceSize * 100;
+            const previousPercentage = countIn(previousTicks, digit) / hotDigitSliceSize * 100;
+            const earlierPercentage = countIn(earlierTicks, digit) / hotDigitSliceSize * 100;
+            const growth = recentPercentage - previousPercentage;
+            const acceleration = growth - (previousPercentage - earlierPercentage);
+            const baselinePercentage = baselineSample.length
+                ? countIn(baselineSample, digit) / baselineSample.length * 100
+                : 10;
+            const lift = recentPercentage - baselinePercentage;
+            const positiveTransitions = Number(recentPercentage > previousPercentage) +
+                Number(previousPercentage > earlierPercentage);
+            const consistency = positiveTransitions * 5;
+            const score = growth * 0.35 + acceleration * 0.25 + consistency * 0.25 + lift * 0.15;
+            const isAccelerating = growth >= 5 && acceleration >= 5 && positiveTransitions === 2;
+            const isRising = growth >= 5 && positiveTransitions >= 1;
+            const isBuilding = growth > 0 && lift >= 2 && positiveTransitions >= 1;
+            const signal = isAccelerating ? 'ACCELERATING'
+                : isRising ? 'RISING'
+                    : isBuilding ? 'BUILDING' : 'OBSERVING';
+            return {
+                digit,
+                recentTouches: countIn(recentTicks, digit),
+                recentPercentage,
+                previousPercentage,
+                growth,
+                acceleration,
+                consistency,
+                baselinePercentage,
+                score,
+                signal,
+                qualified: recentPercentage > 10 && growth > 0 && positiveTransitions >= 1,
+            };
+        }).sort((a, b) =>
+            b.score - a.score || b.consistency - a.consistency || b.growth - a.growth || a.digit - b.digit
+        );
+    }, [analysisTicks, hotDigitSliceSize]);
+    // Recommend a manual Entry Point independently for OVER 2 and UNDER 7.
+    // For each possible trigger digit, measure the next observed tick's contract
+    // outcome. A recommendation is withheld until the sample is meaningful and
+    // its observed rate clears the contract's theoretical baseline by a margin.
+    const smartEntry = React.useMemo(() => {
+        const baseline = 70;
+        const minimumSamples = 30;
+        const minimumEdge = 4;
+        const candidates = DIGITS.map(digit => {
+            const following = ticks.slice(0, -1)
+                .map((tick, index) => ({ trigger: tick.digit, next: ticks[index + 1].digit }))
+                .filter(pair => pair.trigger === digit);
+            const overWins = following.filter(pair => pair.next > 2).length;
+            const underWins = following.filter(pair => pair.next < 7).length;
+            const overRate = following.length ? overWins / following.length * 100 : 0;
+            const underRate = following.length ? underWins / following.length * 100 : 0;
+            return { digit, samples: following.length, overRate, underRate };
+        });
+        const rank = (contract: 'over' | 'under') => candidates
+            .map(item => ({
+                ...item,
+                rate: contract === 'over' ? item.overRate : item.underRate,
+            }))
+            .sort((left, right) => right.rate - left.rate || right.samples - left.samples || left.digit - right.digit);
+        const overCandidates = rank('over');
+        const underCandidates = rank('under');
+        const qualifies = (item: (typeof overCandidates)[number]) =>
+            item.samples >= minimumSamples && item.rate >= baseline + minimumEdge;
+        return {
+            over: overCandidates.find(qualifies) || null,
+            under: underCandidates.find(qualifies) || null,
+            overCandidates,
+            underCandidates,
+            ready: ticks.length >= minimumSamples + 1,
+            baseline,
+        };
+    }, [ticks]);
+
+    type StableEntrySignal = { digit: number; samples: number; rate: number };
+    const [stableSmartEntry, setStableSmartEntry] = React.useState<{
+        over: StableEntrySignal | null;
+        under: StableEntrySignal | null;
+    }>({ over: null, under: null });
+    const stableEntryRefs = React.useRef<{
+        over: StableEntrySignal | null;
+        under: StableEntrySignal | null;
+    }>({ over: null, under: null });
+    const entryChallenges = React.useRef<{
+        over: { digit: number; confirmations: number } | null;
+        under: { digit: number; confirmations: number } | null;
+    }>({ over: null, under: null });
+    const entryMarketRef = React.useRef(market);
+
+    // Reset both recommendation locks when the selected market changes. The
+    // first calculation for the new market is intentionally skipped so stale
+    // history from the previous render cannot seed a recommendation.
+    React.useEffect(() => {
+        if (entryMarketRef.current === market) return;
+        entryMarketRef.current = market;
+        stableEntryRefs.current = { over: null, under: null };
+        entryChallenges.current = { over: null, under: null };
+        setStableSmartEntry({ over: null, under: null });
+    }, [market]);
+
+    // Re-evaluate on every tick, but require a challenger to remain the best
+    // qualified digit for five consecutive ticks and beat the incumbent by at
+    // least three percentage points before switching. This adds hysteresis
+    // without freezing the recommendation; OVER and UNDER have separate locks.
+    React.useEffect(() => {
+        if (entryMarketRef.current !== market) return;
+        const minimumSamples = 30;
+        const minimumRate = smartEntry.baseline + 4;
+        const switchMargin = 3;
+        const confirmationsRequired = 5;
+
+        (['over', 'under'] as const).forEach(contract => {
+            const ranked = contract === 'over' ? smartEntry.overCandidates : smartEntry.underCandidates;
+            const qualifies = (item: (typeof ranked)[number]) =>
+                item.samples >= minimumSamples && item.rate >= minimumRate;
+            const challenger = ranked.find(qualifies) || null;
+            let incumbent = stableEntryRefs.current[contract];
+            const incumbentCurrent = incumbent
+                ? ranked.find(item => item.digit === incumbent!.digit) || null
+                : null;
+
+            if (incumbentCurrent) {
+                incumbent = {
+                    digit: incumbentCurrent.digit,
+                    samples: incumbentCurrent.samples,
+                    rate: incumbentCurrent.rate,
+                };
+                stableEntryRefs.current[contract] = incumbent;
+            }
+
+            if (!challenger) {
+                entryChallenges.current[contract] = null;
+                setStableSmartEntry(previous => ({ ...previous, [contract]: null }));
+                return;
+            }
+
+            const nextSignal = {
+                digit: challenger.digit,
+                samples: challenger.samples,
+                rate: challenger.rate,
+            };
+
+            if (!incumbent || challenger.digit === incumbent.digit) {
+                stableEntryRefs.current[contract] = nextSignal;
+                entryChallenges.current[contract] = null;
+                setStableSmartEntry(previous => ({ ...previous, [contract]: nextSignal }));
+                return;
+            }
+
+            const incumbentStillQualifies = incumbentCurrent !== null && qualifies(incumbentCurrent);
+            const hasRequiredImprovement = !incumbentStillQualifies ||
+                challenger.rate >= incumbent.rate + switchMargin;
+
+            if (!hasRequiredImprovement) {
+                entryChallenges.current[contract] = null;
+                setStableSmartEntry(previous => ({
+                    ...previous,
+                    [contract]: incumbentStillQualifies ? incumbent : null,
+                }));
+                return;
+            }
+
+            const challenge = entryChallenges.current[contract];
+            if (challenge?.digit === challenger.digit) {
+                challenge.confirmations += 1;
+            } else {
+                entryChallenges.current[contract] = { digit: challenger.digit, confirmations: 1 };
+            }
+
+            if (entryChallenges.current[contract]!.confirmations >= confirmationsRequired) {
+                stableEntryRefs.current[contract] = nextSignal;
+                entryChallenges.current[contract] = null;
+                setStableSmartEntry(previous => ({ ...previous, [contract]: nextSignal }));
+            } else {
+                setStableSmartEntry(previous => ({
+                    ...previous,
+                    [contract]: incumbentStillQualifies ? incumbent : null,
+                }));
+            }
+        });
+    }, [smartEntry, market]);
+    const [hotDigit, setHotDigit] = React.useState<(typeof hotDigitCandidates)[number] | null>(null);
+    const hotDigitRef = React.useRef<(typeof hotDigitCandidates)[number] | null>(null);
+    const hotDigitChallengeRef = React.useRef<{ digit: number; confirmations: number } | null>(null);
+    const hotDigitHoldTicksRef = React.useRef(0);
+    const hotDigitEvaluationCounterRef = React.useRef(0);
+
+    // Never mix the previous market's history into a new market's entry analysis.
+    React.useEffect(() => {
+        setTicks([]);
+        setBotLiveTick(null);
+    }, [market]);
+
+    // Reset the confirmation engine when the market or analysis window changes.
+    React.useEffect(() => {
+        hotDigitRef.current = null;
+        hotDigitChallengeRef.current = null;
+        hotDigitHoldTicksRef.current = 0;
+        hotDigitEvaluationCounterRef.current = 0;
+        setHotDigit(null);
+    }, [market, selectedWindow]);
+
+    React.useEffect(() => {
+        if (!hotDigitCandidates.length) {
+            hotDigitRef.current = null;
+            hotDigitChallengeRef.current = null;
+            hotDigitHoldTicksRef.current = 0;
+            hotDigitEvaluationCounterRef.current = 0;
+            setHotDigit(null);
+            return;
+        }
+
+        const strongest = hotDigitCandidates.find(candidate => candidate.qualified);
+        const locked = hotDigitRef.current;
+        if (!locked) {
+            if (!strongest) return;
+            hotDigitRef.current = strongest;
+            hotDigitHoldTicksRef.current = 0;
+            hotDigitEvaluationCounterRef.current = 0;
+            setHotDigit(strongest);
+            hotDigitChallengeRef.current = null;
+            return;
+        }
+
+        // Evaluate only after a full sample block has arrived. The recent
+        // comparison window therefore advances by a complete block each time.
+        hotDigitEvaluationCounterRef.current += 1;
+        if (hotDigitEvaluationCounterRef.current < hotDigitSliceSize) return;
+        hotDigitEvaluationCounterRef.current = 0;
+        hotDigitHoldTicksRef.current += hotDigitSliceSize;
+
+        const incumbent = hotDigitCandidates.find(candidate => candidate.digit === locked.digit);
+        if (incumbent) {
+            hotDigitRef.current = incumbent;
+            setHotDigit(incumbent);
+        }
+
+        if (!strongest || strongest.digit === locked.digit) {
+            hotDigitChallengeRef.current = null;
+            return;
+        }
+
+        const currentScore = incumbent?.score ?? locked.score;
+        const hasClearMomentum =
+            hotDigitHoldTicksRef.current >= 60 &&
+            strongest.recentTouches >= Math.max(3, Math.ceil(hotDigitSliceSize * 0.2)) &&
+            (strongest.signal === 'ACCELERATING' || strongest.signal === 'RISING') &&
+            strongest.score >= currentScore + 12;
+
+        if (!hasClearMomentum) {
+            hotDigitChallengeRef.current = null;
+            return;
+        }
+
+        const challenge = hotDigitChallengeRef.current;
+        if (challenge?.digit === strongest.digit) {
+            challenge.confirmations += 1;
+        } else {
+            hotDigitChallengeRef.current = { digit: strongest.digit, confirmations: 1 };
+        }
+
+        // Require two consecutive full-block evaluations to agree before
+        // switching, avoiding a reaction to one brief burst of digits.
+        if (hotDigitChallengeRef.current.confirmations >= 2) {
+            hotDigitRef.current = strongest;
+            hotDigitHoldTicksRef.current = 0;
+            setHotDigit(strongest);
+            hotDigitChallengeRef.current = null;
+        }
+    }, [hotDigitCandidates]);
     const latestTick = analysisTicks.length ? analysisTicks[analysisTicks.length - 1] : null;
     const botTickMarket = botLiveTick
         ? api_base.active_symbols.find((item: any) => String(item.symbol) === botLiveTick.symbol)?.display_name
@@ -122,7 +407,8 @@ const SuperAnalysisTool = () => {
         let lastLiveTickAt = Date.now();
         const pending = new Map<number, { resolve: (value: any) => void; reject: (reason: Error) => void; timeout: number }>();
 
-        setTicks([]);
+        // Keep the rolling sample and Hot Digit lock alive while the panel is closed.
+        // Reopening only reconnects the feed; it must not reset the analysis state.
         setTickError('');
         setTickStatus('connecting');
 
@@ -253,6 +539,8 @@ const SuperAnalysisTool = () => {
                     'Volatility 75 Index': 'R_75',
                     'Volatility 100 Index': 'R_100',
                     'Volatility 10 (1s) Index': '1HZ10V',
+                    'Volatility 15 (1s) Index': '1HZ15V',
+                    'Volatility 30 (1s) Index': '1HZ30V',
                     'Volatility 25 (1s) Index': '1HZ25V',
                     'Volatility 50 (1s) Index': '1HZ50V',
                     'Volatility 75 (1s) Index': '1HZ75V',
@@ -285,7 +573,16 @@ const SuperAnalysisTool = () => {
                     epoch: Number(times[index] || 0),
                     digit: getLastDigit(price, precision),
                 })).filter(tick => Number.isFinite(tick.quote) && Number.isFinite(tick.epoch));
-                setTicks(historyTicks.slice(-MAX_TICKS));
+                // Merge refreshed history with the retained sample. Deriv history overlaps
+                // the last live ticks, so deduplicate by epoch instead of replacing the
+                // buffer (which would make the Hot Digit jump on every reopen).
+                setTicks(previous => {
+                    const byEpoch = new Map<number, AnalysisTick>();
+                    [...previous, ...historyTicks].forEach(tick => byEpoch.set(tick.epoch, tick));
+                    return Array.from(byEpoch.values())
+                        .sort((a, b) => a.epoch - b.epoch)
+                        .slice(-MAX_TICKS);
+                });
 
                 const subscriptionResponse = await sendRequest({ ticks: activeSymbol, subscribe: 1 });
                 if (!active) return;
@@ -444,6 +741,26 @@ const SuperAnalysisTool = () => {
                                         onClick={() => setSelectedWindow(windowSize)}
                                     >{windowSize}</button>
                                 ))}
+                                <div className={`super-analysis-tool__hot-digit ${hotDigit ? 'has-signal' : ''}`} role='status' aria-live='polite' aria-label={hotDigit ? `Hot digit ${hotDigit.digit}, ${hotDigit.signal}, recent share ${hotDigit.recentPercentage.toFixed(1)} percent, growth ${hotDigit.growth.toFixed(1)} percentage points, consistency ${hotDigit.consistency} points` : `Hot digit waiting for ${hotDigitSliceSize * 3} ticks`}>
+                                    <span className='super-analysis-tool__hot-label'>HOT DIGIT</span>
+                                    {hotDigit ? (
+                                        <>
+                                            <strong className='super-analysis-tool__hot-value'>{hotDigit.digit}</strong>
+                                            <span className='super-analysis-tool__hot-growth'>{hotDigit.signal}</span>
+                                            <span className='super-analysis-tool__hot-growth'>{hotDigit.recentPercentage.toFixed(0)}% · {hotDigit.growth >= 0 ? '+' : ''}{hotDigit.growth.toFixed(0)} pp</span>
+                                        </>
+                                    ) : (
+                                        <span className='super-analysis-tool__hot-wait'>NEED {hotDigitSliceSize * 3} TICKS</span>
+                                    )}
+                                </div>
+                                <div className={`super-analysis-tool__entry-digit ${stableSmartEntry.over ? 'is-qualified' : ''}`} role='status' aria-label={stableSmartEntry.over ? `OVER 2 suggested entry digit ${stableSmartEntry.over.digit}, observed next tick win rate ${stableSmartEntry.over.rate.toFixed(1)} percent over ${stableSmartEntry.over.samples} samples` : 'OVER 2 entry digit collecting evidence'}>
+                                    <span className='super-analysis-tool__entry-label'>OVER 2 ENTRY</span>
+                                    {stableSmartEntry.over ? <><strong>{stableSmartEntry.over.digit}</strong><small>{stableSmartEntry.over.rate.toFixed(0)}% · n={stableSmartEntry.over.samples}</small></> : <small>{smartEntry.ready ? 'NO EDGE' : 'COLLECTING'}</small>}
+                                </div>
+                                <div className={`super-analysis-tool__entry-digit ${stableSmartEntry.under ? 'is-qualified' : ''}`} role='status' aria-label={stableSmartEntry.under ? `UNDER 7 suggested entry digit ${stableSmartEntry.under.digit}, observed next tick win rate ${stableSmartEntry.under.rate.toFixed(1)} percent over ${stableSmartEntry.under.samples} samples` : 'UNDER 7 entry digit collecting evidence'}>
+                                    <span className='super-analysis-tool__entry-label'>UNDER 7 ENTRY</span>
+                                    {stableSmartEntry.under ? <><strong>{stableSmartEntry.under.digit}</strong><small>{stableSmartEntry.under.rate.toFixed(0)}% · n={stableSmartEntry.under.samples}</small></> : <small>{smartEntry.ready ? 'NO EDGE' : 'COLLECTING'}</small>}
+                                </div>
                             </div>
 
                             <div className='super-analysis-tool__stream-status' role='status' aria-live='polite'>

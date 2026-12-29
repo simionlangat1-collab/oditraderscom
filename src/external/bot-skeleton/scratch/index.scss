@@ -1389,119 +1389,8 @@ g.editing .blocklyEditableText {
 }
 
 
-/* ODI TRADERS — Neon Green + Black Blockly block theme.
- * Explicitly cover every rendered Blockly path, including root sections and
- * fixed Trade Definition children (Market, Trade Type, Contract Type).
- * Presentation-only; no block definitions or trading behavior changed.
- */
-.bot-builder {
-    .blocklySvg .blocklyMainBackground,
-    .blocklyFlyoutBackground,
-    .flyout .blocklyMainBackground {
-        fill: #030803 !important;
-    }
+/* Neon-green styling has been removed from the Bot Builder. */
 
-    .blocklySvg .blocklyPath,
-    .blocklySvg .blocklyDraggable > .blocklyPath,
-    .blocklyFlyout .blocklyPath {
-        fill: #071007 !important;
-        stroke: #39FF14 !important;
-        stroke-width: 1.8px !important;
-        stroke-linejoin: round !important;
-        filter: drop-shadow(0 0 3px rgb(57 255 20 / 28%)) !important;
-    }
-
-    .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) > .blocklyPath {
-        fill: #0A1B0A !important;
-        stroke: #7CFF00 !important;
-        stroke-width: 3px !important;
-        filter: drop-shadow(0 0 6px rgb(57 255 20 / 45%)) !important;
-    }
-
-    .blocklySvg .blocklyFieldRect,
-    .blocklySvg rect.blocklyDropdownRect,
-    .blocklySvg .blocklyEditableText > rect,
-    .blocklySvg .blocklyNonEditableText > rect {
-        fill: #050805 !important;
-        stroke: #087A20 !important;
-        stroke-width: 1.3px !important;
-    }
-
-    .blocklySvg .blocklyText,
-    .blocklySvg .blocklyDropdownText,
-    .blocklySvg .blocklyNonEditableText > text,
-    .blocklySvg .blocklyEditableText > text,
-    .blocklySvg .blocklyEditableText > .blocklyEditableLabel {
-        fill: #FFFFFF !important;
-    }
-
-    .blocklySvg .blocklySelected > .blocklyPath {
-        stroke: #7CFF00 !important;
-        stroke-width: 3.5px !important;
-        filter: drop-shadow(0 0 7px rgb(124 255 0 / 65%)) !important;
-    }
-
-    .blocklySvg .blocklyHighlightedConnectionPath,
-    .blocklySvg .blocklyInsertionMarker > .blocklyPath {
-        stroke: #7CFF00 !important;
-    }
-
-    .blocklyWidgetDiv.fieldTextInput {
-        border: 2px solid #39FF14 !important;
-        border-radius: 12px;
-        background: #050805 !important;
-        box-shadow: 0 0 0 1px rgb(57 255 20 / 20%), 0 0 18px rgb(57 255 20 / 35%);
-    }
-
-    .blocklyWidgetDiv.fieldTextInput .blocklyHtmlInput {
-        color: #FFFFFF !important;
-        -webkit-text-fill-color: #FFFFFF !important;
-        caret-color: #7CFF00 !important;
-        background: transparent !important;
-    }
-
-    /* Restore the original light appearance of every opened parameter-selection
-     * menu (Market, Trade Type, Contract Type, and their dependent lists).
-     * These selectors style popup contents only; neon block and field surfaces stay untouched.
-     */
-    .blocklyDropDownDiv,
-    .blocklyDropDownDiv .blocklyDropDownContent,
-    .blocklyDropDownDiv .blocklyDropDownNumPad,
-    .blocklyDropDownDiv .goog-menu,
-    .blocklyDropDownDiv .blocklyMenu {
-        background-color: #FFFFFF !important;
-        color: #333333 !important;
-        border-color: #CCCCCC !important;
-    }
-
-    .blocklyDropDownDiv .goog-menuitem,
-    .blocklyDropDownDiv .goog-menuitem-content,
-    .blocklyDropDownDiv .blocklyMenuItem,
-    .blocklyDropDownDiv .blocklyMenuItemContent,
-    .blocklyDropDownDiv .blocklyMenuItemContent.goog-menuitem-content {
-        background-color: transparent !important;
-        color: #333333 !important;
-        -webkit-text-fill-color: #333333 !important;
-    }
-
-    .blocklyDropDownDiv .goog-menuitem-highlight,
-    .blocklyDropDownDiv .goog-menuitem-hover,
-    .blocklyDropDownDiv .blocklyMenuItem:hover,
-    .blocklyDropDownDiv .blocklyMenuItemSelected {
-        background-color: #E6E6E6 !important;
-        color: #222222 !important;
-        border-color: #E6E6E6 !important;
-    }
-
-    .blocklyDropDownDiv .goog-menuitem-disabled .goog-menuitem-content,
-    .blocklyDropDownDiv .blocklyMenuItemDisabled {
-        color: #999999 !important;
-        -webkit-text-fill-color: #999999 !important;
-    }
-
-    .blocklyFlyoutLabelText { fill: #7CFF00 !important; }
-    .blocklyScrollbarHandle { fill: #087A20 !important; }
-}
 
 
 /* ODI TRADERS — light native Blockly parameter menus.
@@ -1562,16 +1451,231 @@ g.editing .blocklyEditableText {
 }
 
 
-/* ODI TRADERS — Blue/Cyan/Purple neon frames for only the red-marked
- * Trade parameters and Run once at start blocks. The classes are attached
- * by the existing decoration utility to these exact Blockly block types.
- * Block fills, fields, dropdowns, connections and execution remain unchanged.
+
+/* ODI TRADERS — Screenshot-inspired Bot Builder trading panel skin.
+ * Decoration only. The Dashboard navigation and Blockly workspace logic,
+ * block geometry, inputs, connections, dropdown behaviour and execution are
+ * intentionally untouched. Scope is limited to the Bot Builder root panel.
  */
-.bot-builder .blocklySvg .odt-neon-gradient-frame > .blocklyPath {
-    stroke: url(#odt-neon-gradient-stroke) !important;
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) > .blocklyPath {
+    fill: #DDF7F4 !important;
+    stroke: #20B5A7 !important;
     stroke-width: 2.8px !important;
     stroke-linejoin: round !important;
-    filter:
-        drop-shadow(0 0 3px rgb(0 210 255 / 70%))
-        drop-shadow(0 0 6px rgb(139 53 255 / 55%)) !important;
+    filter: drop-shadow(0 1px 3px rgb(16 115 104 / 16%)) !important;
+}
+
+/* Section headings: emerald text on the pale-cyan trading panel. */
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyTextRootBlockHeader,
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyTextRootBlockHeaderCollapsed {
+    fill: #168C72 !important;
+    color: #168C72 !important;
+    font-weight: 700 !important;
+}
+
+/* Existing Blockly field surfaces only: soft blue fill and turquoise outline.
+ * Popup menus remain under their existing light-theme rules above.
+ */
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyFieldRect,
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) rect.blocklyDropdownRect,
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyEditableText > rect,
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyNonEditableText > rect {
+    fill: #BDE8F8 !important;
+    stroke: #36BFAE !important;
+    stroke-width: 1.4px !important;
+}
+
+/* Keep labels and values dark for legibility on the light trading panel. */
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyText,
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyDropdownText,
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyNonEditableText > text,
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyEditableText > text,
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyEditableText > .blocklyEditableLabel {
+    fill: #17252A !important;
+}
+
+/* Keep the selected root block clearly visible without restoring the old gold skin. */
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader).blocklySelected > .blocklyPath {
+    stroke: #168C72 !important;
+    stroke-width: 3.5px !important;
+    filter: drop-shadow(0 0 4px rgb(32 181 167 / 35%)) !important;
+}
+
+/* Bot Builder trading panels — screenshot palette only; no neon-green styling. */
+.bot-builder .blocklySvg .blocklyMainBackground {
+    fill: #FFFFFF !important;
+}
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) > .blocklyPath {
+    fill: #DDF7F4 !important;
+    stroke: #20AFA5 !important;
+    stroke-width: 2.8px !important;
+    filter: none !important;
+}
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyTextRootBlockHeader,
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyTextRootBlockHeaderCollapsed {
+    fill: #167C91 !important;
+    color: #167C91 !important;
+    font-weight: 700 !important;
+}
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyFieldRect,
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) rect.blocklyDropdownRect,
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyEditableText > rect,
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyNonEditableText > rect {
+    fill: #EAF7FC !important;
+    stroke: #75BBD7 !important;
+    stroke-width: 1.4px !important;
+}
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyText,
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyDropdownText,
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyNonEditableText > text,
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyEditableText > text,
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader) .blocklyEditableText > .blocklyEditableLabel {
+    fill: #172B36 !important;
+}
+.bot-builder .blocklySvg .blocklyDraggable:has(.blocklyTextRootBlockHeader).blocklySelected > .blocklyPath {
+    stroke: #3986BD !important;
+    stroke-width: 3px !important;
+    filter: none !important;
+}
+
+
+/* ODI TRADERS — exact screenshot palette for the three trading panels.
+ * These classes are attached to existing Blockly SVG roots only. Styling does
+ * not alter block definitions, dimensions, connections, inputs or execution.
+ */
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-parameters > .blocklyPath,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-restart > .blocklyPath,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-bronze-block > .blocklyPath {
+    fill: #DDF7F4 !important;
+    stroke: #20AFA5 !important;
+    stroke-width: 2.5px !important;
+    filter: none !important;
+}
+
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options > .blocklyPath {
+    fill: #DCEFFC !important;
+    stroke: #3986BD !important;
+    stroke-width: 2.5px !important;
+    filter: none !important;
+}
+
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-parameters .blocklyFieldRect,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-restart .blocklyFieldRect,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-parameters rect.blocklyDropdownRect,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-restart rect.blocklyDropdownRect,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-parameters .blocklyEditableText > rect,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-restart .blocklyEditableText > rect,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-parameters .blocklyNonEditableText > rect,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-restart .blocklyNonEditableText > rect {
+    fill: #EAF7F4 !important;
+    stroke: #20AFA5 !important;
+    stroke-width: 1.25px !important;
+}
+
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options .blocklyFieldRect,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options rect.blocklyDropdownRect,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options .blocklyEditableText > rect,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options .blocklyNonEditableText > rect {
+    fill: #EAF5FC !important;
+    stroke: #3986BD !important;
+    stroke-width: 1.25px !important;
+}
+
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-parameters .blocklyText,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-parameters .blocklyDropdownText,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-restart .blocklyText,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-restart .blocklyDropdownText,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options .blocklyText,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options .blocklyDropdownText,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-parameters .blocklyNonEditableText > text,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-restart .blocklyNonEditableText > text,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options .blocklyNonEditableText > text,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-parameters .blocklyEditableText > text,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-restart .blocklyEditableText > text,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options .blocklyEditableText > text {
+    fill: #172B36 !important;
+}
+
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-parameters.blocklySelected > .blocklyPath,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-restart.blocklySelected > .blocklyPath {
+    stroke: #168C91 !important;
+    stroke-width: 3px !important;
+}
+
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options.blocklySelected > .blocklyPath {
+    stroke: #286C9E !important;
+    stroke-width: 3px !important;
+}
+
+/* Iconic Bot numeric shadow blocks: override the general dark Blockly field skin.
+ * Covers Tick, Stake, Prediction and Recovery Digit without changing their
+ * values, connections, field editors or trading behaviour.
+ */
+.bot-builder .blocklySvg .odt-trading-panel-numeric-input > .blocklyPath {
+    fill: #DCEFFC !important;
+    stroke: #3986BD !important;
+    stroke-width: 2px !important;
+    filter: none !important;
+}
+
+.bot-builder .blocklySvg .odt-trading-panel-numeric-input .blocklyFieldRect,
+.bot-builder .blocklySvg .odt-trading-panel-numeric-input rect.blocklyDropdownRect,
+.bot-builder .blocklySvg .odt-trading-panel-numeric-input .blocklyEditableText > rect,
+.bot-builder .blocklySvg .odt-trading-panel-numeric-input .blocklyNonEditableText > rect {
+    fill: #EAF5FC !important;
+    stroke: #3986BD !important;
+    stroke-width: 1.25px !important;
+}
+
+.bot-builder .blocklySvg .odt-trading-panel-numeric-input .blocklyText,
+.bot-builder .blocklySvg .odt-trading-panel-numeric-input .blocklyEditableText > text,
+.bot-builder .blocklySvg .odt-trading-panel-numeric-input .blocklyNonEditableText > text {
+    fill: #172B36 !important;
+}
+
+/* Section title labels use the same dark ink as the light panel surfaces. */
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-parameters .blocklyTextRootBlockHeader,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-parameters .blocklyTextRootBlockHeaderCollapsed,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-restart .blocklyTextRootBlockHeader,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-restart .blocklyTextRootBlockHeaderCollapsed,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options .blocklyTextRootBlockHeader,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-trade-options .blocklyTextRootBlockHeaderCollapsed {
+    fill: #172B36 !important;
+    color: #172B36 !important;
+}
+
+/* ODI TRADERS — metallic gold text limited to the six requested Iconic Bot blocks. */
+.bot-builder .blocklySvg .odt-trading-panel-gold-text .blocklyText,
+.bot-builder .blocklySvg .odt-trading-panel-gold-text .blocklyDropdownText,
+.bot-builder .blocklySvg .odt-trading-panel-gold-text .blocklyNonEditableText > text,
+.bot-builder .blocklySvg .odt-trading-panel-gold-text .blocklyEditableText > text,
+.bot-builder .blocklySvg .odt-trading-panel-gold-text .blocklyEditableText > .blocklyEditableLabel {
+    fill: #D4AF37 !important;
+    color: #D4AF37 !important;
+}
+
+/* ODI TRADERS — final override for the explicitly tagged Trade Parameters
+ * and Run once at start stack blocks. These blocks may also carry root-header
+ * descendants, so they must be targeted by their dedicated class rather than
+ * the generic :not(:has(header)) selector above.
+ */
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-bronze-block > .blocklyPath {
+    fill: #B88632 !important;
+    stroke: #8C641F !important;
+    stroke-width: 1.25px !important;
+    filter: drop-shadow(0 1px 1px rgb(77 48 8 / 28%)) !important;
+}
+
+/* ODI TRADERS — bronze-gold finish for the previously black Blockly block bodies only.
+ * Excludes the three pale Iconic Bot panels, their numeric shadow blocks, and
+ * section-header panels. Field pills, labels, workspace, geometry and behavior
+ * retain their existing styles; this changes only the SVG block-body surfaces.
+ */
+.bot-builder .blocklySvg .blocklyDraggable:not(.odt-trading-panel-numeric-input):not(:has(.blocklyTextRootBlockHeader)) > .blocklyPath,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-parameters > .blocklyPath,
+.bot-builder .blocklySvg .blocklyDraggable.odt-trading-panel-restart > .blocklyPath {
+    fill: #B88632 !important;
+    stroke: #8C641F !important;
+    stroke-width: 1.25px !important;
+    filter: drop-shadow(0 1px 1px rgb(77 48 8 / 28%)) !important;
 }

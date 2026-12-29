@@ -10,6 +10,7 @@ import './strategy-lab.scss';
 type TickPoint = { epoch: number; quote: number; digit: number };
 type BacktestTrade = { id: number; resultIndex: number; entryDigit: number; contract: 'OVER 2' | 'UNDER 7'; won: boolean };
 type ReplaySpeed = '1' | '5' | '10' | '25' | '50' | '100' | 'MAX';
+type AnalysisTickCount = 30 | 60 | 120 | 1000;
 
 const MARKETS = [
     { label: 'Volatility 10 Index', value: 'R_10' },
@@ -21,13 +22,15 @@ const MARKETS = [
     { label: 'Volatility 90 Index', value: 'R_90' },
     { label: 'Volatility 100 Index', value: 'R_100' },
     { label: 'Volatility 10 (1s) Index', value: '1HZ10V' },
+    { label: 'Volatility 15 (1s) Index', value: '1HZ15V' },
     { label: 'Volatility 25 (1s) Index', value: '1HZ25V' },
+    { label: 'Volatility 30 (1s) Index', value: '1HZ30V' },
     { label: 'Volatility 50 (1s) Index', value: '1HZ50V' },
     { label: 'Volatility 75 (1s) Index', value: '1HZ75V' },
     { label: 'Volatility 100 (1s) Index', value: '1HZ100V' },
 ];
 
-const HISTORY_COUNT = 1000;
+const ANALYSIS_TICK_OPTIONS: AnalysisTickCount[] = [30, 60, 120, 1000];
 
 const buildStrategySixTrades = (ticks: TickPoint[]): BacktestTrade[] => {
     const trades: BacktestTrade[] = [];
@@ -62,6 +65,7 @@ const StrategyLab = () => {
     const [loading, setLoading] = useState(false);
     const [playing, setPlaying] = useState(false);
     const [replaySpeed, setReplaySpeed] = useState<ReplaySpeed>('10');
+    const [analysisTickCount, setAnalysisTickCount] = useState<AnalysisTickCount>(1000);
     const [startingBalance, setStartingBalance] = useState('100');
     const [stake, setStake] = useState('1');
     const [winProfitPercent, setWinProfitPercent] = useState('80');
@@ -111,6 +115,63 @@ const StrategyLab = () => {
             leader,
         };
     }, [visibleTrades]);
+    // Entry Point ranks digits using the complete loaded history, independently of replay progress.
+    // For each candidate anchor digit, measure the next five ticks' share on each contract's winning side.
+    const entryPoint = useMemo(() => {
+        const horizon = 5;
+        const minimumSamples = 5;
+        if (ticks.length <= horizon) return null;
+
+        const rankDirection = (contract: 'OVER 2' | 'UNDER 7') => {
+            const samples = Array.from({ length: 10 }, () => ({ samples: 0, dominance: 0 }));
+            for (let index = 0; index < ticks.length - horizon; index += 1) {
+                const anchorDigit = ticks[index].digit;
+                if (!Number.isInteger(anchorDigit) || anchorDigit < 0 || anchorDigit > 9) continue;
+                let winningSideTicks = 0;
+                for (let offset = 1; offset <= horizon; offset += 1) {
+                    const nextDigit = ticks[index + offset].digit;
+                    if (contract === 'OVER 2' ? nextDigit > 2 : nextDigit < 7) winningSideTicks += 1;
+                }
+                samples[anchorDigit].samples += 1;
+                samples[anchorDigit].dominance += winningSideTicks / horizon;
+            }
+            return samples
+                .map((item, digit) => ({
+                    digit,
+                    samples: item.samples,
+                    dominance: item.samples ? (item.dominance / item.samples) * 100 : 0,
+                    contract,
+                }))
+                .filter(item => item.samples >= minimumSamples)
+                .sort((a, b) => b.dominance - a.dominance || b.samples - a.samples)[0] ?? null;
+        };
+
+        const over = rankDirection('OVER 2');
+        const under = rankDirection('UNDER 7');
+        if (!over && !under) return null;
+
+        const allOver = trades.filter(trade => trade.contract === 'OVER 2');
+        const allUnder = trades.filter(trade => trade.contract === 'UNDER 7');
+        const overRate = allOver.length ? allOver.filter(trade => trade.won).length / allOver.length : null;
+        const underRate = allUnder.length ? allUnder.filter(trade => trade.won).length / allUnder.length : null;
+
+        let preferred: 'OVER 2' | 'UNDER 7';
+        if (overRate !== null && underRate !== null && overRate !== underRate) {
+            preferred = overRate > underRate ? 'OVER 2' : 'UNDER 7';
+        } else if (overRate !== null && underRate === null) {
+            preferred = 'OVER 2';
+        } else if (underRate !== null && overRate === null) {
+            preferred = 'UNDER 7';
+        } else {
+            preferred = (over?.dominance ?? -1) >= (under?.dominance ?? -1) ? 'OVER 2' : 'UNDER 7';
+        }
+
+        const selected = preferred === 'OVER 2' ? over : under;
+        const fallback = preferred === 'OVER 2' ? under : over;
+        const best = selected ?? fallback;
+        return best ? { ...best, contract: best.contract, horizon } : null;
+    }, [ticks, trades]);
+
     const balanceInput = Number(startingBalance);
     const stakeInput = Number(stake);
     const profitRateInput = Number(winProfitPercent);
@@ -189,7 +250,7 @@ const StrategyLab = () => {
                 () => api_base.api.send({
                     ticks_history: market,
                     end: 'latest',
-                    count: HISTORY_COUNT,
+                    count: analysisTickCount,
                     style: 'ticks',
                 }),
                 [],
@@ -272,6 +333,28 @@ const StrategyLab = () => {
         setVisibleTrades([]);
     };
 
+    const handleAnalysisTickCountChange = (nextCount: AnalysisTickCount) => {
+        stopReplay();
+        setAnalysisTickCount(nextCount);
+        setTicks([]);
+        setTrades([]);
+        setVisibleTrades([]);
+        setCursor(-1);
+        cursorRef.current = -1;
+        setError('');
+    };
+
+    const handleMarketChange = (nextMarket: string) => {
+        stopReplay();
+        setMarket(nextMarket);
+        setTicks([]);
+        setTrades([]);
+        setVisibleTrades([]);
+        setCursor(-1);
+        cursorRef.current = -1;
+        setError('');
+    };
+
     const replayStatus = useMemo(() => {
         if (loading) return 'LOADING HISTORICAL TICKS';
         if (playing) return replaySpeed === 'MAX' ? 'REPLAYING AT MAX SPEED' : `REPLAYING AT ${replaySpeed}× SPEED`;
@@ -321,7 +404,7 @@ const StrategyLab = () => {
                 </div>
                 <label className='strategy-lab__field'>
                     <span>Volatility market</span>
-                    <select value={market} onChange={event => setMarket(event.target.value)} disabled={loading || playing || demoActive}>
+                    <select value={market} onChange={event => handleMarketChange(event.target.value)} disabled={loading || playing || demoActive}>
                         {marketOptions.map(item => <option value={item.value} key={item.value}>{item.label}</option>)}
                     </select>
                 </label>
@@ -353,6 +436,18 @@ const StrategyLab = () => {
                 </div>
                 <div className='strategy-lab__progress'><span style={{ width: progress + '%' }} /></div>
                 <div className='strategy-lab__replay-controls'>
+                    <label className='strategy-lab__speed-field'>
+                        <span>Analysis tick count</span>
+                        <select
+                            value={analysisTickCount}
+                            onChange={event => handleAnalysisTickCountChange(Number(event.target.value) as AnalysisTickCount)}
+                            disabled={playing || loading}
+                        >
+                            {ANALYSIS_TICK_OPTIONS.map(count => (
+                                <option value={count} key={count}>{count}/{count} · {count === 30 ? 'Quick' : count === 60 ? 'Short' : count === 120 ? 'Medium' : 'Full'}</option>
+                            ))}
+                        </select>
+                    </label>
                     <label className='strategy-lab__speed-field'>
                         <span>Replay speed</span>
                         <select value={replaySpeed} onChange={event => setReplaySpeed(event.target.value as ReplaySpeed)} disabled={playing || loading}>
@@ -386,6 +481,11 @@ const StrategyLab = () => {
             <section className='strategy-lab__panel strategy-lab__direction-performance'>
                 <div className='strategy-lab__section-heading'>
                     <div><span className='strategy-lab__step'>02A</span><h2>Strategy #6 · Direction Performance</h2></div>
+                    <div className='strategy-lab__entry-point' aria-live='polite'>
+                        <span>ENTRY POINT</span>
+                        <strong>{entryPoint ? entryPoint.digit : '—'}</strong>
+                        <small>{entryPoint ? entryPoint.contract + ' · ' + entryPoint.dominance.toFixed(1) + '% dominance' : 'Load history'}</small>
+                    </div>
                     <span className='strategy-lab__mode'>CONTRACT BREAKDOWN</span>
                 </div>
                 <div className='strategy-lab__direction-grid'>

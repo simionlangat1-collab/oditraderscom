@@ -6,6 +6,7 @@ import { DURATIONS } from '../../../../../../components/shared/utils/common-data
 import { config } from '../../../../constants/config';
 import ApiHelpers from '../../../../services/api/api-helpers';
 import DBotStore from '../../../dbot-store';
+import { updateRootBlockGoldFrame } from '../../../utils/root-block-decoration';
 import {
     excludeOptionFromContextMenu,
     modifyContextMenu,
@@ -226,7 +227,7 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
             }
 
             // Keep Recovery Digit directly after Prediction in the same Trade Options row.
-            if (!this.getInput('RECOVERY_DIGIT')) {
+            if (!this.workspace?.odt_is_matches_bot && !this.getInput('RECOVERY_DIGIT')) {
                 this.appendDummyInput('RECOVERY_DIGIT_LABEL').appendField(localize('Recovery Digit:'));
 
                 const recovery_digit_input = this.appendValueInput('RECOVERY_DIGIT');
@@ -239,6 +240,11 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
                 recovery_digit_shadow.renderEfficiently();
             }
         });
+
+        // Re-apply Iconic Bot numeric-field decoration after Blockly creates
+        // Prediction and Recovery Digit shadow blocks dynamically.
+        const trade_definition_block = this.workspace.getTradeDefinitionBlock?.();
+        if (trade_definition_block) updateRootBlockGoldFrame(trade_definition_block);
     },
     createBarrierInputs(barriers) {
         runIrreversibleEvents(() => {

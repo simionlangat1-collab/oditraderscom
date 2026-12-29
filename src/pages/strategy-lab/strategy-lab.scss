@@ -105,6 +105,43 @@
     &__stats strong { font-size: 2rem; }
     .is-win { color: #18b77c; } .is-loss { color: #e15e67; }
 
+
+    &__entry-point {
+        display: flex;
+        align-items: center;
+        gap: .65rem;
+        margin-left: auto;
+        padding: .45rem .75rem;
+        border: 1px solid rgba(215, 173, 76, .48);
+        border-radius: .8rem;
+        background: var(--general-main-1);
+        white-space: nowrap;
+    }
+    &__entry-point > span {
+        color: var(--text-less-prominent);
+        font-size: .82rem;
+        font-weight: 900;
+        letter-spacing: .05em;
+    }
+    &__entry-point > strong {
+        display: grid;
+        width: 2.6rem;
+        height: 2.6rem;
+        place-items: center;
+        border-radius: .65rem;
+        color: #17130a;
+        background: linear-gradient(135deg, #f3d77c, #b98728);
+        font-size: 1.55rem;
+    }
+    &__entry-point > small {
+        max-width: 11rem;
+        overflow: hidden;
+        color: #e5bd61;
+        font-size: .82rem;
+        font-weight: 800;
+        text-overflow: ellipsis;
+    }
+
     &__direction-performance {
         margin-bottom: 1.6rem;
     }
