@@ -560,6 +560,14 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
         }));
     }, [ticks, tickWindow]);
 
+    const digitRanking = useMemo(
+        () => [...digitFrequency]
+            .sort((a, b) => b.percent - a.percent || a.digit - b.digit)
+            .map(item => item.digit)
+            .join(' - '),
+        [digitFrequency]
+    );
+
     const latest = ticks[ticks.length - 1];
     const signal = stats.count < 20
         ? 'Collecting data'
@@ -664,7 +672,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
             </div>
 
             <div className='tc-summary-grid'>
-                <article className='tc-panel tc-summary-label'>ⓘ &nbsp; SUMMARY</article>
+                <article className='tc-panel tc-summary-label'>{digitRanking}</article>
                 <button
                     type='button'
                     className='tc-panel tc-summary-even'
