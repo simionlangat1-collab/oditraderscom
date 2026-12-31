@@ -132,7 +132,14 @@
     .tc-stat-panel--start small { font-size: 1.35rem; font-weight: 950; letter-spacing: .04em; }
     .tc-summary-grid { display: grid; grid-template-columns: 1fr 1.1fr 1.1fr; gap: .65rem; margin-bottom: .35rem; }
     .tc-summary-grid .tc-panel { display: grid; place-items: center; min-height: 3.8rem; padding: .55rem; font-size: 1rem; font-weight: 900; }
-    .tc-summary-label { justify-content: start; border-left: 4px solid #e8a82c; }
+    .tc-summary-label { display: flex !important; align-items: center; justify-content: space-between; gap: .8rem; min-width: 0; border-left: 4px solid #e8a82c; text-align: left; }
+    .tc-summary-ranking-main, .tc-summary-touch { display: flex; flex-direction: column; min-width: 0; gap: .18rem; }
+    .tc-summary-ranking-main { flex: 1 1 auto; }
+    .tc-summary-ranking-main small, .tc-summary-touch small { color: #8faebd; font-size: .68rem; font-weight: 900; letter-spacing: .06em; white-space: nowrap; }
+    .tc-summary-ranking-main strong { color: #e8f4fb; font-size: clamp(.72rem, 1.15vw, 1rem); font-weight: 900; white-space: nowrap; letter-spacing: .01em; }
+    .tc-summary-divider { align-self: stretch; flex: 0 0 1px; min-height: 2.1rem; background: rgba(143, 174, 189, .5); }
+    .tc-summary-touch { flex: 0 0 auto; }
+    .tc-summary-touch strong { color: #35e5ba; font-size: clamp(.85rem, 1.3vw, 1.12rem); font-weight: 950; white-space: nowrap; }
     .tc-summary-even { background: linear-gradient(100deg, #078d6c, #1bd6a0); color: white; }
     .tc-summary-odd { color: #e5f2fa; }
     .tc-signal-note { margin: .35rem 0 1rem; color: #829bad; font-size: .9rem; text-align: center; }
@@ -444,7 +451,10 @@
         .tc-stat-panel--money strong { font-size: 1.25rem; }
         .tc-summary-grid { grid-template-columns: 1fr 1fr; gap: .45rem; }
         .tc-summary-grid .tc-panel { min-height: 3.4rem; font-size: .82rem; }
-        .tc-summary-label { grid-column: 1 / -1; }
+        .tc-summary-label { grid-column: 1 / -1; gap: .55rem; }
+        .tc-summary-ranking-main strong { font-size: clamp(.68rem, 2.2vw, .9rem); }
+        .tc-summary-ranking-main small, .tc-summary-touch small { font-size: .62rem; }
+        .tc-summary-touch strong { font-size: .9rem; }
         .tc-action { min-height: 4.4rem; font-size: 1.15rem; }
         .tc-start-button { min-height: 4.3rem; font-size: 1.2rem; }
         .tc-history-panel { padding: .4rem; }
