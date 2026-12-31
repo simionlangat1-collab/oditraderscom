@@ -50,6 +50,8 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
     const [isDemoAccountState, setIsDemoAccountState] = useState<boolean | null>(null);
     const [symbol, setSymbol] = useState('1HZ25V');
     const [ticks, setTicks] = useState<TickPoint[]>([]);
+    // Independent live-only counter: historical ticks never contribute to cursor touches.
+    const [liveTouchCounts, setLiveTouchCounts] = useState<number[]>(() => Array(10).fill(0));
     const [streamState, setStreamState] = useState<'waiting' | 'connecting' | 'live' | 'offline' | 'error'>('waiting');
     const [lastError, setLastError] = useState('');
     const [settingsOpen, setSettingsOpen] = useState(false);
@@ -462,6 +464,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
         let active = true;
         let subscriptionId: string | undefined;
         setTicks([]);
+        setLiveTouchCounts(Array(10).fill(0));
         setLastError('');
         setStreamState('connecting');
 
@@ -490,6 +493,7 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
                 const digit = getLastDigit(quote, Number(tick.pip_size ?? symbolPrecision));
                 if (tick.id) subscriptionId = tick.id;
                 setTicks(previous => [...previous, { quote, epoch: Number(tick.epoch), digit }].slice(-1000));
+                setLiveTouchCounts(previous => previous.map((count, index) => index === digit ? count + 1 : count));
                 setStreamState('live');
             }
         });
@@ -566,6 +570,17 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
             .map(item => item.digit)
             .join(' - '),
         [digitFrequency]
+    );
+
+    const liveTopThree = useMemo(
+        () => liveTouchCounts
+            .map((count, digit) => ({ digit, count }))
+            .filter(item => item.count > 0)
+            .sort((a, b) => b.count - a.count || a.digit - b.digit)
+            .slice(0, 3)
+            .map(item => item.digit)
+            .join(' - ') || '—',
+        [liveTouchCounts]
     );
 
     const latest = ticks[ticks.length - 1];
@@ -672,7 +687,17 @@ const TradingCenter = ({ onExit }: { onExit: () => void }) => {
             </div>
 
             <div className='tc-summary-grid'>
-                <article className='tc-panel tc-summary-label'>{digitRanking}</article>
+                <article className='tc-panel tc-summary-label'>
+                    <div className='tc-summary-ranking-main'>
+                        <small>RANKING</small>
+                        <strong>{digitRanking}</strong>
+                    </div>
+                    <span className='tc-summary-divider' aria-hidden='true' />
+                    <div className='tc-summary-touch'>
+                        <small>TOP 3 TOUCHES</small>
+                        <strong>{liveTopThree}</strong>
+                    </div>
+                </article>
                 <button
                     type='button'
                     className='tc-panel tc-summary-even'
